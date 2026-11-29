@@ -46,6 +46,9 @@ pub(all) struct OptConfig {
   enable_wasmgc_gufa : Bool
   enable_local_cse : Bool
   enable_cfg_merge : Bool
+  enable_type_refine : Bool
+  enable_cse_v2 : Bool
+  enable_outline : Bool
 }
 
 ///|
@@ -97,6 +100,9 @@ pub fn opt_config(
         enable_wasmgc_gufa: false,
         enable_local_cse: true,
         enable_cfg_merge: true,
+        enable_type_refine: false,
+        enable_cse_v2: false,
+        enable_outline: false,
       }
     O2 =>
       {
@@ -125,6 +131,9 @@ pub fn opt_config(
         enable_wasmgc_gufa: true,
         enable_local_cse: true,
         enable_cfg_merge: true,
+        enable_type_refine: true,
+        enable_cse_v2: true,
+        enable_outline: false,
       }
     Os | Oz =>
       {
@@ -153,6 +162,9 @@ pub fn opt_config(
         enable_wasmgc_gufa: true,
         enable_local_cse: true,
         enable_cfg_merge: true,
+        enable_type_refine: true,
+        enable_cse_v2: true,
+        enable_outline: true,
       }
   }
 }
@@ -253,8 +265,8 @@ pub fn optimize_bytes(
   let mut cur_len = before_bytes
   let passes : Array[PassStats] = []
 
-  // Per-pass dirty function bitmasks (`0..10`) eliminate scanning already-converged functions across cleanup & rounds
-  let num_dirty_tracks = 11
+  // Per-pass dirty function bitmasks (`0..11`) eliminate scanning already-converged functions across cleanup & rounds
+  let num_dirty_tracks = 12
   let pass_dirty : Array[Array[Bool]] = Array::makei(num_dirty_tracks, _ => {
     Array::make(cur.codes.length(), true)
   })
@@ -446,6 +458,13 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
+    if config.enable_type_refine {
+      if run_module_pass(
+          "wasmgc-type-refine", round, true, pass_wasmgc_type_refine,
+        ) {
+        any_change = true
+      }
+    }
     if config.enable_const_globals {
       if run_code_pass("const-globals", round, m => {
           pass_const_globals(m, prefer_speed~)
@@ -480,6 +499,11 @@ pub fn optimize_bytes(
     }
     if config.enable_local_cse {
       if run_dirty_pass("local-cse", round, 9, pass_local_cse_dirty) {
+        any_change = true
+      }
+    }
+    if config.enable_cse_v2 {
+      if run_dirty_pass("cse-v2", round, 11, pass_cse_v2_dirty) {
         any_change = true
       }
     }
@@ -597,6 +621,36 @@ pub fn optimize_bytes(
     }
     if !config.converge || !any_change || cur_len >= round_start_len {
       break
+    }
+  }
+
+  // Post-convergence outlining & similar-function merging (never interferes with inline/ICF convergence)
+  if config.enable_outline {
+    let mut post_changed = false
+    if run_module_pass(
+        "merge-similar", rounds_run, true, pass_merge_similar_funcs,
+      ) {
+      post_changed = true
+    }
+    if run_module_pass("outline", rounds_run, true, pass_outline) {
+      post_changed = true
+    }
+    if post_changed {
+      if config.enable_dedup_types {
+        ignore(
+          run_module_pass("dedup-types", rounds_run, true, pass_dedup_types),
+        )
+      }
+      if config.enable_icf {
+        ignore(
+          run_module_pass(
+            "merge-funcs (ICF)", rounds_run, true, pass_merge_funcs,
+          ),
+        )
+      }
+      if config.enable_module_dce {
+        ignore(run_module_pass("module-dce", rounds_run, true, pass_module_dce))
+      }
     }
   }
 

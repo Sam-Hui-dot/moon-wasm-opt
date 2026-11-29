@@ -64,7 +64,11 @@ test "const-globals propagates immutable scalars and preserves WasmGC heap-alloc
   }
 
   let raw = @moon-wasm-opt.encode_module(m)
-  let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw)
+  let cfg : @moon-wasm-opt.OptConfig = {
+    ..@moon-wasm-opt.opt_config(),
+    enable_type_refine: false,
+  }
+  let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw, config=cfg)
   assert_true(report.saved_bytes > 0)
   let dec = @moon-wasm-opt.decode_module(opt_bytes)
   // g0 and g1 propagated & eliminated; g2 (struct.new) and g3 (mutable) preserved!
@@ -131,7 +135,11 @@ test "simplify-cfg folds integer cmp+eqz, preserves float NaN cmp+eqz, converts 
   }
 
   let raw = @moon-wasm-opt.encode_module(m)
-  let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw)
+  let cfg : @moon-wasm-opt.OptConfig = {
+    ..@moon-wasm-opt.opt_config(),
+    enable_type_refine: false,
+  }
+  let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw, config=cfg)
   assert_true(report.saved_bytes > 0)
   let dec = @moon-wasm-opt.decode_module(opt_bytes)
   let body = dec.codes[0].body
@@ -232,7 +240,11 @@ test "inline folds single-use helpers with return & loop-safe locals and handles
   }
 
   let raw = @moon-wasm-opt.encode_module(m)
-  let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw)
+  let cfg : @moon-wasm-opt.OptConfig = {
+    ..@moon-wasm-opt.opt_config(),
+    enable_type_refine: false,
+  }
+  let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw, config=cfg)
   assert_true(report.saved_bytes > 0)
   // Both f1 and f2 were inlined into f0 and eliminated by module-dce -> 1 function left!
   assert_eq(report.after_funcs, 1)

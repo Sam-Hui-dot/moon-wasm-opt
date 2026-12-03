@@ -127,3 +127,8 @@ python demo/verify_oracle.py
 # 如本机已安装 wasm-tools，可运行官方 WebAssembly/spec 全量自动发现回归
 python demo/verify_spec.py --spec-dir /path/to/WebAssembly/spec
 ```
+
+## License & Third-Party Notices
+
+- Project license: [Apache-2.0](LICENSE)
+- Upstream & compiled artifact notices (`moonbitlang/core` Apache-2.0 §4(d) & embedded Go/V8/fdlibm/musl/FreeBSD/Zlib notices for `demo/fixtures/*.wasm` and `docs/moon-wasm-opt.js`): see [NOTICE](NOTICE), [demo/fixtures/NOTICE](demo/fixtures/NOTICE), [docs/NOTICE](docs/NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

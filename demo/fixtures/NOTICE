@@ -7,9 +7,10 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 Upstream Notices for Redistributed Compiled Artifacts (Apache-2.0 Section 4(d))
 ================================================================================
 
-This repository redistributes precompiled MoonBit WebAssembly / WasmGC fixtures (`demo/fixtures/*.wasm`) and compiled browser playground JavaScript bundle (`docs/moon-wasm-opt.js`), which are compiled using the
-MoonBit toolchain and link/bundle portions of `moonbitlang/core` (Apache-2.0
-with LLVM-exception, https://github.com/moonbitlang/core) and its embedded
+This repository redistributes precompiled MoonBit WebAssembly / WasmGC fixtures (`demo/fixtures/*.wasm`) and its published browser playground JavaScript bundle (`docs/moon-wasm-opt.js`), which are compiled using the
+MoonBit toolchain and link/bundle portions of `moonbitlang/core` (Apache-2.0,
+https://github.com/moonbitlang/core), `moonbitlang/async` (Apache-2.0,
+https://github.com/moonbitlang/async, for the CLI wasm fixture), and embedded
 third-party components (including Go stdlib BSD-3-Clause, V8 BSD-3-Clause,
 fdlibm, musl/MIT, FreeBSD, and Zlib components). In compliance with Apache-2.0
 Section 4(d) and the respective upstream licenses, the verbatim `NOTICE` from

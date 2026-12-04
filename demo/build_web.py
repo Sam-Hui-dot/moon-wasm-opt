@@ -19,9 +19,16 @@ def main() -> None:
         raise FileNotFoundError(f"Expected JS build artifact not found: {built_js}")
 
     DOCS.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "LICENSE", DOCS / "LICENSE")
+    shutil.copy2(ROOT / "NOTICE", DOCS / "NOTICE")
     target_js = DOCS / "moon-wasm-opt.js"
-    shutil.copy2(built_js, target_js)
-    print(f"Copied {built_js} -> {target_js} ({target_js.stat().st_size} bytes)")
+    header = (
+        "// Sam-Hui-dot/moon-wasm-opt browser bundle — Apache-2.0.\n"
+        "// Links portions of moonbitlang/core (Apache-2.0) and embedded third-party components.\n"
+        "// Full license text: ./LICENSE | Third-party notices: ./NOTICE\n"
+    )
+    target_js.write_text(header + built_js.read_text(encoding="utf-8"), encoding="utf-8")
+    print(f"Wrote {target_js} ({target_js.stat().st_size} bytes) + docs/LICENSE + docs/NOTICE")
 
     sample_map = {
         "kernel_wasm": "moonbit-kernel-wasm.wasm",

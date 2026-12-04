@@ -2,7 +2,7 @@
 
 [![Live Browser Playground](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages%20(Zero%20Upload)-047857?style=for-the-badge)](https://sam-hui-dot.github.io/moon-wasm-opt/)
 [![CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml/badge.svg)](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml)
-[![Mooncakes](https://img.shields.io/badge/mooncakes-Sam--Hui--dot%2Fmoon--wasm--opt%400.6.0-orange)](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt%400.6.0)
+[![Mooncakes](https://img.shields.io/badge/mooncakes-Sam--Hui--dot%2Fmoon--wasm--opt%400.6.1-orange)](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt%400.6.1)
 
 纯 MoonBit 实现的 **WebAssembly 2.0 与 WasmGC 二进制优化器、WAT 反汇编器、体积 Treemap 剖析器与零上传浏览器在线优化工作台**（零 C++ Binaryen 依赖）。
 
@@ -16,13 +16,13 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 - **内置可观测性与零上传工作台**：同一份纯 MoonBit 引擎提供二进制体积账单、SVG Treemap、17-Pass 减重瀑布图、符号化 WAT 反汇编与浏览器端零上传实时 `WebAssembly.validate()`；
 - **执行速度与诚实边界**：`0.4.0` 通过位集合 `LocalBitSet` 活跃分析与脏标记按函数增量编码，在 GitHub Actions Ubuntu CI 上 4 份真实 MoonBit `--release` 产物耗时全面快于 Binaryen `v133`；剩余压缩率差距与演进路线详见 [docs/known-gaps.md](docs/known-gaps.md)。
 
-## 核心能力（`0.6.0`）
+## 核心能力（`0.6.1`）
 
 - **完整的 Wasm 2.0 + WasmGC 无损二进制编解码器**（`types.mbt`, `leb128.mbt`, `decoder.mbt`, `encoder.mbt`）
   - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
   - 覆盖核心控制流、变量、表、内存、数值、引用、`0xFC` bulk-memory / 饱和转换、`0xFB` WasmGC（`struct.*` / `array.*` / `ref.test` / `ref.cast` / `br_on_cast` / `i31`）、`try_table` 异常处理与 `0xFD` SIMD 指令。
 - **23 个编译优化 Pass 与 12 路脏标记增量收敛管线（`-O1` / `-O2` / `-Os` / `-Oz --converge`）**
-  - **`0.6.0` 新增三大深水优化 Pass（`moonbit-self-cli-wasm.wasm` 压缩率推进至 `-23.98%`，`moonbit-self-lib-wasmgc.wasm` 推进至 `-18.70%`）**：
+  - **`0.6.1` 新增三大深水优化 Pass（`moonbit-self-cli-wasm.wasm` 压缩率推进至 `-23.98%`，`moonbit-self-lib-wasmgc.wasm` 推进至 `-18.70%`）**：
     - `wasmgc-type-refine`（`opt_type_refine.mbt`）：全程序不可变结构体字段常量传播（`GUFA-Const`）、任意非尾部写后不读结构体字段安全重排裁剪、未逃逸内部函数非空形参收紧与块内非空流传播（消除冗余 `ref.as_non_null`/`ref.is_null`/`br_on_null`）；
     - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按精确 LEB128 字节收益门禁的多出现纯表达式/不可变 `struct.get`/大常数自动提炼（`Cost-Gated Hoisting`）；
     - `merge-similar` + `outline`（`opt_outline.mbt`）：后收敛相似函数参数化合并（同时支持 Linear Wasm `i32.const` 与 WasmGC 不可变 `global.get` 最多 3 槽位参数化合并为共享核心 + 极简 thunk）与重复冷 trap 序列外提。

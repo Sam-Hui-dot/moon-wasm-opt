@@ -1013,6 +1013,11 @@ pub fn pass_wasmgc_type_refine(mod : WasmModule) -> WasmModule {
       new_groups.push({ ..grp, subtypes: new_subs, })
     }
 
+    if types_changed &&
+      !preserves_rec_group_identity(cur.type_groups, new_groups) {
+      types_changed = false
+      field_remap.clear()
+    }
     if types_changed || !const_i32.is_empty() || !const_i64.is_empty() {
       let new_codes : Array[FuncBody] = []
       let mut code_changed = false

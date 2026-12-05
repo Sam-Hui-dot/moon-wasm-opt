@@ -147,3 +147,215 @@ test "GC struct shape can escape through short and explicit abstract references"
     assert_eq(refined.flat_types()[0], mod.flat_types()[0])
   }
 }
+
+///|
+test "CSE v2 sinking never reads a local whose store was just removed" {
+  let mod = regression_module(
+    [regression_func_type([], [I32])],
+    [0U],
+    [
+      {
+        locals: [{ count: 2U, val_type: I32, }],
+        body: [
+          I32Const(37),
+          LocalSet(0U),
+          LocalGet(0U),
+          LocalSet(1U),
+          LocalGet(1U),
+        ],
+      },
+    ],
+    [],
+  )
+  let result = @moon-wasm-opt.pass_cse_v2(mod)
+  assert_eq(result.codes[0].body, [I32Const(37), LocalSet(1U), I32Const(37)])
+}
+
+///|
+test "similar-function merging distinguishes a mutable global read from a slot" {
+  let prefix : Array[@moon-wasm-opt.Instr] = Array::make(60, Nop)
+  let mod = {
+    ..regression_module(
+      [regression_func_type([], [I32])],
+      [0U, 0U],
+      [
+        {
+          locals: [],
+          body: prefix + [GlobalGet(1U), GlobalGet(0U), NumOp(b'\x6b')],
+        },
+        {
+          locals: [],
+          body: prefix + [GlobalGet(0U), GlobalGet(2U), NumOp(b'\x6b')],
+        },
+      ],
+      [],
+    ),
+    globals: [
+      { global_type: { val_type: I32, mutable: true, }, init: [I32Const(11)], },
+      { global_type: { val_type: I32, mutable: false, }, init: [I32Const(17)], },
+      { global_type: { val_type: I32, mutable: false, }, init: [I32Const(23)], },
+    ],
+  }
+  assert_eq(@moon-wasm-opt.pass_merge_similar_funcs(mod).codes, mod.codes)
+}
+
+///|
+test "similar-function thunks preserve proper tail calls" {
+  let make_body = (v : Int32) => {
+    let body : Array[@moon-wasm-opt.Instr] = Array::make(60, Nop)
+    body.push(LocalGet(0U))
+    body.push(If(Val(I32), [LocalGet(0U), ReturnCall(2U)], [I32Const(v)]))
+    body
+  }
+  let mod = regression_module(
+    [regression_func_type([I32], [I32])],
+    [0U, 0U, 0U],
+    [
+      { locals: [], body: make_body(17), },
+      { locals: [], body: make_body(23), },
+      {
+        locals: [],
+        body: [LocalGet(0U), I32Const(1), NumOp(b'\x6b'), ReturnCall(0U)],
+      },
+    ],
+    [],
+  )
+  let result = @moon-wasm-opt.pass_merge_similar_funcs(mod)
+  assert_eq(result.codes.length(), 4)
+  assert_eq(result.codes[0].body, [LocalGet(0U), I32Const(17), ReturnCall(3U)])
+  assert_eq(result.codes[1].body, [LocalGet(0U), I32Const(23), ReturnCall(3U)])
+}
+
+///|
+test "inlining resets a callee local on every loop iteration" {
+  let loop_body : Array[@moon-wasm-opt.Instr] = [
+    Call(1U),
+    LocalGet(0U),
+    NumOp(b'\x6a'),
+    LocalSet(0U),
+    Br(0U),
+  ]
+  let mod = regression_module(
+    [regression_func_type([], []), regression_func_type([], [I32])],
+    [0U, 1U],
+    [
+      {
+        locals: [{ count: 1U, val_type: I32, }],
+        body: [Loop(Empty, loop_body)],
+      },
+      {
+        locals: [{ count: 1U, val_type: I32, }],
+        body: [LocalGet(0U), I32Const(7), LocalSet(0U)],
+      },
+    ],
+    [],
+  )
+  let result = @moon-wasm-opt.pass_inline(mod, prefer_speed=true)
+  assert_eq(result.codes[0].body, [
+    Loop(Empty, [
+      I32Const(0),
+      LocalSet(1U),
+      LocalGet(1U),
+      I32Const(7),
+      LocalSet(1U),
+      LocalGet(0U),
+      NumOp(b'\x6a'),
+      LocalSet(0U),
+      Br(0U),
+    ]),
+  ])
+}
+
+///|
+test "CFG merging keeps stack-unwinding branches and typed block inputs" {
+  let body : Array[@moon-wasm-opt.Instr] = [
+    Block(Val(I32), [I64Const(123L), I32Const(9), Br(0U)]),
+    Block(TypeIdx(0U), []),
+  ]
+  let mod = regression_module(
+    [regression_func_type([I32], [I32]), regression_func_type([], [I32])],
+    [1U],
+    [{ locals: [], body, }],
+    [],
+  )
+  assert_eq(@moon-wasm-opt.pass_cfg_merge(mod).codes[0].body, body)
+}
+
+///|
+test "SIMD identity shuffle cannot remove a trapping second operand" {
+  let lanes = b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f"
+  let body : Array[@moon-wasm-opt.Instr] = [
+    LocalGet(0U),
+    Call(1U),
+    SimdShuffle(lanes),
+  ]
+  let mod = regression_module(
+    [regression_func_type([V128], [V128]), regression_func_type([], [V128])],
+    [0U, 1U],
+    [{ locals: [], body, }, { locals: [], body: [Unreachable], }],
+    [],
+  )
+  assert_eq(@moon-wasm-opt.pass_opt_simd(mod).codes[0].body, body)
+}
+
+///|
+test "struct pruning preserves sibling identities in equivalent recursion groups" {
+  let base : @moon-wasm-opt.SubType = {
+    ..regression_func_type([], []),
+    is_final: false,
+    explicit_sub: true,
+  }
+  let field = (t : UInt32) => {
+    (
+      { storage: Val(Ref(Concrete(t))), mutable: false, } :
+      @moon-wasm-opt.FieldType)
+  }
+  let base_struct : @moon-wasm-opt.SubType = {
+    ..base,
+    comp: Struct([field(0U), field(0U)]),
+  }
+  let mod = {
+    ..regression_module([], [4U], [{ locals: [], body: [], }], [
+      { name: "entry", kind: Func, idx: 0U, },
+    ]),
+    type_groups: [
+      { explicit_rec: true, subtypes: [base, base_struct], },
+      {
+        explicit_rec: true,
+        subtypes: [
+          base,
+          { ..base_struct, comp: Struct([field(2U), field(2U)]), },
+        ],
+      },
+      {
+        explicit_rec: true,
+        subtypes: [
+          { ..base, supers: [2U], },
+          { ..base_struct, supers: [3U], comp: Struct([field(0U), field(2U)]), },
+        ],
+      },
+    ],
+  }
+  assert_eq(@moon-wasm-opt.pass_wasmgc_gufa(mod).type_groups, mod.type_groups)
+  assert_eq(
+    @moon-wasm-opt.pass_wasmgc_type_refine(mod).type_groups,
+    mod.type_groups,
+  )
+}
+
+///|
+test "struct pruning does not make a formerly failing cast succeed" {
+  let source_struct = regression_struct()
+  let empty_struct = { ..source_struct, comp: Struct([]), }
+  let mod = regression_module(
+    [source_struct, empty_struct, regression_func_type([], [I32])],
+    [2U],
+    [{ locals: [], body: [StructNewDefault(0U), RefTest(Concrete(1U))], }],
+    [{ name: "entry", kind: Func, idx: 0U, }],
+  )
+  assert_eq(@moon-wasm-opt.pass_wasmgc_gufa(mod).type_groups, mod.type_groups)
+  assert_eq(
+    @moon-wasm-opt.pass_wasmgc_type_refine(mod).type_groups,
+    mod.type_groups,
+  )
+}

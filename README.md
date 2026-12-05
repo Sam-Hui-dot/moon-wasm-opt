@@ -6,7 +6,7 @@
 
 纯 MoonBit 实现的 **WebAssembly 2.0 与 WasmGC 二进制优化器、WAT 反汇编器、体积 Treemap 剖析器与零上传浏览器在线优化工作台**（零 C++ Binaryen 依赖）。
 
-项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物，并通过 **Node.js v24 V8 `WebAssembly.validate()` + Bytecode Alliance `wasm-tools validate` + 自动扫描官方 `WebAssembly/spec/test/core` & GC 回归测试（109 套 / 1,131 模块 / 16,970 条 `assert_return` 0 偏差等价）**。
+项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物。验证覆盖 V8 和 `wasm-tools` 二进制验签、官方 WebAssembly Core / GC 套件，以及真实 fixture 的优化前后运行对拍。
 
 ## 与工具链内置 `~/.moon/bin/moon-wasm-opt` 的定位区分
 
@@ -22,7 +22,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
   - 覆盖核心控制流、变量、表、内存、数值、引用、`0xFC` bulk-memory / 饱和转换、`0xFB` WasmGC（`struct.*` / `array.*` / `ref.test` / `ref.cast` / `br_on_cast` / `i31`）、`try_table` 异常处理与 `0xFD` SIMD 指令。
 - **23 个编译优化 Pass 与 12 路脏标记增量收敛管线（`-O1` / `-O2` / `-Os` / `-Oz --converge`）**
-  - **`0.6.1` 新增三大深水优化 Pass（`moonbit-self-cli-wasm.wasm` 压缩率推进至 `-23.98%`，`moonbit-self-lib-wasmgc.wasm` 推进至 `-18.70%`）**：
+  - **`0.6.1` 优化 Pass**：
     - `wasmgc-type-refine`（`opt_type_refine.mbt`）：全程序不可变结构体字段常量传播（`GUFA-Const`）、任意非尾部写后不读结构体字段安全重排裁剪、未逃逸内部函数非空形参收紧与块内非空流传播（消除冗余 `ref.as_non_null`/`ref.is_null`/`br_on_null`）；
     - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按精确 LEB128 字节收益门禁的多出现纯表达式/不可变 `struct.get`/大常数自动提炼（`Cost-Gated Hoisting`）；
     - `merge-similar` + `outline`（`opt_outline.mbt`）：后收敛相似函数参数化合并（同时支持 Linear Wasm `i32.const` 与 WasmGC 不可变 `global.get` 最多 3 槽位参数化合并为共享核心 + 极简 thunk）与重复冷 trap 序列外提。
@@ -51,27 +51,40 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 
 ## 实测验证结果
 
-### 1. 真实 MoonBit 1.0 `--release` 产物横向对比（GitHub Actions Ubuntu CI，vs C++ Binaryen `v133`）
+### 1. 真实 MoonBit Wasm / WasmGC 三档基准
 
-全部 4 份产物均 100% 通过 Node.js v24 V8 `WebAssembly.validate()` 与 Bytecode Alliance `wasm-tools 1.227.1 validate`（数据取自 CI Run `#45866500394`）：
+2026-12-05 在 Windows x64（Intel Core Ultra 9 275HX）使用 Moon 0.1.20261126 的 native release CLI 与 Binaryen v133 同机运行。每组先预热 1 次，再取 5 次 CLI 总耗时的中位数，包含进程启动、读入、优化及输出。MoonBit 使用各档默认配置，`-O1` 单轮，`-O2` / `-Oz` 默认收敛。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`，关闭两项实验性编码以兼容 Node.js 24.14.1 V8 和 `wasm-tools 1.227.1`。测量产物均通过这两套验签。脚本将每轮耗时写入 `demo/out/benchmark.json`。[复现脚本](demo/benchmark.py)
 
-| 真实夹具 | 格式 | 原始体积 | `moon-wasm-opt@0.4.0 -Oz` | `0.4.0` CI 耗时 | Binaryen `v133 -Oz`（同机同测） | 相对 Binaryen 速度 | 函数变化 | V8 + `wasm-tools` | 运行时对拍 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
-| `moonbit-self-cli-wasm.wasm`（自身 CLI） | Linear Wasm | 419,023 B | **328,161 B (-21.68%)** | **589 ms** | 286,276 B (-31.68%, 878 ms) | **1.49x faster** | 1,446→913 | PASS / PASS | WASI CLI |
-| `moonbit-self-lib-wasmgc.wasm`（自身库 WasmGC） | WasmGC | 204,727 B | **167,671 B (-18.10%)** | **437 ms** | 150,180 B (-26.64%, 627 ms) | **1.43x faster** | 857→600 | PASS / PASS | **5/5 self-exec exact** |
-| `moonbit-kernel-wasm.wasm` | Linear Wasm | 10,285 B | **8,339 B (-18.92%)** | **15 ms** | 6,928 B (-32.64%, 51 ms) | **3.40x faster** | 94→64 | PASS / PASS | **32/32 exact (含 NaN)** |
-| `moonbit-kernel-wasmgc.wasm` | WasmGC | 5,988 B | **4,891 B (-18.32%)** | **7 ms** | 4,207 B (-29.74%, 32 ms) | **4.57x faster** | 60→43 | PASS / PASS | **32/32 exact (含 NaN)** |
+| Fixture（原始 B / 定义函数数） | 档位 | MoonBit 输出 B（缩减） | 定义函数变化 | 中位 ms | Binaryen 输出 B（缩减） | 定义函数变化 | 中位 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm`（10,285 / 94） | `-O1` | 9,751（5.19%） | 94→94 | 16.6 | 8,509（17.27%） | 94→86 | 24.0 |
+| | `-O2` | 8,487（17.48%） | 94→45 | 44.1 | 7,106（30.91%） | 94→43 | 58.0 |
+| | `-Oz` | 8,318（19.12%） | 94→63 | 48.3 | 6,928（32.64%） | 94→43 | 67.5 |
+| `moonbit-kernel-wasmgc.wasm`（5,988 / 60） | `-O1` | 5,909（1.32%） | 60→60 | 15.3 | 5,667（5.36%） | 60→58 | 18.7 |
+| | `-O2` | 5,359（10.50%） | 60→33 | 25.9 | 4,282（28.49%） | 60→26 | 39.0 |
+| | `-Oz` | 4,934（17.60%） | 60→44 | 25.4 | 4,180（30.19%） | 60→26 | 43.2 |
+| `moonbit-self-cli-wasm.wasm`（419,023 / 1,446） | `-O1` | 378,072（9.77%） | 1,446→1,446 | 173.1 | 339,214（19.05%） | 1,446→1,300 | 223.9 |
+| | `-O2` | 375,958（10.28%） | 1,446→942 | 1,171.5 | 314,985（24.83%） | 1,446→668 | 600.5 |
+| | `-Oz` | 320,298（23.56%） | 1,446→936 | 1,665.5 | 287,204（31.46%） | 1,446→691 | 774.0 |
+| `moonbit-self-lib-wasmgc.wasm`（204,727 / 857） | `-O1` | 195,816（4.35%） | 857→857 | 78.4 | 174,119（14.95%） | 857→815 | 115.6 |
+| | `-O2` | 202,672（1.00%） | 857→620 | 271.6 | 154,365（24.60%） | 857→319 | 435.5 |
+| | `-Oz` | 166,910（18.47%） | 857→596 | 1,139.0 | 150,256（26.61%） | 857→316 | 557.2 |
 
-> 相比 `0.3.0`（`1,313 ms` / `1,183 ms`），`0.4.0` 大模块优化耗时分别降至 `589 ms` / `437 ms`（提速 `2.2x–2.7x`），全部 4 份真实夹具均快于 C++ Binaryen `v133`。关于剩余压缩率差距的技术原因（如表达式级 CSE、WasmGC 字段裁剪等）与后续版本规划，请见 [docs/known-gaps.md](docs/known-gaps.md)。
+在 `-Oz --converge` 运行对拍中，每份内核执行 32 次调用并检查 NaN 和导出函数身份，WasmGC 自举 fixture 的 5 个种子校验和全部一致。WASI CLI 的 5 项对拍覆盖帮助、未知命令、`inspect`、`roundtrip`、`opt`，比较退出码、stdout、stderr 和生成的 Wasm。该 fixture 需要 `moonbitlang/async` 与 `__moonbit_fs_unstable` 宿主导入，本机使用 `moonrun` 完成验证。[真实 fixture 验证脚本](demo/verify_oracle.py)
 
-### 2. 官方 `WebAssembly/spec/test/core` + GC 自动发现全量规范回归（CI 实测）
+### 2. 官方 WebAssembly Core / GC 规范回归
 
-CI 自动拉取官方 `WebAssembly/spec` 仓库并扫描 `test/core/*.wast` 与 `test/core/gc/*.wast`（[demo/verify_spec.py](demo/verify_spec.py)）：
+在 WebAssembly/spec 快照 `4be0857b2e017869ed4c1e7e834a08bdada5caf8` 上自动发现并处理了 **114/114 套**。`wasm-tools 1.227.1` 验签了 1,421 个模块的回编和 `-Oz --converge` 产物，Node.js 24.14.1 的 V8 验签了其中 1,420 个。V8 对拍得到 **17,078 条返回、709 条 trap、150 条链接失败**一致，另有 26 项模块或动作检查受工具链与 JS 宿主限制跳过。规范样本总体积由 219,527 B 降至 178,326 B（18.77%）。[验证脚本](demo/verify_spec.py)
 
-- **官方 `.wast` 套件覆盖**：自动发现 **`114` 套** -> **`109` 套通过**，`5` 套跳过（`core/align.wast`、`gc/type-subtyping.wast` 因 `wasm-tools 1.227.1 json-from-wast` 语法不支持跳过；`core/annotations.wast`、`core/comments.wast`、`core/utf8-invalid-encoding.wast` 为畸形/非标准二进制编码测试跳过）；
-- **规范 `.wasm` 模块双重验签**（`roundtrip` + 17-Pass `-Oz --converge`，`wasm-tools validate` + V8 `WebAssembly.validate()`）：**`1,131 / 1,131` PASS（0 错误）**；
-- **V8 `assert_return` 优化前后运行时等价性对拍**：**`16,970 / 16,970` 精确一致（0 偏差）**；
-- **1,131 个官方规范模块总体积**：`200,019 B -> 161,615 B`（**-38,404 B / -19.20%**）。
+| 此前跳过的套件 | 本次覆盖 | 工具限制 |
+|---|---|---|
+| `core/align.wast` | 25 个模块、47 条返回、1 条 trap，解码器拒绝 2 个保留位非法的 memarg 二进制 | `json-from-wast` 无法为两条含 `u64::MAX` 偏移的 memory32 `assert_invalid` 生成输入（第 1004、1016 行） |
+| `core/annotations.wast` | 10 个模块、65 条畸形 WAT 拒绝检查 | 引用 WAT 先由 `wasm-tools parse` 处理 |
+| `core/comments.wast` | 7 个模块、5 条返回、5 条畸形 WAT 拒绝检查 | 引用 WAT 先由 `wasm-tools parse` 处理 |
+| `core/utf8-invalid-encoding.wast` | 3 个模块、182 条畸形 WAT 拒绝检查 | `wasm-tools parse` 接受 Unicode 转义内的连续下划线（第 211 行） |
+| `gc/type-subtyping.wast` | 54 个模块、17 条返回、12 条 trap、8 条链接失败 | `json-from-wast` 无法表示一条含两个直接父类型的 `assert_invalid`（第 1003 行） |
+
+对拍比较同一宿主中的优化前后结果与 trap，引用结果按 JS 可观察类别比较。通用 `assert_invalid`、栈耗尽和异常断言仍在测试框架的覆盖范围之外。
 
 ## 快速使用
 
@@ -112,7 +125,12 @@ moon run --target native cmd/main -- diff demo/fixtures/moonbit-kernel-wasm.wasm
 ### 3. 本地测试与对拍
 
 ```powershell
-# 四目标单元测试（18 项含 256 组畸形二进制模糊测试与 0.4.0 新 Pass 测试）
+# 格式检查与四目标检查、单元测试
+moon fmt --check
+moon check --target wasm --deny-warn
+moon check --target wasm-gc --deny-warn
+moon check --target js --deny-warn
+moon check --target native --deny-warn
 moon test --target wasm --deny-warn
 moon test --target wasm-gc --deny-warn
 moon test --target js --deny-warn
@@ -121,11 +139,17 @@ moon test --target native --deny-warn
 # 构建零上传浏览器工作台并跑 V8 冒烟
 python demo/build_web.py
 
-# 跑通 V8 WebAssembly.validate()、32/32 内核对拍与 5/5 WasmGC 自举执行对拍
+# 构建供验证脚本和基准复用的 native release CLI
+moon build --target native --release --deny-warn cmd/main
+
+# 验签并对拍内核、WasmGC 自举执行和 WASI CLI
 python demo/verify_oracle.py
 
 # 如本机已安装 wasm-tools，可运行官方 WebAssembly/spec 全量自动发现回归
 python demo/verify_spec.py --spec-dir /path/to/WebAssembly/spec
+
+# 复现本机三档基准，wasm-opt 在 PATH 中时加入 Binaryen
+python demo/benchmark.py --repeat 5
 ```
 
 ## License & Third-Party Notices

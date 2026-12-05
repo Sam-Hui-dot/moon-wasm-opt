@@ -1,13 +1,15 @@
 """Oracle verification for moon-wasm-opt:
 1. Lossless round-trip decode -> encode validation via Node.js V8 WebAssembly.validate() (and wasm-tools validate when installed) across 4 real MoonBit 1.0 --release Linear Wasm & WasmGC binaries.
 2. Full -Oz --converge optimization + V8 WebAssembly.validate() + exact runtime execution equivalence:
-   - 32/32 exported function calls (incl. NaN-sensitive float comparisons, br_table dispatch, static data lookup, WasmGC structs, ICF merges) on both Linear Wasm & WasmGC kernels;
+   - 32 exported function calls plus NaN and function-identity checks on each kernel;
    - 5/5 self-hosting WasmGC execution checksums on `moonbit-self-lib-wasmgc.wasm` (moon-wasm-opt optimizing its own 204 KB WasmGC library binary and executing itself inside V8!).
-3. Head-to-head size & speed comparison against C++ Binaryen `wasm-opt -Oz --all-features` + Bytecode Alliance `wasm-tools validate` (automatically installed and executed in CI).
+   - CLI exit status, stdout, stderr and generated Wasm bytes, using a compatible WASI host.
+3. Optional same-host Binaryen comparison with outputs validated by V8 and wasm-tools.
 """
 import json
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -45,6 +47,14 @@ def v8_validate(wasm_path: Path):
     run(["node", "-e", js])
 
 
+def binaryen_feature_flags(executable):
+    help_text = run([executable, "--help"]).stdout
+    # Recent Binaryen versions can introduce experimental encodings under
+    # --all-features. Keep output compatible with both fixture validators.
+    disabled = ("--disable-custom-descriptors", "--disable-compact-imports")
+    return ["--all-features", *(flag for flag in disabled if flag in help_text)]
+
+
 def verify_kernel_equivalence(orig_wasm: Path, opt_wasm: Path, label: str) -> str:
     js = f"""
 const fs = require('fs');
@@ -74,7 +84,7 @@ async function main() {{
   for (const [fn, args] of cases) {{
     const v1 = e1[fn](...args);
     const v2 = e2[fn](...args);
-    if (v1 !== v2) {{
+    if (!Object.is(v1, v2)) {{
       throw new Error(`Mismatch on ${{fn}}(${{args}}): before=${{v1}} after=${{v2}}`);
     }}
   }}
@@ -93,7 +103,7 @@ main().catch(e => {{ console.error(e); process.exit(1); }});
 """
     res = run(["node", "-e", js])
     print(res.stdout.strip())
-    return "32/32 exact"
+    return "32 calls + NaN / identity"
 
 
 def verify_self_gc_equivalence(orig_wasm: Path, opt_wasm: Path, label: str) -> str:
@@ -124,10 +134,94 @@ main().catch(e => {{ console.error(e); process.exit(1); }});
     return "5/5 self-exec exact"
 
 
+NODE_WASI = """
+const { WASI } = require('node:wasi');
+const { readFileSync } = require('node:fs');
+const [file, ...args] = process.argv.slice(1);
+const wasi = new WASI({
+  version: 'preview1', args: ['moon-wasm-opt', ...args],
+  env: {}, preopens: { '.': '.' }, returnOnExit: true,
+});
+const mod = new WebAssembly.Module(readFileSync(file));
+process.exitCode = wasi.start(new WebAssembly.Instance(mod, wasi.getImportObject()));
+"""
+
+
+def find_wasi_runner(wasm: Path):
+    js = """
+const fs = require('node:fs');
+const mod = new WebAssembly.Module(fs.readFileSync(process.argv[1]));
+console.log(JSON.stringify([...new Set(WebAssembly.Module.imports(mod).map(x => x.module))]));
+"""
+    imports = json.loads(run(["node", "-e", js, str(wasm)]).stdout)
+    extra_imports = set(imports) - {"wasi_snapshot_preview1"}
+    wasmtime = shutil.which("wasmtime")
+    node_wasi = run([
+        "node", "--no-warnings", "-e",
+        "new (require('node:wasi').WASI)({version:'preview1'}).getImportObject()",
+    ], check=False).returncode == 0
+    if not extra_imports:
+        if node_wasi:
+            return "Node WASI", lambda file: ["node", "--no-warnings", "-e", NODE_WASI, "--", str(file)]
+        if wasmtime:
+            return "wasmtime", lambda file: [wasmtime, "run", "--dir=.", str(file)]
+        return "SKIP (Node WASI and wasmtime unavailable)", None
+
+    moonrun = shutil.which("moonrun")
+    reason = "custom host imports: " + ", ".join(sorted(extra_imports))
+    print(f"[WASI HOST] Node WASI={'available' if node_wasi else 'unavailable'}, "
+          f"wasmtime={'available' if wasmtime else 'unavailable'}; {reason}")
+    if moonrun:
+        return "moonrun", lambda file: [moonrun, str(file), "--"]
+    return f"SKIP (moonrun unavailable; {reason})", None
+
+
+def verify_wasi_equivalence(orig_wasm: Path, opt_wasm: Path) -> str:
+    host, runner = find_wasi_runner(orig_wasm)
+    if runner is None:
+        print(f"[WASI {host}] {orig_wasm.name}")
+        return host
+
+    cases = [
+        (["--help"], 0, None),
+        (["unknown-command"], 2, None),
+        (["inspect", "input.wasm", "--format", "json"], 0, None),
+        (["roundtrip", "input.wasm", "--out", "output.wasm"], 0, "output.wasm"),
+        (["opt", "input.wasm", "--out", "output.wasm", "-Oz"], 0, "output.wasm"),
+    ]
+    kernel = FIXTURES / "moonbit-kernel-wasm.wasm"
+    with tempfile.TemporaryDirectory(prefix="moon-wasm-opt-wasi-") as tmp:
+        for i, (args, expected_exit, output_name) in enumerate(cases):
+            results = []
+            for variant, module in (("original", orig_wasm), ("optimized", opt_wasm)):
+                cwd = Path(tmp) / f"{i}-{variant}"
+                cwd.mkdir()
+                shutil.copyfile(kernel, cwd / "input.wasm")
+                res = subprocess.run(
+                    [*runner(module), *args], cwd=cwd, capture_output=True, timeout=90,
+                )
+                if res.returncode != expected_exit:
+                    raise RuntimeError(
+                        f"{host} {variant} {args}: expected exit {expected_exit}, "
+                        f"got {res.returncode}\nstdout={res.stdout!r}\nstderr={res.stderr!r}"
+                    )
+                output = cwd / output_name if output_name else None
+                if output:
+                    v8_validate(output)
+                results.append((res.returncode, res.stdout, res.stderr, output.read_bytes() if output else None))
+            if results[0] != results[1]:
+                fields = ("exit", "stdout", "stderr", "generated Wasm")
+                differences = [field for field, a, b in zip(fields, *results) if a != b]
+                raise RuntimeError(f"{host} WASI mismatch for {args}: {', '.join(differences)}")
+    print(f"[WASI EXEC OK] {orig_wasm.name}: {len(cases)} cases via {host}")
+    return f"{len(cases)}/{len(cases)} via {host}"
+
+
 def main():
     cli = find_cli_cmd()
     wasm_tools = shutil.which("wasm-tools")
     binaryen_opt = shutil.which("wasm-opt")
+    binaryen_flags = binaryen_feature_flags(binaryen_opt) if binaryen_opt else []
 
     fixtures = [
         ("moonbit-kernel-wasm.wasm", "kernel"),
@@ -141,7 +235,7 @@ def main():
         "# moon-wasm-opt Oracle & Benchmark Summary",
         "",
         "| Fixture | Format | Original (B) | `moon-wasm-opt -Oz` (B) | Saved | Time | Funcs | V8 Validate | Runtime Equiv |"
-        + (" `wasm-tools` | Binaryen `-Oz --all-features` |" if has_ext else ""),
+        + (" `wasm-tools` | Binaryen `-Oz` |" if has_ext else ""),
         "|---|---|---:|---:|---:|---:|---:|---|---|"
         + ("---|---:|" if has_ext else ""),
     ]
@@ -182,19 +276,22 @@ def main():
         elif mode == "self_gc":
             exec_status = verify_self_gc_equivalence(src, opt_out, fname)
         else:
-            exec_status = "N/A (WASI CLI)"
+            exec_status = verify_wasi_equivalence(src, opt_out)
 
-        # 5. Head-to-head comparison with official C++ Binaryen wasm-opt -Oz --all-features
+        # 5. Head-to-head comparison with Binaryen on the same validation target.
         bin_col = "-"
         if binaryen_opt:
             bin_out = OUT / f"binaryen-{fname}"
             bt0 = time.perf_counter()
             b_res = run(
-                [binaryen_opt, "-Oz", "--all-features", str(src), "-o", str(bin_out)],
+                [binaryen_opt, "-Oz", *binaryen_flags, str(src), "-o", str(bin_out)],
                 check=False,
             )
             b_ms = (time.perf_counter() - bt0) * 1000.0
             if b_res.returncode == 0 and bin_out.exists():
+                v8_validate(bin_out)
+                if wasm_tools:
+                    run([wasm_tools, "validate", str(bin_out)])
                 b_sz = bin_out.stat().st_size
                 b_pct = round((rep["before_bytes"] - b_sz) * 100.0 / rep["before_bytes"], 2)
                 bin_col = f"{b_sz} (-{b_pct}%, {b_ms:.0f} ms)"

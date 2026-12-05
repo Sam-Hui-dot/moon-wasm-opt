@@ -107,6 +107,26 @@ fn collect_escaped_types(
       }
     }
   }
+  // A member's identity includes the entire recursion group. Also protect
+  // equivalent indices, since field accesses can name any of those aliases.
+  let canon : Map[UInt32, UInt32] = Map([])
+  let group_starts : Map[String, UInt32] = Map([])
+  let mut start = 0U
+  for group in mod.type_groups {
+    let size = group.subtypes.length().reinterpret_as_uint()
+    let key = canon_rec_group_key(group, start, canon)
+    let first = group_starts.get(key).unwrap_or(start)
+    group_starts[key] = first
+    for i in 0U..<size {
+      canon[start + i] = first + i
+      if size > 1U || first != start {
+        escaped.insert(first + i)
+        escaped.insert(start + i)
+      }
+    }
+    start += size
+  }
+
   // Transitively close escaped types across type definitions
   let mut progress = true
   while progress && escaped.length() < type_count {
@@ -148,6 +168,36 @@ fn collect_escaped_types(
     }
   }
   escaped
+}
+
+///|
+fn preserves_rec_group_identity(
+  before : Array[RecGroup],
+  after : Array[RecGroup],
+) -> Bool {
+  let before_to_after : Map[String, String] = Map([])
+  let after_to_before : Map[String, String] = Map([])
+  let representatives : Map[String, UInt32] = Map([])
+  let canon : Map[UInt32, UInt32] = Map([])
+  let mut start = 0U
+  for j, old_group in before {
+    let old_key = canon_rec_group_key(old_group, start, canon)
+    let new_key = canon_rec_group_key(after[j], start, canon)
+    if before_to_after.get(old_key).unwrap_or(new_key) != new_key ||
+      after_to_before.get(new_key).unwrap_or(old_key) != old_key {
+      return false
+    }
+    before_to_after[old_key] = new_key
+    after_to_before[new_key] = old_key
+    let first = representatives.get(old_key).unwrap_or(start)
+    representatives[old_key] = first
+    let size = old_group.subtypes.length().reinterpret_as_uint()
+    for i in 0U..<size {
+      canon[start + i] = first + i
+    }
+    start += size
+  }
+  true
 }
 
 ///|
@@ -411,7 +461,8 @@ pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
     new_groups.push({ ..grp, subtypes: new_subs, })
   }
 
-  if !types_changed {
+  if !types_changed ||
+    !preserves_rec_group_identity(mod.type_groups, new_groups) {
     return mod
   }
 

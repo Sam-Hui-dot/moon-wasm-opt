@@ -117,7 +117,9 @@ fn sink_and_forward_seq(
   let replaced : Map[Int32, Instr] = Map([])
   let mut i = 0
   while i + 1 < n {
-    if !deleted[i] && !deleted[i + 1] {
+    // A prior sink may have replaced this producer. Its original LocalGet
+    // can no longer be moved because its defining store may have been removed.
+    if !deleted[i] && !deleted[i + 1] && !replaced.contains(i) {
       match work[i + 1] {
         LocalSet(x) if x >= num_params &&
           reads.get(x).unwrap_or(0) == 1 &&

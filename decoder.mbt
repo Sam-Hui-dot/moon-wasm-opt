@@ -196,6 +196,9 @@ fn read_block_type(r : BinReader) -> BlockType raise WasmError {
 ///|
 fn read_mem_arg(r : BinReader) -> MemArg raise WasmError {
   let raw_align = r.read_u32()
+  guard raw_align < 0x80U else {
+    raise InvalidBinary("invalid memory argument flags \{raw_align}")
+  }
   if (raw_align & 0x40U) != 0U {
     let align = raw_align & 0x3FU
     let mem_idx = r.read_u32()

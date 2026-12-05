@@ -74,3 +74,18 @@ test "Wasm names require well-formed UTF-8 and preserve a literal BOM" {
   assert_eq(BinReader::new(b"\x04\xf0\x9f\x8c\x99").read_name(), "\u{1F319}")
   assert_eq(BinReader::new(b"\x04\xef\xbb\xbf\x78").read_name(), "\u{FEFF}x")
 }
+
+///|
+test "memory argument decoding rejects reserved flag bits before masking" {
+  for sample in [b"\x80\x01\x00", b"\x80\x02\x00", b"\xc0\x01\x00\x00"] {
+    assert_true(
+      (Ok(read_mem_arg(BinReader::new(sample))) catch { e => Err(e) })
+      is Err(InvalidBinary(_)),
+    )
+  }
+  assert_eq(read_mem_arg(BinReader::new(b"\x42\x01\x00")), {
+    align: 2U,
+    offset: 0UL,
+    mem_idx: 1U,
+  })
+}

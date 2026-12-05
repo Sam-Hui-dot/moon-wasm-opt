@@ -68,7 +68,9 @@ fn skeletonize_slots(
         match imm_globals.get(g) {
           Some(vt) => {
             slots.push(SGlobal(g, vt))
-            out.push(GlobalGet(0U))
+            // This sentinel is only encoded in the fingerprint. No valid
+            // global index can equal the maximum u32 (the vector count limit).
+            out.push(GlobalGet(0xffffffffU))
           }
           None => out.push(ins)
         }
@@ -195,6 +197,20 @@ priv struct SimilarFuncEntry {
   body_bytes : Int32
   skel_bytes : Bytes
   slots : Array[ParamSlotVal]
+}
+
+///|
+fn has_tail_call(instrs : Array[Instr]) -> Bool {
+  instrs
+  .iter()
+  .any(ins => {
+    match ins {
+      ReturnCall(_) | ReturnCallIndirect(_, _) | ReturnCallRef(_) => true
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) => has_tail_call(b)
+      If(_, t, e) => has_tail_call(t) || has_tail_call(e)
+      _ => false
+    }
+  })
 }
 
 ///|
@@ -372,6 +388,13 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
       new_func_types.push(helper_tid)
       new_codes.push({ locals: anchor_fb.locals, body: helper_body, })
 
+      // Keep the thunk out of tail-call cycles originally executed in
+      // constant stack space. These bodies already require tail-call support.
+      let helper_call : Instr = if has_tail_call(anchor_fb.body) {
+        ReturnCall(helper_fidx)
+      } else {
+        Call(helper_fidx)
+      }
       for gi in group_idxs {
         used[gi] = true
         let ent = bucket[gi]
@@ -382,7 +405,7 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
         for pos in diff_pos {
           thunk_body.push(slot_push_instr(ent.slots[pos]))
         }
-        thunk_body.push(Call(helper_fidx))
+        thunk_body.push(helper_call)
         new_codes[ent.def_idx] = { locals: [], body: thunk_body, }
       }
       any_merged = true

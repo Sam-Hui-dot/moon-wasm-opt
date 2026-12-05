@@ -40,7 +40,7 @@ fn canon_val_type_key(
     F32 => "f32"
     F64 => "f64"
     V128 => "v128"
-    ShortRef(b) => "sr\{b.to_int()}"
+    ShortRef(b) => "rn(A\{b.to_int()})"
     RefNull(ht) =>
       "rn(" + canon_heap_type_key(ht, group_start, group_end, type_map) + ")"
     Ref(ht) =>

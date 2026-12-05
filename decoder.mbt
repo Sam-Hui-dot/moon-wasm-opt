@@ -6,8 +6,11 @@ fn is_short_ref_byte(b : Byte) -> Bool {
 
 ///|
 fn read_heap_type(r : BinReader) -> HeapType raise WasmError {
-  let v = r.read_i64()
+  let v = r.read_i33()
   if v < 0L {
+    guard v >= -64L else {
+      raise InvalidBinary("invalid abstract heap type \{v}")
+    }
     let b = (v & 0x7FL).to_int().to_byte()
     Abstract(b)
   } else {
@@ -183,7 +186,7 @@ fn read_block_type(r : BinReader) -> BlockType raise WasmError {
     b == b'\x64' {
     return Val(read_val_type(r))
   }
-  let idx = r.read_i64()
+  let idx = r.read_i33()
   guard idx >= 0L else {
     raise InvalidBinary("invalid negative block type index \{idx}")
   }

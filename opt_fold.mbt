@@ -133,12 +133,6 @@ fn fold_if_branches(
               hoisted_rev.push(NumOp(op))
               continue
             }
-            RefAsNonNull => {
-              cur_t = pop_last_n(cur_t, 1)
-              cur_e = pop_last_n(cur_e, 1)
-              hoisted_rev.push(RefAsNonNull)
-              continue
-            }
             _ => ()
           }
         }

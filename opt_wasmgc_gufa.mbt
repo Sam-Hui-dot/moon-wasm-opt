@@ -1,9 +1,26 @@
 ///|
 /// Pass 18: WasmGC whole-program struct field pruning (write-only trailing fields),
 /// read-only mutable field tightening (`mut` -> `imm`), and immutable constant field propagation.
-fn collect_escaped_types_val(vt : ValType, escaped : Set[UInt32]) -> Unit {
+fn collect_escaped_types_val(
+  vt : ValType,
+  escaped : Set[UInt32],
+  type_count : Int32,
+) -> Unit {
+  if escaped.length() >= type_count {
+    return
+  }
   match vt {
     Ref(Concrete(t)) | RefNull(Concrete(t)) => escaped.insert(t)
+    Ref(Abstract(kind)) | RefNull(Abstract(kind)) | ShortRef(kind) =>
+      match kind {
+        b'\x69' | b'\x6a' | b'\x6b' | b'\x6d' | b'\x6e' | b'\x6f' | b'\x70' =>
+          // Abstract array/struct/eq/any/extern/func references can hide
+          // concrete heap types directly, through fields, or via host calls.
+          for i in 0..<type_count {
+            escaped.insert(i.reinterpret_as_uint())
+          }
+        _ => ()
+      }
     _ => ()
   }
 }
@@ -14,12 +31,13 @@ fn collect_escaped_types(
   flat_types : Array[SubType],
 ) -> Set[UInt32] {
   let escaped : Set[UInt32] = Set([])
+  let type_count = flat_types.length()
   // Mark any type referenced by imports
   for imp in mod.imports {
     match imp.desc {
       Func(tid) => escaped.insert(tid)
-      Table(tt) => collect_escaped_types_val(tt.elem_type, escaped)
-      Global(gt) => collect_escaped_types_val(gt.val_type, escaped)
+      Table(tt) => collect_escaped_types_val(tt.elem_type, escaped, type_count)
+      Global(gt) => collect_escaped_types_val(gt.val_type, escaped, type_count)
       Tag(tg) => escaped.insert(tg.type_idx)
       Mem(_) => ()
     }
@@ -51,7 +69,11 @@ fn collect_escaped_types(
         if exp.idx >= num_imp_tables {
           let di = (exp.idx - num_imp_tables).reinterpret_as_int()
           if di >= 0 && di < mod.tables.length() {
-            collect_escaped_types_val(mod.tables[di].elem_type, escaped)
+            collect_escaped_types_val(
+              mod.tables[di].elem_type,
+              escaped,
+              type_count,
+            )
           }
         }
       Global =>
@@ -61,6 +83,7 @@ fn collect_escaped_types(
             collect_escaped_types_val(
               mod.globals[di].global_type.val_type,
               escaped,
+              type_count,
             )
           }
         }
@@ -86,7 +109,7 @@ fn collect_escaped_types(
   }
   // Transitively close escaped types across type definitions
   let mut progress = true
-  while progress {
+  while progress && escaped.length() < type_count {
     progress = false
     for i, st in flat_types {
       let tid = i.reinterpret_as_uint()
@@ -100,22 +123,22 @@ fn collect_escaped_types(
       match st.comp {
         Func(ps, rs) => {
           for p in ps {
-            collect_escaped_types_val(p, escaped)
+            collect_escaped_types_val(p, escaped, type_count)
           }
           for r in rs {
-            collect_escaped_types_val(r, escaped)
+            collect_escaped_types_val(r, escaped, type_count)
           }
         }
         Struct(fs) =>
           for f in fs {
             match f.storage {
-              Val(vt) => collect_escaped_types_val(vt, escaped)
+              Val(vt) => collect_escaped_types_val(vt, escaped, type_count)
               _ => ()
             }
           }
         Array(f) =>
           match f.storage {
-            Val(vt) => collect_escaped_types_val(vt, escaped)
+            Val(vt) => collect_escaped_types_val(vt, escaped, type_count)
             _ => ()
           }
       }

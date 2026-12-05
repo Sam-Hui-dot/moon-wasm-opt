@@ -82,12 +82,14 @@ fn bytes_hex_fingerprint(type_idx : UInt32, raw : Bytes) -> String {
 }
 
 ///|
-/// Pass 6: Identical Code Folding (ICF) — merge structurally identical defined functions and redirect all references.
+/// Pass 6: Identical Code Folding (ICF) — merge structurally identical internal functions whose identity is unobservable.
 pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
   if mod.codes.length() < 2 {
     return mod
   }
   let imp_funcs = mod.imported_func_count()
+  // Function indices exposed as exports, ref.func values, or table entries have identity.
+  let escaped = collect_escaped_funcs(mod)
 
   // Map fingerprint -> list of (canon_def_idx, canon_type_idx, canon_norm_bytes)
   let buckets : Map[String, Array[(Int32, UInt32, Bytes)]] = Map([])
@@ -96,6 +98,9 @@ pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
 
   for i, fb in mod.codes {
     let fidx = imp_funcs + i.reinterpret_as_uint()
+    if escaped.contains(fidx) {
+      continue
+    }
     let tidx = mod.func_types[i]
     let norm_fb : FuncBody = {
       locals: fb.locals,

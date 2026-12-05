@@ -55,7 +55,7 @@ test "peephole, dce-instr, local-opt, module-dce, and ICF shrink redundant Wasm 
         ],
       },
       {
-        // Functionally identical to func 0 after peephole + local-opt -> merged by ICF!
+        // Functionally identical to func 0, with its own observable export identity.
         locals: [{ count: 1U, val_type: I32, }],
         body: [
           LocalGet(0U),
@@ -93,16 +93,16 @@ test "peephole, dce-instr, local-opt, module-dce, and ICF shrink redundant Wasm 
 
   assert_true(report.saved_bytes > 0)
   assert_eq(report.before_funcs, 3)
-  // dead_fn removed by module-dce AND f_b merged into f_a by ICF -> 1 defined func!
-  assert_eq(report.after_funcs, 1)
+  // Module DCE removes dead_fn. The two exported functions retain their identity.
+  assert_eq(report.after_funcs, 2)
   // dead type 1 removed by module-dce -> 1 type!
   assert_eq(report.after_types, 1)
 
   let decoded = @moon-wasm-opt.decode_module(opt_bytes)
-  // Both exports still exist and both point to surviving func 0!
+  // Both exports still exist and point to distinct surviving functions.
   assert_eq(decoded.exports.length(), 2)
   assert_eq(decoded.exports[0].idx, 0U)
-  assert_eq(decoded.exports[1].idx, 0U)
+  assert_eq(decoded.exports[1].idx, 1U)
   // Unused global 0 was eliminated
   assert_eq(decoded.globals.length(), 0)
   // Unused i64 local AND dead-tee i32 local were both eliminated by local-dse + local-opt -> 0 locals remain!

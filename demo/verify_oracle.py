@@ -82,7 +82,10 @@ async function main() {{
     throw new Error('NaN semantics violated on float_clamp_flag(NaN)');
   }}
   if (e2.dup_calc_a(7, 13) !== e2.dup_calc_b(7, 13)) {{
-    throw new Error('ICF merged exports diverged');
+    throw new Error('Identical export results diverged');
+  }}
+  if ((e1.dup_calc_a === e1.dup_calc_b) !== (e2.dup_calc_a === e2.dup_calc_b)) {{
+    throw new Error('Observable export identity changed');
   }}
   console.log('EXEC_EQUIV_OK', {json.dumps(label)}, 'cases=' + cases.length);
 }}

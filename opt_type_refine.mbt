@@ -704,8 +704,12 @@ fn refine_non_null_seq(
   for ins in instrs {
     match ins {
       RefAsNonNull =>
-        if !out.is_empty() &&
-          is_known_non_null_push(out[out.length() - 1], local_types, non_null) {
+        // These instructions refine the static stack type, even when null is impossible at runtime.
+        if is_pure_single_push_non_null_with_prev(
+            out,
+            out.length() - 1,
+            local_types,
+          ) {
           changed = true
         } else {
           out.push(ins)
@@ -720,8 +724,12 @@ fn refine_non_null_seq(
           out.push(ins)
         }
       BrOnNull(_) =>
-        if !out.is_empty() &&
-          is_known_non_null_push(out[out.length() - 1], local_types, non_null) {
+        // These instructions refine the static stack type, even when null is impossible at runtime.
+        if is_pure_single_push_non_null_with_prev(
+            out,
+            out.length() - 1,
+            local_types,
+          ) {
           changed = true
         } else {
           out.push(ins)

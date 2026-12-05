@@ -48,7 +48,7 @@ fn BinReader::read_bytes(
   self : BinReader,
   len : Int32,
 ) -> Bytes raise WasmError {
-  guard len >= 0 && self.pos + len <= self.end else {
+  guard len >= 0 && len <= self.remaining() else {
     raise InvalidBinary(
       "truncated slice of \{len} bytes at offset \{self.pos} (end=\{self.end})",
     )
@@ -59,81 +59,63 @@ fn BinReader::read_bytes(
 }
 
 ///|
-fn BinReader::read_u32(self : BinReader) -> UInt32 raise WasmError {
-  let mut result = 0U
-  let mut shift = 0
-  while true {
-    guard shift <= 35 else {
-      raise InvalidBinary("u32 LEB128 overflow at offset \{self.pos}")
+/// WebAssembly allows non-minimal LEB128 encodings within the declared width.
+fn BinReader::read_leb(
+  self : BinReader,
+  width : Int32,
+  signed : Bool,
+) -> UInt64 raise WasmError {
+  let start = self.pos
+  let mut result = 0UL
+  for shift = 0; shift < width; shift = shift + 7 {
+    let byte = self.read_byte().to_int()
+    let payload = byte & 0x7f
+    let remaining = width - shift
+    if remaining <= 7 {
+      let valid_payload = if signed {
+        let sign = 1 << (remaining - 1)
+        payload < sign || payload >= 0x80 - sign
+      } else {
+        payload < 1 << remaining
+      }
+      if (byte & 0x80) != 0 || !valid_payload {
+        raise InvalidBinary("invalid \{width}-bit LEB128 at offset \{start}")
+      }
     }
-    let b = self.read_byte().to_int().reinterpret_as_uint()
-    result = result | ((b & 0x7FU) << shift)
-    if (b & 0x80U) == 0U {
+    result = result | (payload.to_uint64() << shift)
+    if (byte & 0x80) == 0 {
+      if signed && (byte & 0x40) != 0 && shift + 7 < 64 {
+        result = result | (0xffff_ffff_ffff_ffffUL << (shift + 7))
+      }
       return result
     }
-    shift += 7
   }
-  result
+  raise InvalidBinary("unterminated \{width}-bit LEB128 at offset \{start}")
+}
+
+///|
+fn BinReader::read_u32(self : BinReader) -> UInt32 raise WasmError {
+  self.read_leb(32, false).to_uint()
 }
 
 ///|
 fn BinReader::read_u64(self : BinReader) -> UInt64 raise WasmError {
-  let mut result = 0UL
-  let mut shift = 0
-  while true {
-    guard shift <= 70 else {
-      raise InvalidBinary("u64 LEB128 overflow at offset \{self.pos}")
-    }
-    let b = self.read_byte().to_int().to_uint64()
-    result = result | ((b & 0x7FUL) << shift)
-    if (b & 0x80UL) == 0UL {
-      return result
-    }
-    shift += 7
-  }
-  result
+  self.read_leb(64, false)
 }
 
 ///|
 fn BinReader::read_i32(self : BinReader) -> Int32 raise WasmError {
-  let mut result = 0U
-  let mut shift = 0
-  while true {
-    guard shift <= 35 else {
-      raise InvalidBinary("i32 LEB128 overflow at offset \{self.pos}")
-    }
-    let b = self.read_byte().to_int().reinterpret_as_uint()
-    result = result | ((b & 0x7FU) << shift)
-    shift += 7
-    if (b & 0x80U) == 0U {
-      if shift < 32 && (b & 0x40U) != 0U {
-        result = result | (0xFFFF_FFFFU << shift)
-      }
-      return result.reinterpret_as_int()
-    }
-  }
-  0
+  self.read_leb(32, true).to_uint().reinterpret_as_int()
+}
+
+///|
+fn BinReader::read_i33(self : BinReader) -> Int64 raise WasmError {
+  self.read_leb(33, true).reinterpret_as_int64()
 }
 
 ///|
 fn BinReader::read_i64(self : BinReader) -> Int64 raise WasmError {
-  let mut result = 0UL
-  let mut shift = 0
-  while true {
-    guard shift <= 70 else {
-      raise InvalidBinary("i64 LEB128 overflow at offset \{self.pos}")
-    }
-    let b = self.read_byte().to_int().to_uint64()
-    result = result | ((b & 0x7FUL) << shift)
-    shift += 7
-    if (b & 0x80UL) == 0UL {
-      if shift < 64 && (b & 0x40UL) != 0UL {
-        result = result | (0xFFFF_FFFF_FFFF_FFFFUL << shift)
-      }
-      return result.reinterpret_as_int64()
-    }
-  }
-  0L
+  self.read_leb(64, true).reinterpret_as_int64()
 }
 
 ///|
@@ -153,51 +135,13 @@ fn BinReader::read_fixed_u64(self : BinReader) -> UInt64 raise WasmError {
 }
 
 ///|
-fn decode_utf8(bytes : Bytes) -> String {
-  let out = StringBuilder()
-  let n = bytes.length()
-  let mut i = 0
-  while i < n {
-    let b0 = bytes[i].to_int()
-    if b0 < 0x80 {
-      out.write_char(b0.unsafe_to_char())
-      i += 1
-    } else if (b0 & 0xE0) == 0xC0 && i + 1 < n {
-      let b1 = bytes[i + 1].to_int()
-      let cp = ((b0 & 0x1F) << 6) | (b1 & 0x3F)
-      out.write_char(cp.unsafe_to_char())
-      i += 2
-    } else if (b0 & 0xF0) == 0xE0 && i + 2 < n {
-      let b1 = bytes[i + 1].to_int()
-      let b2 = bytes[i + 2].to_int()
-      let cp = ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
-      out.write_char(cp.unsafe_to_char())
-      i += 3
-    } else if (b0 & 0xF8) == 0xF0 && i + 3 < n {
-      let b1 = bytes[i + 1].to_int()
-      let b2 = bytes[i + 2].to_int()
-      let b3 = bytes[i + 3].to_int()
-      let cp = ((b0 & 0x07) << 18) |
-        ((b1 & 0x3F) << 12) |
-        ((b2 & 0x3F) << 6) |
-        (b3 & 0x3F)
-      out.write_char(cp.unsafe_to_char())
-      i += 4
-    } else {
-      out.write_char('\u{FFFD}')
-      i += 1
-    }
-  }
-  out.to_string()
-}
-
-///|
 fn BinReader::read_name(self : BinReader) -> String raise WasmError {
   let len = self.read_u32().reinterpret_as_int()
-  guard len >= 0 else {
-    raise InvalidBinary("negative string length at offset \{self.pos}")
+  let start = self.pos
+  let bytes = self.read_bytes(len)
+  @utf8.decode(bytes[:]) catch {
+    _ => raise InvalidBinary("invalid UTF-8 name at offset \{start}")
   }
-  decode_utf8(self.read_bytes(len))
 }
 
 ///|

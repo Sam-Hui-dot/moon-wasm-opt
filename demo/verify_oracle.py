@@ -55,7 +55,9 @@ def binaryen_feature_flags(executable):
     return ["--all-features", *(flag for flag in disabled if flag in help_text)]
 
 
-def verify_kernel_equivalence(orig_wasm: Path, opt_wasm: Path, label: str) -> str:
+def verify_kernel_equivalence(
+    orig_wasm: Path, opt_wasm: Path, label: str, *, require_identity: bool = True,
+) -> str:
     js = f"""
 const fs = require('fs');
 async function main() {{
@@ -95,14 +97,19 @@ async function main() {{
     throw new Error('Identical export results diverged');
   }}
   if ((e1.dup_calc_a === e1.dup_calc_b) !== (e2.dup_calc_a === e2.dup_calc_b)) {{
-    throw new Error('Observable export identity changed');
+    if ({json.dumps(require_identity)}) throw new Error('Observable export identity changed');
+    console.log('EXPORT_IDENTITY_CHANGED');
   }}
   console.log('EXEC_EQUIV_OK', {json.dumps(label)}, 'cases=' + cases.length);
 }}
 main().catch(e => {{ console.error(e); process.exit(1); }});
 """
-    res = run(["node", "-e", js])
+    res = run(["node", "-e", js], check=False)
+    if res.returncode:
+        raise RuntimeError(res.stderr.strip() or res.stdout.strip())
     print(res.stdout.strip())
+    if "EXPORT_IDENTITY_CHANGED" in res.stdout:
+        return "32 calls + NaN; export identity changed"
     return "32 calls + NaN / identity"
 
 

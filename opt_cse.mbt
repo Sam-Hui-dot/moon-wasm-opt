@@ -14,10 +14,30 @@ priv struct AvailExpr {
 }
 
 ///|
+#derive(Eq, Hash)
+priv enum CseAtom {
+  Local(UInt32)
+  Global(UInt32)
+  Const32(Int32)
+  Const64(Int64)
+}
+
+///|
+#derive(Eq, Hash)
+priv enum CseExprKey {
+  Unary(Byte, CseAtom)
+  Binary(Byte, CseAtom, CseAtom)
+  Load(Byte, UInt32, UInt64, CseAtom)
+  Field(Byte, UInt32, UInt32, CseAtom)
+  GcUnary(Byte, CseAtom)
+  Constant(CseAtom)
+}
+
+///|
 fn is_pure_cse_binop(op : Byte) -> Bool {
   let b = op.to_int()
   // Pure non-trapping i32/i64/f32/f64 binops & comparisons
-  (b >= 0x46 && b <= 0x66) ||
+  ((b >= 0x46 && b <= 0x66) && b != 0x50) ||
   b == 0x6A ||
   b == 0x6B ||
   b == 0x6C ||
@@ -65,12 +85,12 @@ fn is_mem_store_op(op : Byte) -> Bool {
 fn cse_atom_key(
   ins : Instr,
   mut_globals : Set[UInt32],
-) -> (String, Int32, Bool)? {
+) -> (CseAtom, Int32, Bool)? {
   match ins {
-    LocalGet(l) => Some(("L\{l}", l.reinterpret_as_int(), false))
-    I32Const(v) => Some(("I32:\{v}", -1, false))
-    I64Const(v) => Some(("I64:\{v}", -1, false))
-    GlobalGet(g) => Some(("G\{g}", -1, mut_globals.contains(g)))
+    LocalGet(l) => Some((Local(l), l.reinterpret_as_int(), false))
+    I32Const(v) => Some((Const32(v), -1, false))
+    I64Const(v) => Some((Const64(v), -1, false))
+    GlobalGet(g) => Some((Global(g), -1, mut_globals.contains(g)))
     _ => None
   }
 }
@@ -99,26 +119,18 @@ fn match_cse_expr2(
   b : Instr,
   mut_globals : Set[UInt32],
   flat_types : Array[SubType],
-) -> (String, Int32, Bool, Bool, Bool)? {
+) -> (CseExprKey, Int32, Bool, Bool, Bool)? {
   match cse_atom_key(a, mut_globals) {
     Some((ak, dl, rmg)) =>
       match b {
         NumOp(op) if is_pure_cse_unop(op) =>
-          Some(("U(\{op.to_int()},\{ak})", dl, false, rmg, false))
+          Some((Unary(op, ak), dl, false, rmg, false))
         MemOp(op, ma) if is_mem_load_op(op) =>
-          Some(
-            (
-              "ML(\{op.to_int()},\{ma.mem_idx},\{ma.offset},\{ak})",
-              dl,
-              true,
-              rmg,
-              false,
-            ),
-          )
+          Some((Load(op, ma.mem_idx, ma.offset, ak), dl, true, rmg, false))
         StructGet(tid, fid) =>
           Some(
             (
-              "SG(\{tid},\{fid},\{ak})",
+              Field(b'\x02', tid, fid, ak),
               dl,
               false,
               rmg,
@@ -128,7 +140,7 @@ fn match_cse_expr2(
         StructGetS(tid, fid) =>
           Some(
             (
-              "SGS(\{tid},\{fid},\{ak})",
+              Field(b'\x03', tid, fid, ak),
               dl,
               false,
               rmg,
@@ -138,16 +150,16 @@ fn match_cse_expr2(
         StructGetU(tid, fid) =>
           Some(
             (
-              "SGU(\{tid},\{fid},\{ak})",
+              Field(b'\x04', tid, fid, ak),
               dl,
               false,
               rmg,
               cse_struct_field_mutable(flat_types, tid, fid),
             ),
           )
-        ArrayLen => Some(("AL(\{ak})", dl, false, rmg, false))
-        I31GetS => Some(("I31S(\{ak})", dl, false, rmg, false))
-        I31GetU => Some(("I31U(\{ak})", dl, false, rmg, false))
+        ArrayLen => Some((GcUnary(b'\x0F', ak), dl, false, rmg, false))
+        I31GetS => Some((GcUnary(b'\x1D', ak), dl, false, rmg, false))
+        I31GetU => Some((GcUnary(b'\x1E', ak), dl, false, rmg, false))
         _ => None
       }
     None => None
@@ -160,19 +172,22 @@ fn match_cse_expr3(
   b : Instr,
   c : Instr,
   mut_globals : Set[UInt32],
-) -> (String, Int32, Int32, Bool)? {
-  match (cse_atom_key(a, mut_globals), cse_atom_key(b, mut_globals), c) {
-    (Some((ak, dl1, rmg1)), Some((bk, dl2, rmg2)), NumOp(op)) if is_pure_cse_binop(
-        op,
-      ) => Some(("B(\{op.to_int()},\{ak},\{bk})", dl1, dl2, rmg1 || rmg2))
+) -> (CseExprKey, Int32, Int32, Bool)? {
+  guard c is NumOp(op) && is_pure_cse_binop(op) else { return None }
+  match (cse_atom_key(a, mut_globals), cse_atom_key(b, mut_globals)) {
+    (Some((ak, dl1, rmg1)), Some((bk, dl2, rmg2))) =>
+      Some((Binary(op, ak, bk), dl1, dl2, rmg1 || rmg2))
     _ => None
   }
 }
 
 ///|
-fn invalidate_cse_local(avail : Map[String, AvailExpr], loc : UInt32) -> Unit {
+fn invalidate_cse_local(
+  avail : Map[CseExprKey, AvailExpr],
+  loc : UInt32,
+) -> Unit {
   let li = loc.reinterpret_as_int()
-  let dead : Array[String] = []
+  let dead : Array[CseExprKey] = []
   for k, v in avail {
     if v.local_idx == loc || v.dep_local1 == li || v.dep_local2 == li {
       dead.push(k)
@@ -185,7 +200,7 @@ fn invalidate_cse_local(avail : Map[String, AvailExpr], loc : UInt32) -> Unit {
 
 ///|
 fn invalidate_cse_effects(
-  avail : Map[String, AvailExpr],
+  avail : Map[CseExprKey, AvailExpr],
   kill_mem : Bool,
   kill_mut_global : Bool,
   kill_mut_heap : Bool,
@@ -193,7 +208,7 @@ fn invalidate_cse_effects(
   if !kill_mem && !kill_mut_global && !kill_mut_heap {
     return
   }
-  let dead : Array[String] = []
+  let dead : Array[CseExprKey] = []
   for k, v in avail {
     if (kill_mem && v.reads_mem) ||
       (kill_mut_global && v.reads_mut_global) ||
@@ -213,7 +228,7 @@ fn local_cse_seq(
   flat_types : Array[SubType],
 ) -> Array[Instr] {
   let out : Array[Instr] = []
-  let avail : Map[String, AvailExpr] = Map([])
+  let avail : Map[CseExprKey, AvailExpr] = Map([])
   let mut changed = false
 
   for raw_ins in instrs {
@@ -254,7 +269,7 @@ fn local_cse_seq(
       LocalSet(dst) | LocalTee(dst) => {
         // Before invalidating `dst`, check if the preceding 3 or 2 instructions form a cacheable pure expression
         let n = out.length()
-        let mut recorded : (String, AvailExpr)? = None
+        let mut recorded : (CseExprKey, AvailExpr)? = None
         if n >= 3 {
           match
             match_cse_expr3(out[n - 3], out[n - 2], out[n - 1], mut_globals) {
@@ -309,6 +324,9 @@ fn local_cse_seq(
       }
       _ => {
         out.push(raw_ins)
+        if avail.is_empty() {
+          continue
+        }
         // Check if the newly completed 3- or 2-instruction suffix matches an already-available local
         let mut matched = false
         let n = out.length()

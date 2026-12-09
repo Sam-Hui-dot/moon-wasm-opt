@@ -529,6 +529,22 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
             reduced = true
             continue
           }
+          (
+            I32Const(0),
+            NumOp(b'\x47'),
+            If(_, _, _)
+            | BrIf(_)
+            | Select
+            | SelectTyped(_) as consumer,
+          ) => {
+            ignore(out.pop())
+            ignore(out.pop())
+            ignore(out.pop())
+            out.push(consumer)
+            local_changed = true
+            reduced = true
+            continue
+          }
           _ => ()
         }
       }
@@ -756,6 +772,15 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
           }
           _ => ()
         }
+      }
+      // A table whose entries all target the default only consumes its selector.
+      if out.last() is Some(BrTable(targets, label)) &&
+        targets.iter().all(target => target == label) {
+        ignore(out.pop())
+        out.push(Drop)
+        out.push(Br(label))
+        local_changed = true
+        reduced = true
       }
     }
   }

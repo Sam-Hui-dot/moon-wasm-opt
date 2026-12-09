@@ -633,8 +633,7 @@ fn pass_local_dse_dirty(
             new_codes.push(fb)
           } else {
             let cand : FuncBody = { locals: fb.locals, body: body2, }
-            if cand != fb &&
-              encode_func_body(cand).length() <= encode_func_body(fb).length() {
+            if cand != fb && func_body_len(cand) <= func_body_len(fb) {
               changed = true
               out_changed[i] = true
               new_codes.push(cand)
@@ -726,16 +725,12 @@ fn record_interf_against_live(
     }
     row.words[wi] = row.words[wi] | w
     let base = wi << 6
-    let mut bit_off = 0
     while w != 0UL {
-      if (w & 1UL) != 0UL {
-        let v = base + bit_off
-        if v < total_locals {
-          interf[v].words[x >> 6] = interf[v].words[x >> 6] | (1UL << (x & 63))
-        }
+      let v = base + w.ctz()
+      if v < total_locals {
+        interf[v].words[x >> 6] = interf[v].words[x >> 6] | (1UL << (x & 63))
       }
-      w = w >> 1
-      bit_off += 1
+      w = w & (w - 1UL)
     }
   }
 }
@@ -1108,8 +1103,8 @@ fn coalesce_func_locals(
     locals: compress_local_types(new_non_param_types),
     body: remap_locals_in_instrs(fb.body, remap),
   }
-  let old_sz = encode_func_body(fb).length()
-  let new_sz = encode_func_body(candidate).length()
+  let old_sz = func_body_len(fb)
+  let new_sz = func_body_len(candidate)
   if new_sz < old_sz ||
     (new_sz == old_sz && new_non_param_count < old_non_param_count) {
     candidate

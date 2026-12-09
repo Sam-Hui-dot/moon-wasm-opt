@@ -187,7 +187,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
     return fb
   }
   let candidate : FuncBody = { locals: new_groups, body: new_body, }
-  if encode_func_body(candidate).length() < encode_func_body(fb).length() {
+  if func_body_len(candidate) < func_body_len(fb) {
     candidate
   } else {
     fb

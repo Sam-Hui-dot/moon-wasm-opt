@@ -1,8 +1,8 @@
 ///|
 fn instr_encoded_size(ins : Instr) -> Int32 {
-  let w = BinWriter::new()
+  let w = BinWriter::sizer()
   write_instr(w, ins)
-  w.to_bytes().length()
+  w.length()
 }
 
 ///|

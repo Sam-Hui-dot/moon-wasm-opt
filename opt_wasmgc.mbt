@@ -771,6 +771,35 @@ fn wasmgc_opt_seq(
 }
 
 ///|
+fn has_ref_optimization_target(instrs : Array[Instr]) -> Bool {
+  for ins in instrs {
+    match ins {
+      RefCast(_)
+      | RefCastNull(_)
+      | RefAsNonNull
+      | RefIsNull
+      | BrOnNull(_)
+      | RefTest(_)
+      | RefTestNull(_)
+      | CallRef(_)
+      | ReturnCallRef(_)
+      | I31GetS
+      | I31GetU => return true
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        if has_ref_optimization_target(b) {
+          return true
+        }
+      If(_, t, e) =>
+        if has_ref_optimization_target(t) || has_ref_optimization_target(e) {
+          return true
+        }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 fn pass_wasmgc_opt_dirty(
   mod : WasmModule,
   dirty : Array[Bool]?,
@@ -789,7 +818,7 @@ fn pass_wasmgc_opt_dirty(
       Some(d) => d[i]
       None => true
     }
-    if run {
+    if run && has_ref_optimization_target(fb.body) {
       let local_types = match build_func_local_types(mod, i, flat_types) {
         Some((_, lts)) => lts
         None => []

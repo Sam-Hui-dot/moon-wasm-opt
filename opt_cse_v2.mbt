@@ -296,7 +296,7 @@ fn atom_encoded_len(ins : Instr) -> Int32 {
 fn pure_binop_result_type(op : Byte) -> ValType? {
   let b = op.to_int()
   // i32 comparisons (0x46..0x4F), i64 comparisons (0x51..0x5A), f32/f64 comparisons (0x5B..0x66)
-  if b >= 0x46 && b <= 0x66 {
+  if b >= 0x46 && b <= 0x66 && b != 0x50 {
     return Some(I32)
   }
   // i32 binops: add, sub, mul, and, or, xor, shl, shr_s, shr_u, rotl, rotr
@@ -418,7 +418,7 @@ fn hoist_repeated_exprs_seq(
       }
 
       // Map key -> (val_type, expr_len_instrs, expr_bytes, start_indices)
-      let occs : Map[String, (ValType, Int32, Int32, Array[Int32])] = Map([])
+      let occs : Map[CseExprKey, (ValType, Int32, Int32, Array[Int32])] = Map([])
 
       // 1. Scan 3-instr pure binop expressions whose dep locals are NOT written anywhere in this segment
       let mut k = seg_start
@@ -479,7 +479,7 @@ fn hoist_repeated_exprs_seq(
                           2 +
                           uleb32_len(tid) +
                           uleb32_len(fid)
-                        let key = "SG:\{l}:\{tid}:\{fid}"
+                        let key = Field(b'\x02', tid, fid, Local(l))
                         match occs.get(key) {
                           Some((_, _, _, arr)) =>
                             if arr.is_empty() || s >= arr[arr.length() - 1] + 2 {
@@ -506,7 +506,7 @@ fn hoist_repeated_exprs_seq(
           I32Const(v) => {
             let sz = 1 + sleb32_len(v)
             if sz >= 4 {
-              let key = "C32:\{v}"
+              let key = Constant(Const32(v))
               match occs.get(key) {
                 Some((_, _, _, arr)) => arr.push(idx)
                 None => occs[key] = (I32, 1, sz, [idx])
@@ -516,7 +516,7 @@ fn hoist_repeated_exprs_seq(
           I64Const(v) => {
             let sz = 1 + sleb64_len(v)
             if sz >= 4 {
-              let key = "C64:\{v}"
+              let key = Constant(Const64(v))
               match occs.get(key) {
                 Some((_, _, _, arr)) => arr.push(idx)
                 None => occs[key] = (I64, 1, sz, [idx])

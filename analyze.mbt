@@ -252,7 +252,7 @@ pub fn analyze_module(
   let raw_bodies : Array[(UInt32, Int32, Int32, Int32)] = []
   for i, fb in mod.codes {
     let fidx = imp_cnt + i.reinterpret_as_uint()
-    let bsz = encode_func_body(fb).length()
+    let bsz = func_body_len(fb)
     let icnt = count_instrs(fb.body)
     let mut lcnt = 0
     for lg in fb.locals {

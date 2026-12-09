@@ -230,7 +230,7 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
     if has_self_ref_instrs(fb.body, fidx) {
       continue
     }
-    let raw_len = encode_func_body(fb).length()
+    let raw_len = func_body_len(fb)
     if raw_len < 22 {
       continue
     }

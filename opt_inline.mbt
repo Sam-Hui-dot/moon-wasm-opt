@@ -233,11 +233,11 @@ fn body_sets_local(instrs : Array[Instr], target : UInt32) -> Bool {
 
 ///|
 fn instrs_encoded_size(instrs : Array[Instr]) -> Int32 {
-  let w = BinWriter::new()
+  let w = BinWriter::sizer()
   for ins in instrs {
     write_instr(w, ins)
   }
-  w.to_bytes().length()
+  w.length()
 }
 
 ///|
@@ -249,13 +249,13 @@ priv struct InlineCandidate {
   needs_block_wrap : Bool
   instr_count : Int32
   is_single_internal : Bool
-  orig_body_bytes : Int32
+  reclaimed_bytes : Int32
 }
 
 ///|
 /// Pass 8: Size-aware function inliner for single-use internal helpers and zero-overhead tiny wrappers.
 /// Preserves Wasm 2.0 + WasmGC loop local initialization, exact `return`/`br 0` block unwinding, and mutual-recursion safety.
-/// Under size presets (`prefer_speed=false`), every inlined site is gated on exact encoded byte profitability.
+/// The speed preset allows one extra byte for stack-only expansions, which remove a call without introducing locals.
 pub fn pass_inline(
   mod : WasmModule,
   prefer_speed~ : Bool = false,
@@ -363,6 +363,14 @@ pub fn pass_inline(
 
     let needs_wrap = body_has_return(fb.body) ||
       instrs_branch_to_depth(fb.body, 0U)
+    let reclaimed_bytes = if is_single_internal {
+      let body_bytes = func_body_len(fb)
+      body_bytes +
+      uleb128_u32_len(body_bytes.reinterpret_as_uint()) +
+      uleb128_u32_len(mod.func_types[i])
+    } else {
+      0
+    }
     candidates[fidx] = {
       params,
       result_bt,
@@ -371,7 +379,7 @@ pub fn pass_inline(
       needs_block_wrap: needs_wrap,
       instr_count: icnt,
       is_single_internal,
-      orig_body_bytes: encode_func_body(fb).length(),
+      reclaimed_bytes,
     }
   }
 
@@ -407,21 +415,17 @@ pub fn pass_inline(
                 if callee_fidx != caller_fidx &&
                   added_instrs + cand.instr_count <= 2048 &&
                   !can_reach_caller(callee_fidx, caller_fidx, call_graph) {
-                  let call_sz = instr_encoded_size(Call(callee_fidx))
-                  // Exact reclaimed bytes when a single-use internal callee is deleted by module-dce:
-                  // func_types entry (~1-2 B) + code body size prefix (~1-2 B) + orig_body_bytes
-                  let reclaimed = if cand.is_single_internal {
-                    cand.orig_body_bytes + 3
-                  } else {
-                    0
-                  }
+                  let call_sz = 1 + uleb128_u32_len(callee_fidx)
+                  let stack_budget = call_sz +
+                    cand.reclaimed_bytes +
+                    (if prefer_speed { 1 } else { 0 })
 
                   // Fast path 1: 0 params, 0 locals, no return/br0 -> direct splice
                   if cand.params.is_empty() &&
                     cand.non_param_locals.is_empty() &&
                     !cand.needs_block_wrap {
                     let splice_sz = instrs_encoded_size(cand.body)
-                    if prefer_speed || splice_sz <= call_sz + reclaimed {
+                    if splice_sz <= stack_budget {
                       changed_caller = true
                       any_inlined = true
                       added_instrs += cand.instr_count
@@ -448,7 +452,7 @@ pub fn pass_inline(
                       rest.push(cand.body[idx])
                     }
                     let splice_sz = instrs_encoded_size(rest)
-                    if prefer_speed || splice_sz <= call_sz + reclaimed {
+                    if splice_sz <= stack_budget {
                       changed_caller = true
                       any_inlined = true
                       added_instrs += cand.instr_count
@@ -484,9 +488,8 @@ pub fn pass_inline(
                     rev -= 1
                   }
 
-                  // Only need explicit zero-init when inside a loop or multi-use (single-use at loop_depth==0 starts zeroed on frame entry)
-                  let need_zero_reset = loop_depth > 0 ||
-                    !cand.is_single_internal
+                  // Each site has its own slots. Only a loop can revisit a site in the same frame.
+                  let need_zero_reset = loop_depth > 0
                   let used_in_callee : Map[UInt32, Int32] = Map([])
                   count_local_uses(cand.body, used_in_callee)
                   for li, vt in cand.non_param_locals {
@@ -521,20 +524,23 @@ pub fn pass_inline(
                     }
                   }
 
-                  // Exact byte delta check under size presets (-Os / -Oz)
+                  // The appended locals share a group only with the immediately preceding type.
                   let exp_sz = instrs_encoded_size(expansion)
-                  let mut new_type_groups = 0
+                  let mut prev_type = caller_locals.last()
+                  let mut local_header_est = 0
                   for vt in extra_types {
-                    if !caller_locals.contains(vt) {
-                      new_type_groups += 1
+                    if prev_type != Some(vt) {
+                      let w = BinWriter::sizer()
+                      write_val_type(w, vt)
+                      local_header_est += 1 + w.length()
+                      prev_type = Some(vt)
                     }
                   }
-                  let local_header_est = new_type_groups * 2
                   // Single-use internal callees get small slack (+4 B) for immediate post-inline peephole/CFG/local cleanup;
                   // multi-use callees remain strictly zero-bloat (exp_sz + local_header_est <= call_sz).
                   let slack = if cand.is_single_internal { 4 } else { 0 }
-                  let profitable = prefer_speed ||
-                    exp_sz + local_header_est <= call_sz + reclaimed + slack
+                  let profitable = exp_sz + local_header_est <=
+                    call_sz + cand.reclaimed_bytes + slack
 
                   if profitable {
                     changed_caller = true

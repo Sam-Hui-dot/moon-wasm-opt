@@ -157,6 +157,16 @@ pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
     }
   }
 
+  remap_defined_funcs(mod, kept_defs, func_map)
+}
+
+///|
+fn remap_defined_funcs(
+  mod : WasmModule,
+  kept_defs : Array[Int32],
+  func_map : Map[UInt32, UInt32],
+) -> WasmModule {
+  let imp_funcs = mod.imported_func_count()
   let empty_map : Map[UInt32, UInt32] = Map([])
   let new_func_types : Array[UInt32] = []
   let new_codes : Array[FuncBody] = []
@@ -255,4 +265,111 @@ pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
   } else {
     updated
   }
+}
+
+///|
+fn count_function_operands(
+  instrs : Array[Instr],
+  count : (UInt32) -> Unit,
+) -> Unit {
+  for ins in instrs {
+    match ins {
+      Call(f) | ReturnCall(f) | RefFunc(f) => count(f)
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        count_function_operands(b, count)
+      If(_, t, e) => {
+        count_function_operands(t, count)
+        count_function_operands(e, count)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Fit high-frequency function indices into shorter LEB128 slots.
+fn pass_pack_func_indices(mod : WasmModule) -> WasmModule {
+  // Opaque custom sections may contain function indices or code offsets.
+  if !mod.custom_sections.is_empty() || mod.codes.length() < 2 {
+    return mod
+  }
+  let imports = mod.imported_func_count()
+  let n = mod.codes.length()
+  fn width(i : Int32) -> Int32 {
+    uleb128_u32_len(imports + i.reinterpret_as_uint())
+  }
+
+  if width(0) == width(n - 1) {
+    return mod
+  }
+  let uses = FixedArray::make(n, 0)
+  fn count(f : UInt32) -> Unit {
+    if f >= imports && f - imports < n.reinterpret_as_uint() {
+      let i = (f - imports).reinterpret_as_int()
+      uses[i] += 1
+    }
+  }
+
+  for fb in mod.codes {
+    count_function_operands(fb.body, count)
+  }
+  for exp in mod.exports {
+    if exp.kind == Func {
+      count(exp.idx)
+    }
+  }
+  if mod.start_func is Some(f) {
+    count(f)
+  }
+  for table in mod.tables {
+    if table.init_expr is Some(expr) {
+      count_function_operands(expr, count)
+    }
+  }
+  for global in mod.globals {
+    count_function_operands(global.init, count)
+  }
+  for elem in mod.elements {
+    for f in elem.func_indices {
+      count(f)
+    }
+    for expr in elem.init_exprs {
+      count_function_operands(expr, count)
+    }
+  }
+  let defs = Array::makei(n, i => i)
+  defs.sort_by((a, b) => {
+    let by_uses = uses[b].compare(uses[a])
+    if by_uses != 0 {
+      by_uses
+    } else {
+      a.compare(b)
+    }
+  })
+  let tier = FixedArray::make(n, 0)
+  let mut saved = 0L
+  for i, def in defs {
+    let new_width = width(i)
+    tier[def] = new_width
+    saved += uses[def].to_int64() * (width(def) - new_width).to_int64()
+  }
+  if saved <= 0L {
+    return mod
+  }
+  defs.sort_by((a, b) => {
+    let by_width = tier[a].compare(tier[b])
+    if by_width != 0 {
+      by_width
+    } else {
+      a.compare(b)
+    }
+  })
+  let func_map : Map[UInt32, UInt32] = Map([])
+  for i, def in defs {
+    if i != def {
+      func_map[imports + def.reinterpret_as_uint()] = imports +
+        i.reinterpret_as_uint()
+    }
+  }
+  remap_defined_funcs(mod, defs, func_map)
 }

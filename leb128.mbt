@@ -146,27 +146,57 @@ fn BinReader::read_name(self : BinReader) -> String raise WasmError {
 
 ///|
 priv struct BinWriter {
-  buf : @buffer.Buffer
+  buf : @buffer.Buffer?
+  mut size : Int32
 }
 
 ///|
 fn BinWriter::new() -> BinWriter {
-  { buf: @buffer.Buffer(), }
+  { buf: Some(@buffer.Buffer()), size: 0, }
+}
+
+///|
+fn BinWriter::sizer() -> BinWriter {
+  { buf: None, size: 0, }
+}
+
+///|
+fn BinWriter::child(self : BinWriter) -> BinWriter {
+  if self.buf is None {
+    BinWriter::sizer()
+  } else {
+    BinWriter::new()
+  }
+}
+
+///|
+fn BinWriter::length(self : BinWriter) -> Int32 {
+  match self.buf {
+    Some(buf) => buf.length()
+    None => self.size
+  }
 }
 
 ///|
 fn BinWriter::to_bytes(self : BinWriter) -> Bytes {
-  self.buf.to_bytes()
+  guard self.buf is Some(buf) else { abort("size-only writer") }
+  buf.to_bytes()
 }
 
 ///|
 fn BinWriter::write_byte(self : BinWriter, b : Byte) -> Unit {
-  self.buf.write_byte(b)
+  match self.buf {
+    Some(buf) => buf.write_byte(b)
+    None => self.size += 1
+  }
 }
 
 ///|
 fn BinWriter::write_bytes(self : BinWriter, bs : Bytes) -> Unit {
-  self.buf.write_bytesview(bs[:])
+  match self.buf {
+    Some(buf) => buf.write_bytesview(bs[:])
+    None => self.size += bs.length()
+  }
 }
 
 ///|
@@ -176,10 +206,10 @@ fn BinWriter::write_u32(self : BinWriter, v : UInt32) -> Unit {
     let byte = (x & 0x7FU).reinterpret_as_int()
     x = x >> 7
     if x == 0U {
-      self.buf.write_byte(byte.to_byte())
+      self.write_byte(byte.to_byte())
       break
     } else {
-      self.buf.write_byte((byte | 0x80).to_byte())
+      self.write_byte((byte | 0x80).to_byte())
     }
   }
 }
@@ -191,10 +221,10 @@ fn BinWriter::write_u64(self : BinWriter, v : UInt64) -> Unit {
     let byte = (x & 0x7FUL).to_int()
     x = x >> 7
     if x == 0UL {
-      self.buf.write_byte(byte.to_byte())
+      self.write_byte(byte.to_byte())
       break
     } else {
-      self.buf.write_byte((byte | 0x80).to_byte())
+      self.write_byte((byte | 0x80).to_byte())
     }
   }
 }
@@ -207,10 +237,10 @@ fn BinWriter::write_i32(self : BinWriter, v : Int32) -> Unit {
     x = x >> 7
     let done = (x == 0 && (byte & 0x40) == 0) || (x == -1 && (byte & 0x40) != 0)
     if done {
-      self.buf.write_byte(byte.to_byte())
+      self.write_byte(byte.to_byte())
       break
     } else {
-      self.buf.write_byte((byte | 0x80).to_byte())
+      self.write_byte((byte | 0x80).to_byte())
     }
   }
 }
@@ -224,20 +254,20 @@ fn BinWriter::write_i64(self : BinWriter, v : Int64) -> Unit {
     let done = (x == 0L && (byte & 0x40) == 0) ||
       (x == -1L && (byte & 0x40) != 0)
     if done {
-      self.buf.write_byte(byte.to_byte())
+      self.write_byte(byte.to_byte())
       break
     } else {
-      self.buf.write_byte((byte | 0x80).to_byte())
+      self.write_byte((byte | 0x80).to_byte())
     }
   }
 }
 
 ///|
 fn BinWriter::write_fixed_u32(self : BinWriter, v : UInt32) -> Unit {
-  self.buf.write_byte((v & 0xFFU).reinterpret_as_int().to_byte())
-  self.buf.write_byte(((v >> 8) & 0xFFU).reinterpret_as_int().to_byte())
-  self.buf.write_byte(((v >> 16) & 0xFFU).reinterpret_as_int().to_byte())
-  self.buf.write_byte(((v >> 24) & 0xFFU).reinterpret_as_int().to_byte())
+  self.write_byte((v & 0xFFU).reinterpret_as_int().to_byte())
+  self.write_byte(((v >> 8) & 0xFFU).reinterpret_as_int().to_byte())
+  self.write_byte(((v >> 16) & 0xFFU).reinterpret_as_int().to_byte())
+  self.write_byte(((v >> 24) & 0xFFU).reinterpret_as_int().to_byte())
 }
 
 ///|
@@ -281,9 +311,12 @@ fn BinWriter::write_name(self : BinWriter, text : String) -> Unit {
 fn BinWriter::write_section(
   self : BinWriter,
   sec_id : Byte,
-  payload : Bytes,
+  payload : BinWriter,
 ) -> Unit {
   self.write_byte(sec_id)
   self.write_u32(payload.length().reinterpret_as_uint())
-  self.write_bytes(payload)
+  match self.buf {
+    Some(_) => self.write_bytes(payload.to_bytes())
+    None => self.size += payload.length()
+  }
 }

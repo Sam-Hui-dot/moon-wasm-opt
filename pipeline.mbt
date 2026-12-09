@@ -123,7 +123,7 @@ pub fn opt_config(
         enable_coalesce: enable_coalesce.unwrap_or(true),
         enable_locals: true,
         enable_module_dce: true,
-        enable_icf: false,
+        enable_icf: true,
         enable_opt_data: true,
         enable_code_folding: true,
         enable_write_only_globals: true,
@@ -259,9 +259,7 @@ pub fn optimize_bytes(
   let mut cur = initial
   let mut prefix_len = encode_non_code_prefix_len(cur)
   let mut suffix_len = encode_non_code_suffix_len(cur)
-  let mut body_lens : Array[Int32] = cur.codes.map(fb => {
-    encode_func_body(fb).length()
-  })
+  let mut body_lens : Array[Int32] = cur.codes.map(fb => func_body_len(fb))
   let mut cur_len = before_bytes
   let passes : Array[PassStats] = []
 
@@ -314,7 +312,7 @@ pub fn optimize_bytes(
         }
       }
     } else {
-      body_lens = next_codes.map(fb => encode_func_body(fb).length())
+      body_lens = next_codes.map(fb => func_body_len(fb))
     }
     prefix_len + code_section_total_len(body_lens) + suffix_len
   }
@@ -396,7 +394,14 @@ pub fn optimize_bytes(
       return false
     }
     if codes_may_change {
-      reset_all_dirty(next.codes.length())
+      if physical_equal(next.type_groups, cur.type_groups) &&
+        physical_equal(next.func_types, cur.func_types) &&
+        physical_equal(next.imports, cur.imports) &&
+        physical_equal(next.globals, cur.globals) {
+        mark_codes_changed_vs_cur(next.codes)
+      } else {
+        reset_all_dirty(next.codes.length())
+      }
     }
     prefix_len = encode_non_code_prefix_len(next)
     suffix_len = encode_non_code_suffix_len(next)
@@ -557,7 +562,7 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    if config.enable_icf && icf_needed {
+    if config.enable_icf && icf_needed && (!prefer_speed || round == 1) {
       icf_needed = false
       if run_module_pass("merge-funcs (ICF)", round, true, pass_merge_funcs) {
         any_change = true
@@ -619,7 +624,12 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    if !config.converge || !any_change || cur_len >= round_start_len {
+    // The speed preset stops after a cleanup round saves less than 1%.
+    let savings = round_start_len - cur_len
+    if !config.converge ||
+      !any_change ||
+      savings <= 0 ||
+      (prefer_speed && round > 1 && savings < round_start_len / 100) {
       break
     }
   }
@@ -654,8 +664,37 @@ pub fn optimize_bytes(
     }
   }
 
-  // Encode full optimized module ONCE at the very end (preserving original bytes if zero passes triggered)
-  let final_bytes = if passes.is_empty() { bytes } else { encode_module(cur) }
+  let packed_bytes = if config.enable_module_dce {
+    let packed = pass_pack_func_indices(cur)
+    if !physical_equal(packed, cur) {
+      let candidate = encode_module(packed)
+      let packed_len = candidate.length()
+      if packed_len < cur_len {
+        let saved = cur_len - packed_len
+        passes.push({
+          name: "pack-func-indices",
+          round: rounds_run,
+          before_bytes: cur_len,
+          after_bytes: packed_len,
+          saved_bytes: saved,
+          saved_pct: pct_of(saved, before_bytes),
+        })
+        cur = packed
+        Some(candidate)
+      } else {
+        None
+      }
+    } else {
+      None
+    }
+  } else {
+    None
+  }
+
+  let final_bytes = match packed_bytes {
+    Some(optimized) => optimized
+    None => if passes.is_empty() { bytes } else { encode_module(cur) }
+  }
   let after_bytes = final_bytes.length()
   let saved_bytes = before_bytes - after_bytes
 

@@ -605,15 +605,27 @@ fn write_expr(w : BinWriter, instrs : Array[Instr]) -> Unit {
 }
 
 ///|
-fn encode_func_body(fb : FuncBody) -> Bytes {
-  let w = BinWriter::new()
+fn write_func_body(w : BinWriter, fb : FuncBody) -> Unit {
   w.write_u32(fb.locals.length().reinterpret_as_uint())
   for lg in fb.locals {
     w.write_u32(lg.count)
     write_val_type(w, lg.val_type)
   }
   write_expr(w, fb.body)
+}
+
+///|
+fn encode_func_body(fb : FuncBody) -> Bytes {
+  let w = BinWriter::new()
+  write_func_body(w, fb)
   w.to_bytes()
+}
+
+///|
+fn func_body_len(fb : FuncBody) -> Int32 {
+  let w = BinWriter::sizer()
+  write_func_body(w, fb)
+  w.length()
 }
 
 ///|
@@ -625,7 +637,7 @@ fn encode_name_section(
   if !module_name.is_empty() {
     let sub = BinWriter::new()
     sub.write_name(module_name)
-    w.write_section(b'\x00', sub.to_bytes())
+    w.write_section(b'\x00', sub)
   }
   if !func_names.is_empty() {
     let entries : Array[(UInt32, String)] = []
@@ -639,7 +651,7 @@ fn encode_name_section(
       sub.write_u32(pair.0)
       sub.write_name(pair.1)
     }
-    w.write_section(b'\x01', sub.to_bytes())
+    w.write_section(b'\x01', sub)
   }
   w.to_bytes()
 }
@@ -671,16 +683,16 @@ fn code_section_total_len(body_lens : Array[Int32]) -> Int32 {
 
 ///|
 fn encode_non_code_prefix_len(mod : WasmModule) -> Int32 {
-  let out = BinWriter::new()
+  let out = BinWriter::sizer()
   write_module_prefix(mod, out)
-  out.to_bytes().length()
+  out.length()
 }
 
 ///|
 fn encode_non_code_suffix_len(mod : WasmModule) -> Int32 {
-  let out = BinWriter::new()
+  let out = BinWriter::sizer()
   write_module_suffix(mod, out)
-  out.to_bytes().length()
+  out.length()
 }
 
 ///|
@@ -690,7 +702,7 @@ fn write_module_prefix(mod : WasmModule, out : BinWriter) -> Unit {
 
   // 1. Type section
   if !mod.type_groups.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.type_groups.length().reinterpret_as_uint())
     for g in mod.type_groups {
       if g.explicit_rec || g.subtypes.length() != 1 {
@@ -703,12 +715,12 @@ fn write_module_prefix(mod : WasmModule, out : BinWriter) -> Unit {
         write_sub_type(s, g.subtypes[0])
       }
     }
-    out.write_section(b'\x01', s.to_bytes())
+    out.write_section(b'\x01', s)
   }
 
   // 2. Import section
   if !mod.imports.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.imports.length().reinterpret_as_uint())
     for imp in mod.imports {
       s.write_name(imp.mod_name)
@@ -736,63 +748,63 @@ fn write_module_prefix(mod : WasmModule, out : BinWriter) -> Unit {
         }
       }
     }
-    out.write_section(b'\x02', s.to_bytes())
+    out.write_section(b'\x02', s)
   }
 
   // 3. Function section
   if !mod.func_types.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.func_types.length().reinterpret_as_uint())
     for tid in mod.func_types {
       s.write_u32(tid)
     }
-    out.write_section(b'\x03', s.to_bytes())
+    out.write_section(b'\x03', s)
   }
 
   // 4. Table section
   if !mod.tables.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.tables.length().reinterpret_as_uint())
     for tt in mod.tables {
       write_table_type(s, tt)
     }
-    out.write_section(b'\x04', s.to_bytes())
+    out.write_section(b'\x04', s)
   }
 
   // 5. Memory section
   if !mod.memories.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.memories.length().reinterpret_as_uint())
     for lim in mod.memories {
       write_limits(s, lim)
     }
-    out.write_section(b'\x05', s.to_bytes())
+    out.write_section(b'\x05', s)
   }
 
   // 13. Tag section (spec order: between Memory(5) and Global(6))
   if !mod.tags.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.tags.length().reinterpret_as_uint())
     for tt in mod.tags {
       write_tag_type(s, tt)
     }
-    out.write_section(b'\x0D', s.to_bytes())
+    out.write_section(b'\x0D', s)
   }
 
   // 6. Global section
   if !mod.globals.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.globals.length().reinterpret_as_uint())
     for g in mod.globals {
       write_global_type(s, g.global_type)
       write_expr(s, g.init)
     }
-    out.write_section(b'\x06', s.to_bytes())
+    out.write_section(b'\x06', s)
   }
 
   // 7. Export section
   if !mod.exports.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.exports.length().reinterpret_as_uint())
     for exp in mod.exports {
       s.write_name(exp.name)
@@ -807,22 +819,22 @@ fn write_module_prefix(mod : WasmModule, out : BinWriter) -> Unit {
       )
       s.write_u32(exp.idx)
     }
-    out.write_section(b'\x07', s.to_bytes())
+    out.write_section(b'\x07', s)
   }
 
   // 8. Start section
   match mod.start_func {
     Some(idx) => {
-      let s = BinWriter::new()
+      let s = out.child()
       s.write_u32(idx)
-      out.write_section(b'\x08', s.to_bytes())
+      out.write_section(b'\x08', s)
     }
     None => ()
   }
 
   // 9. Element section
   if !mod.elements.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.elements.length().reinterpret_as_uint())
     for el in mod.elements {
       s.write_u32(el.flags)
@@ -856,14 +868,14 @@ fn write_module_prefix(mod : WasmModule, out : BinWriter) -> Unit {
         }
       }
     }
-    out.write_section(b'\x09', s.to_bytes())
+    out.write_section(b'\x09', s)
   }
 
   // 12. DataCount section (spec order: before Code(10))
   if mod.has_data_count {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.datas.length().reinterpret_as_uint())
-    out.write_section(b'\x0C', s.to_bytes())
+    out.write_section(b'\x0C', s)
   }
 }
 
@@ -871,7 +883,7 @@ fn write_module_prefix(mod : WasmModule, out : BinWriter) -> Unit {
 fn write_module_suffix(mod : WasmModule, out : BinWriter) -> Unit {
   // 11. Data section
   if !mod.datas.is_empty() {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_u32(mod.datas.length().reinterpret_as_uint())
     for ds in mod.datas {
       s.write_u32(ds.flags)
@@ -885,15 +897,15 @@ fn write_module_suffix(mod : WasmModule, out : BinWriter) -> Unit {
       s.write_u32(ds.data.length().reinterpret_as_uint())
       s.write_bytes(ds.data)
     }
-    out.write_section(b'\x0B', s.to_bytes())
+    out.write_section(b'\x0B', s)
   }
 
   // 0. Custom sections
   for cs in mod.custom_sections {
-    let s = BinWriter::new()
+    let s = out.child()
     s.write_name(cs.name)
     s.write_bytes(cs.payload)
-    out.write_section(b'\x00', s.to_bytes())
+    out.write_section(b'\x00', s)
   }
 }
 
@@ -912,7 +924,7 @@ pub fn encode_module(mod : WasmModule) -> Bytes {
       s.write_u32(body_bytes.length().reinterpret_as_uint())
       s.write_bytes(body_bytes)
     }
-    out.write_section(b'\x0A', s.to_bytes())
+    out.write_section(b'\x0A', s)
   }
 
   write_module_suffix(mod, out)

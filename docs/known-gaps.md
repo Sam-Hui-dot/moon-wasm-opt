@@ -1,28 +1,32 @@
-# Known Scope & Remaining Gaps vs C++ Binaryen
+# Current coverage and remaining gaps
 
-`moon-wasm-opt@0.4.0` is a pure-MoonBit WebAssembly 2.0 + WasmGC optimizer verified across V8, Bytecode Alliance `wasm-tools`, and the official `WebAssembly/spec` suite. To make evaluation transparent for downstream users and hackathon reviewers, this document tracks where `moon-wasm-opt` currently excels and where C++ Binaryen `v133` still compresses further.
+The working tree uses package version `0.6.1`. Its optimizer, disassembler and size reports are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
-## Relationship to Bundled `~/.moon/bin/moon-wasm-opt`
+## Same-host size and timing
 
-The official MoonBit toolchain ships an ~10 MB C++ Binaryen executable named `moon-wasm-opt` inside `~/.moon/bin/`. `Sam-Hui-dot/moon-wasm-opt` is **not** a wrapper around that C++ binary:
-- **Zero C/C++ dependency**: 100% pure MoonBit source, importable directly as a library across `wasm`, `wasm-gc`, `js`, and `native`;
-- **Runs in-browser without uploads**: Powers the zero-upload GitHub Pages workbench ([live demo](https://sam-hui-dot.github.io/moon-wasm-opt/)) via compiled JS/Wasm;
-- **Structured telemetry**: Emits JSON / Markdown reports, readable WAT disassembly, module size Treemaps, and pass-by-pass SVG waterfalls natively.
+The current `-Oz` results for the two large fixtures were measured on the same Windows x64 host with five timed runs per entry. Time includes process startup and I/O.
 
-## Current Compression Gap Analysis (~17–21% vs Binaryen ~27–33%)
+| Large fixture | MoonBit output B / median ms | Binaryen v133 output B / median ms | Remaining size gap |
+|---|---:|---:|---:|
+| `moonbit-self-cli-wasm.wasm` | 317,485 / 1482.9 | 287,204 / 809.4 | 30,281 B |
+| `moonbit-self-lib-wasmgc.wasm` | 164,618 / 903.3 | 150,256 / 600.1 | 14,362 B |
 
-On MoonBit 1.0 `--release` binaries, `moon-wasm-opt@0.4.0` achieves ~60–72% of Binaryen `v133`'s total byte reduction while running faster end-to-end on real binaries. The remaining size delta comes from:
+## Optimization scope
 
-1. **Struct/Array Field Scalarization & Type Pruning (`SignaturePruning` / `TypeRefining` / `GUFA`)**:
-   Binaryen tracks whole-program field reads/writes across WasmGC heap types (`struct.get`/`struct.set`) and prunes write-only struct fields or tightens nullable struct references globally.
-2. **Expression-Level GVN / CSE (`LocalCSE` / `SimplifyLocals` sink-and-rematerialize)**:
-   `moon-wasm-opt` currently performs intra-block local alias propagation (`prop_copies_seq`) and `local.set + local.get -> local.tee` fusion, but does not yet extract repeated multi-instruction subexpressions across blocks into shared locals or sink pure single-use computations into deeper blocks.
-3. **Cold Code Outlining & Multi-Value Control-Flow Re-structuring (`Outlining` / `MergeBlocks`)**:
-   Binaryen identifies repeated multi-instruction sequences inside unrelated functions and outlines them into shared helper functions, and performs global multi-value block reshaping across `br_table` / `try_table`.
-4. **Full Constant-Expression Global Evaluation**:
-   `pass_const_globals` folds immutable scalar and static ref globals (`I32Const`, `I64Const`, `F32Const`, `F64Const`, `RefNull`, `RefFunc`) and deliberately avoids replicating WasmGC heap allocations (`struct.new` / `array.new`) to preserve `ref.eq` object identity.
+- **Speed preset.** `-O2` uses the encoded cost of an expansion and counts the recoverable body of a single-use internal callee. The speed allowance is limited to stack-only sites. Identical-code folding runs in the first round and the convergence loop can stop after a cleanup round that saves less than 1%. `-Oz` continues while rounds shrink the module, up to the configured limit, then runs similar-function merging and outlining.
+- **WasmGC.** The pipeline can remove unused struct fields, tighten some mutable fields, propagate certain immutable integer fields and refine internal non-null parameter types. The analyses retain escaping types, observable identities and validator-required casts. Internal allocation elimination, broader array and field value analysis, and refinement through global control flow remain open.
+- **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. Larger expression trees, value numbering across blocks and general multivalue control-flow reshaping remain open.
+- **Code layout.** Identity-safe folding, similar-function merging, short trap outlining and frequency-based function-index packing are implemented. Function-index packing keeps imports fixed and leaves modules with opaque custom sections alone. General sequence outlining and broader type and global index packing remain opportunities for size reduction.
+- **Constant expressions.** Immutable scalar and static reference globals can be propagated. Heap allocations keep their original identity. More extended constant expressions can be evaluated where the optimizer can preserve traps and identity.
 
-## Roadmap (`0.5.0`+)
+## Validation limits
 
-- `0.5.0`: WasmGC field liveness pruning (eliminating unread struct fields), intra-block expression CSE, and pure single-use local sinking.
-- `0.6.0`: Cold instruction sequence outlining and `moon prove` formal proofs over core leb128/control-flow validator invariants.
+- The corpus includes the four repository fixtures and six release artifacts from `moon-tla`, `moon-zk` and `moon-pprof`. The sibling WasmGC artifacts expose deterministic library probes. The sibling linear Wasm artifacts exercise their actual CLIs. Each runtime comparison covers the selected inputs and observable results.
+- The reference runs use the same Binaryen feature flags for each preset. On both core kernels, Binaryen v133 merges a pair of distinct exported function objects at each measured preset. The numerical results and NaN checks still agree. The corpus records those six cases separately from fully equivalent output.
+- The official spec oracle compares observed returns, traps and link failures. Its limits include unsupported assertions and parser edge cases detailed in the README. Browser bundle smoke tests run the browser API under Node V8 on the four core fixtures.
+
+## Next work
+
+1. Use the cross-project corpus to attribute the remaining `-Oz` byte gap to concrete transformations. Start with larger expression trees, short repeated regions and type-index encodings.
+2. Reduce round-to-round rescans after signature and index rewrites. Retain the per-pass byte ledger and compare median wall time on both large self-hosting fixtures.
+3. Extend the runtime oracle with exception tag and payload assertions, reference identity across imports, and more WasmGC workloads whose primary behavior is heap mutation.

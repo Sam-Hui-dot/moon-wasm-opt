@@ -359,3 +359,154 @@ test "struct pruning does not make a formerly failing cast succeed" {
     mod.type_groups,
   )
 }
+
+///|
+test "speed inliner bounds expansions and keeps recursive edges and try_table" {
+  let try_body : Array[@moon-wasm-opt.Instr] = [
+    TryTable(Empty, [CatchAll(0U)], [Call(1U)]),
+  ]
+  let source = regression_module(
+    [regression_func_type([], [])],
+    [0U, 0U, 0U, 0U],
+    [
+      { locals: [], body: [Call(3U)], },
+      { locals: [], body: [Call(2U)], },
+      { locals: [], body: [Call(0U)], },
+      { locals: [], body: [Block(Empty, try_body)], },
+    ],
+    [{ name: "entry", kind: Func, idx: 3U, }],
+  )
+  let optimized = @moon-wasm-opt.pass_inline(source, prefer_speed=true)
+  assert_eq(optimized.codes[0].body, source.codes[0].body)
+  assert_eq(optimized.codes[1].body, source.codes[1].body)
+  assert_eq(optimized.codes[2].body, source.codes[2].body)
+  assert_eq(optimized.codes[3].body, source.codes[3].body)
+}
+
+///|
+test "speed inliner skips a retained callee with expensive temporary bindings" {
+  let caller : @moon-wasm-opt.FuncBody = {
+    locals: [],
+    body: [I32Const(42), I32Const(-17), Call(1U)],
+  }
+  let source = regression_module(
+    [regression_func_type([], [I32]), regression_func_type([I32, I32], [I32])],
+    [0U, 1U],
+    [
+      caller,
+      { locals: [], body: [LocalGet(0U), LocalGet(1U), NumOp(b'\x6C')], },
+    ],
+    [
+      { name: "entry", kind: Func, idx: 0U, },
+      { name: "mul", kind: Func, idx: 1U, },
+    ],
+  )
+  assert_eq(
+    @moon-wasm-opt.pass_inline(source, prefer_speed=true).codes[0],
+    caller,
+  )
+}
+
+///|
+test "packing function indices preserves aliases and tail calls across the LEB boundary" {
+  let exports : Array[@moon-wasm-opt.Export] = Array::makei(130, i => {
+    name: "f\{i}",
+    kind: Func,
+    idx: i.reinterpret_as_uint(),
+  })
+  exports.push({ name: "alias", kind: Func, idx: 129U, })
+  let codes : Array[@moon-wasm-opt.FuncBody] = Array::makei(130, _ => {
+    locals: [],
+    body: [I32Const(17)],
+  })
+  let calls : Array[@moon-wasm-opt.Instr] = []
+  for _ in 0..<32 {
+    calls.push(Call(129U))
+    calls.push(Drop)
+  }
+  calls.push(ReturnCall(129U))
+  codes[0] = { locals: [], body: calls, }
+  let source = regression_module(
+    [regression_func_type([], [I32])],
+    Array::make(130, 0U),
+    codes,
+    exports,
+  )
+  let (bytes, report) = @moon-wasm-opt.optimize_bytes(
+    @moon-wasm-opt.encode_module(source),
+    config=@moon-wasm-opt.opt_config(
+      level=Oz,
+      converge=false,
+      enable_inline=Some(false),
+    ),
+  )
+  let packed = @moon-wasm-opt.decode_module(bytes)
+  let target = packed.exports[129].idx
+  let caller = packed.codes[packed.exports[0].idx.reinterpret_as_int()]
+  assert_true(target < 128U)
+  assert_eq(packed.exports[130].idx, target)
+  assert_true(packed.exports[128].idx != target)
+  assert_eq(caller.body[0], Call(target))
+  assert_eq(caller.body.last(), Some(ReturnCall(target)))
+  assert_true(
+    report.passes
+    .iter()
+    .any(p => p.name == "pack-func-indices" && p.saved_bytes > 0),
+  )
+}
+
+///|
+test "CSE treats i64.eqz as unary and preserves the i32 beneath it" {
+  let body : Array[@moon-wasm-opt.Instr] = [
+    LocalGet(0U),
+    LocalGet(1U),
+    NumOp(b'\x50'),
+    LocalSet(2U),
+    Drop,
+    LocalGet(0U),
+    LocalGet(1U),
+    NumOp(b'\x50'),
+    NumOp(b'\x6A'),
+  ]
+  let source = regression_module(
+    [regression_func_type([I32, I64], [I32])],
+    [0U],
+    [{ locals: [{ count: 1U, val_type: I32, }], body, }],
+    [{ name: "entry", kind: Func, idx: 0U, }],
+  )
+  // The unary check may be reused. Both i32 operands must remain on the stack.
+  assert_eq(@moon-wasm-opt.pass_local_cse(source).codes[0].body, [
+    LocalGet(0U),
+    LocalGet(1U),
+    NumOp(b'\x50'),
+    LocalSet(2U),
+    Drop,
+    LocalGet(0U),
+    LocalGet(2U),
+    NumOp(b'\x6A'),
+  ])
+}
+
+///|
+test "WasmGC ref prefilter keeps nullable casts and visits nested inherited casts" {
+  let parent = { ..regression_struct(), is_final: false, explicit_sub: true, }
+  let child = { ..regression_struct(), supers: [0U], explicit_sub: true, }
+  let body : Array[@moon-wasm-opt.Instr] = [
+    Block(Empty, [StructNewDefault(1U), RefCast(Concrete(0U)), Drop]),
+    LocalGet(0U),
+    RefAsNonNull,
+    Drop,
+  ]
+  let source = regression_module(
+    [parent, child, regression_func_type([RefNull(Concrete(0U))], [])],
+    [2U],
+    [{ locals: [], body, }],
+    [{ name: "entry", kind: Func, idx: 0U, }],
+  )
+  assert_eq(@moon-wasm-opt.pass_wasmgc_opt(source).codes[0].body, [
+    Block(Empty, [StructNewDefault(1U), Drop]),
+    LocalGet(0U),
+    RefAsNonNull,
+    Drop,
+  ])
+}

@@ -1072,7 +1072,7 @@ pub fn pass_wasmgc_type_refine(mod : WasmModule) -> WasmModule {
     let tidx = cur.func_types[i].reinterpret_as_int()
     if tidx >= 0 && tidx < flat_types2.length() {
       match flat_types2[tidx].comp {
-        Func(ps, _) if !ps.is_empty() => {
+        Func(ps, _) if ps.iter().any(p => p is RefNull(_)) => {
           let written : Set[UInt32] = Set([])
           scan_written_locals(cur.codes[i].body, written)
           let null_checked : Set[UInt32] = Set([])
@@ -1179,6 +1179,10 @@ pub fn pass_wasmgc_type_refine(mod : WasmModule) -> WasmModule {
   let mut nn_changed = false
   let nn_codes : Array[FuncBody] = []
   for i, fb in cur.codes {
+    if !has_ref_optimization_target(fb.body) {
+      nn_codes.push(fb)
+      continue
+    }
     let ltypes = local_val_types_for_func(flat_types3, cur.func_types[i], fb)
     let empty : Set[UInt32] = Set([])
     let nb = refine_non_null_seq(fb.body, ltypes, empty)

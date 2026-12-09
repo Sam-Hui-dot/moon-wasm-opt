@@ -356,7 +356,7 @@ fn pass_opt_simd_dirty(
       let nb = opt_simd_seq(fb.body)
       if !physical_equal(nb, fb.body) && nb != fb.body {
         let cand : FuncBody = { locals: fb.locals, body: nb, }
-        if encode_func_body(cand).length() <= encode_func_body(fb).length() {
+        if func_body_len(cand) <= func_body_len(fb) {
           changed = true
           out_changed[i] = true
           new_codes.push(cand)

@@ -18,6 +18,8 @@ pub extend WasmError with Eq::{not_equal, equal}
 pub fn error_message(error : Error) -> String {
   match error {
     InvalidBinary(msg) | UnsupportedFeature(msg) | InvalidInput(msg) => msg
+    WatError::WatSyntax(line, column, message) =>
+      "WAT \{line}:\{column}: \{message}"
     other => other.to_string()
   }
 }

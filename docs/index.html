@@ -27,6 +27,8 @@
   .stat .v { font-size:18px; font-weight:700; margin-top:2px; font-family:ui-monospace,Consolas,monospace; }
   .stat .v.ok { color:var(--ok); }
   input[type=text], select { padding:6px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; font-family:ui-monospace,Consolas,monospace; }
+  #wat-editor { display:block; width:100%; min-height:170px; resize:vertical; margin:10px 0; padding:12px;
+    font:13px ui-monospace,Consolas,monospace; border:1px solid #cbd5e1; border-radius:6px; color:var(--text); background:#f8fafc; }
   button { padding:6px 12px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:var(--text); cursor:pointer; font-size:13px; }
   button:hover { background:#f8fafc; }
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
@@ -94,6 +96,18 @@
     <div class="status err" id="input-diagnostic" hidden></div>
     <div class="status" id="status">Loading built-in MoonBit self-optimization demo...</div>
   </div>
+
+  <details class="card" id="wat-panel">
+    <summary>WAT editor</summary>
+    <textarea id="wat-editor" aria-label="WebAssembly text source" spellcheck="false">(module
+  (func (export "add") (param $x i32) (result i32)
+    (i32.add (local.get $x) (i32.const 1))))</textarea>
+    <div class="row">
+      <button class="primary" id="wat-optimize">Assemble and Optimize</button>
+      <button id="wat-load-output">Edit Optimized WAT</button>
+    </div>
+    <div class="status" id="wat-status" role="status"></div>
+  </details>
 
   <div class="card" id="output-card" style="display:none">
     <div class="stats" id="stats-grid"></div>
@@ -302,6 +316,44 @@
     }
     setStatus("Optimized " + inputName + " locally in " + ms + " ms: " + fmtB(res.report.before_bytes) + " -> " + fmtB(res.report.after_bytes) + " (-" + res.report.saved_pct + "%).");
   }
+
+  let watTimer;
+  function assembleEditor(optimize){
+    const api = globalThis.MoonWasmOpt;
+    if(!api) return;
+    const outcome = api.assembleWat($("wat-editor").value);
+    const status = $("wat-status");
+    status.className = outcome.ok ? "status" : "status err";
+    const position = outcome.line ? `Line ${outcome.line}, column ${outcome.column} · ` : "";
+    status.textContent = outcome.ok ? "Assembled and validated" : position + outcome.error;
+    if(optimize && outcome.ok){
+      inputB64 = outcome.wasm_b64;
+      inputName = "editor.wasm";
+      $("file-label").textContent = "Input from WAT editor";
+      runOptimize();
+    }
+  }
+  $("wat-editor").addEventListener("input", () => {
+    clearTimeout(watTimer);
+    watTimer = setTimeout(() => assembleEditor(false), 180);
+  });
+  $("wat-panel").addEventListener("toggle", () => {
+    if($("wat-panel").open) assembleEditor(false);
+  });
+  $("wat-optimize").addEventListener("click", () => assembleEditor(true));
+  $("wat-load-output").addEventListener("click", () => {
+    if(!lastRes) {
+      $("wat-status").textContent = "Optimize a module to load its WAT.";
+      return;
+    }
+    const result = globalThis.MoonWasmOpt.printWasm(lastRes.optimized_b64);
+    if(result.ok){
+      $("wat-editor").value = result.wat;
+      assembleEditor(false);
+    } else {
+      showDiagnostic("wat-status", result.error);
+    }
+  });
 
   const dz = $("drop-zone"), fi = $("file-input");
   dz.addEventListener("click", () => fi.click());

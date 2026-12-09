@@ -1,5 +1,7 @@
 ///|
 let usage : String =
+  #|moon-wasm-opt parse <FILE.wat> --out <FILE.wasm> [--validate]
+  #|moon-wasm-opt print <FILE.wasm> [--out FILE.wat]
   #|moon-wasm-opt validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt inspect <FILE.wasm> [--top-k N] [--format text|json|md|svg] [--out FILE]
   #|moon-wasm-opt disasm <FILE.wasm> --func <IDX_OR_NAME> [--out FILE]
@@ -361,8 +363,60 @@ async fn cmd_validate(args : Array[String]) -> Int32 {
 }
 
 ///|
+async fn cmd_wat(args : Array[String], assemble : Bool) -> Int32 {
+  guard args.length() >= 2 else {
+    raise @moon-wasm-opt.WasmError::InvalidInput(usage)
+  }
+  let mut destination = None
+  let mut validate = false
+  let mut i = 2
+  while i < args.length() {
+    match args[i] {
+      "--out" | "-o" if destination is None => {
+        destination = Some(next_flag_value(args, i, args[i]))
+        i += 2
+      }
+      "--validate" if assemble && !validate => {
+        validate = true
+        i += 1
+      }
+      option =>
+        raise @moon-wasm-opt.WasmError::InvalidInput(
+          "unexpected option \{option}",
+        )
+    }
+  }
+  try {
+    let input = @fs.read_file(args[1]).binary()
+    if assemble {
+      guard destination is Some(path) else {
+        raise @moon-wasm-opt.WasmError::InvalidInput(
+          "parse requires --out FILE.wasm",
+        )
+      }
+      let mod = @moon-wasm-opt.parse_wat_module_bytes(input)
+      let output = @moon-wasm-opt.encode_module(mod)
+      if validate {
+        @moon-wasm-opt.validate_bytes(output)
+      }
+      @fs.write_file(path, output, create_mode=CreateOrTruncate)
+    } else {
+      emit_text(@moon-wasm-opt.wasm_to_wat(input), destination)
+    }
+    0
+  } catch {
+    error => {
+      println("\{args[1]}: \{@moon-wasm-opt.error_message(error)}")
+      1
+    }
+  }
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
   match args.get(0) {
+    Some("parse") => cmd_wat(args, true)
+    Some("print") => cmd_wat(args, false)
     Some("validate") => cmd_validate(args)
     Some("inspect") => cmd_inspect(args)
     Some("disasm") => cmd_disasm(args)

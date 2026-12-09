@@ -1,6 +1,6 @@
 # Current coverage and remaining gaps
 
-The working tree uses package version `0.6.1`. Its optimizer, static validator, disassembler and size reports are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The working tree uses package version `0.6.1`. Its optimizer, static validator, WAT tools, and size reports are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
 ## Same-host size and timing
 
@@ -26,6 +26,16 @@ The current `-Oz` results for the two large fixtures were measured on the same W
 The validator covers core instructions, WasmGC recursive groups and declared subtyping, tail calls, bulk memory, SIMD and relaxed SIMD, and current exception handling with `try_table` and `throw_ref`. It also checks 32-bit and 64-bit memory and table indices and multi-memory operands. The scope is core Wasm binaries. WAT text grammar, components, legacy exception opcodes, atomic instructions, and experimental encodings such as shared GC and custom page sizes are outside this validator. Function bodies have a 128 KiB binary limit, local declarations have a 50,000-local limit, and declared chains have a 63-level subtyping limit. Engine-specific resource limits outside these checks can differ.
 
 On spec snapshot `4be0857b2e017869ed4c1e7e834a08bdada5caf8`, all 266 WAST suites were examined with `wasm-tools 1.264.0`. Both validators accepted 2,555 legal modules and rejected 2,764 `assert_invalid` and 712 binary `assert_malformed` cases. There were zero binary verdict differences. The parser rejected 1,287 malformed WAT inputs before it could produce a binary, accepted four known malformed WAT inputs, and could not convert 12 legacy exception cases. The report records each case and source line in `demo/out/validate-spec-results.json`. [Spec results and parser exceptions](../README.md#3-官方-webassembly-规范对拍)
+
+## WAT text and binary round-trips
+
+`moon-wasm-opt parse input.wat --out input.wasm --validate` assembles and validates a core module. `moon-wasm-opt print input.wasm --out input.wat` produces a complete module for reassembly. The library offers the same operations through `parse_wat_module`, `parse_wat_module_bytes`, `wat_to_wasm`, `print_wat_module` and `wasm_to_wat`. The parser bounds nested text expressions to 511 parenthesized levels and nested instruction parsing to 384 levels.
+
+Printing normalizes the text and may change binary encodings, including non-minimal LEB128 fields, empty sections, and redundant DataCount sections. Raw custom payloads can be carried as `@custom` annotations. The existing encoder emits custom sections after standard sections. WAT comments, formatting, and source-level custom annotation semantics such as `@name` and branch hints are outside the round-trip guarantee.
+
+WAST script commands, component syntax, legacy exception operators, and threads or experimental proposal operators outside the binary validator's scope are outside the core WAT API. The compatibility check uses the pinned spec snapshot in CI. [Official WAT oracle](../demo/verify_wat.py)
+
+The WAT gate examined 266 suites with `wasm-tools 1.264.0`. It passed 2,555 binary round-trips and 2,453 direct text modules. All 1,291 malformed quoted WAT cases produced a line-and-column diagnostic. Nine V8 suites exercised 117 round-tripped and 98 directly assembled modules, with 3,121 returns and 84 traps matching on each path. The 19 extra V8 modules on the round-trip path came from embedded binaries. Five legacy positive cases and seven legacy negative cases could not be converted. The 19 `assert_malformed_custom` directives are recorded outside the core WAT gate. [WAT results](../README.md#4-官方-wat-双向对拍)
 
 ## Runtime and corpus validation limits
 

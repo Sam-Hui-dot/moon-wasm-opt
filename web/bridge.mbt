@@ -185,14 +185,52 @@ pub fn disasm_func_b64(b64 : String, query : String) -> String {
 }
 
 ///|
+pub fn assemble_wat(source : String) -> String {
+  try {
+    let wasm = @moon-wasm-opt.wat_to_wasm(source)
+    @moon-wasm-opt.validate_bytes(wasm)
+    @json.Json::object({
+      "ok": @json.ToJson::to_json(true),
+      "wasm_b64": @json.ToJson::to_json(encode_base64(wasm)),
+    }).stringify()
+  } catch {
+    @moon-wasm-opt.WatError::WatSyntax(line, column, message) =>
+      @json.Json::object({
+        "ok": @json.ToJson::to_json(false),
+        "error": @json.ToJson::to_json(message),
+        "line": @json.ToJson::to_json(line),
+        "column": @json.ToJson::to_json(column),
+      }).stringify()
+    err => json_err(err)
+  }
+}
+
+///|
+pub fn print_wasm_b64(b64 : String) -> String {
+  try {
+    let wat = @moon-wasm-opt.wasm_to_wat(decode_base64(b64))
+    @json.Json::object({
+      "ok": @json.ToJson::to_json(true),
+      "wat": @json.ToJson::to_json(wat),
+    }).stringify()
+  } catch {
+    err => json_err(err)
+  }
+}
+
+///|
 extern "js" fn register_browser_api(
+  assemble : (String) -> String,
+  print : (String) -> String,
   validate : (String) -> String,
   inspect : (String, Int32) -> String,
   optimize : (String, String, Bool, Bool, Bool) -> String,
   disasm : (String, String) -> String,
 ) -> Unit =
-  #|(validate, inspect, optimize, disasm) => {
+  #|(assemble, print, validate, inspect, optimize, disasm) => {
   #|  globalThis.MoonWasmOpt = {
+  #|    assembleWat: source => JSON.parse(assemble(source)),
+  #|    printWasm: b64 => JSON.parse(print(b64)),
   #|    validateWasm: b64 => JSON.parse(validate(b64)),
   #|    inspectWasm: (b64, opts = {}) => JSON.parse(inspect(b64, opts.topK || 30)),
   #|    optimizeWasm: (b64, opts = {}) => JSON.parse(optimize(
@@ -209,6 +247,7 @@ extern "js" fn register_browser_api(
 ///|
 fn main {
   register_browser_api(
-    validate_wasm_b64, inspect_wasm_b64, optimize_wasm_b64, disasm_func_b64,
+    assemble_wat, print_wasm_b64, validate_wasm_b64, inspect_wasm_b64, optimize_wasm_b64,
+    disasm_func_b64,
   )
 }

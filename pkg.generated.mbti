@@ -27,6 +27,10 @@ pub fn opt_config(level? : OptLevel, converge? : Bool, max_rounds? : Int32, stri
 
 pub fn optimize_bytes(Bytes, config? : OptConfig) -> (Bytes, OptReport) raise WasmError
 
+pub fn parse_wat_module(String) -> WasmModule raise WatError
+
+pub fn parse_wat_module_bytes(Bytes) -> WasmModule raise WatError
+
 pub fn pass_cfg_merge(WasmModule) -> WasmModule
 
 pub fn pass_coalesce_locals(WasmModule) -> WasmModule
@@ -79,6 +83,8 @@ pub fn pass_wasmgc_type_refine(WasmModule) -> WasmModule
 
 pub fn pass_write_only_globals(WasmModule) -> WasmModule
 
+pub fn print_wat_module(WasmModule) -> String raise WasmError
+
 pub fn rebuild_name_custom_section(WasmModule) -> Array[CustomSection]
 
 pub fn render_diff_markdown(ModuleDiffReport) -> String
@@ -99,6 +105,10 @@ pub fn validate_bytes(Bytes) -> Unit raise WasmError
 
 pub fn validate_module(WasmModule) -> Unit raise WasmError
 
+pub fn wasm_to_wat(Bytes) -> String raise WasmError
+
+pub fn wat_to_wasm(String) -> Bytes raise WatError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror WasmError {
@@ -109,6 +119,11 @@ pub(all) suberror WasmError {
 pub fn WasmError::equal(Self, Self) -> Bool
 pub fn WasmError::not_equal(Self, Self) -> Bool
 pub fn WasmError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WatError {
+  WatSyntax(Int32, Int32, String)
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)

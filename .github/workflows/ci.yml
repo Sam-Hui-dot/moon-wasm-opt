@@ -61,7 +61,9 @@ jobs:
         run: |
           WS="$RUNNER_TEMP/moon-wasm-opt-consumer"
           mkdir -p "$WS/library" "$WS/consumer"
-          cp moon.mod moon.pkg types.mbt leb128.mbt decoder.mbt encoder.mbt validate.mbt validate_types.mbt validate_expr.mbt validate_gc.mbt validate_numeric.mbt validate_simd.mbt wat.mbt wat_instr.mbt wat_lexer.mbt wat_opcodes.mbt wat_parser.mbt wat_print.mbt wat_resolve.mbt wat_values.mbt analyze.mbt opt_peephole.mbt opt_locals.mbt opt_module.mbt opt_icf.mbt opt_globals.mbt opt_data.mbt opt_cfg.mbt opt_cfg_merge.mbt opt_inline.mbt opt_liveness.mbt opt_wasmgc.mbt opt_wasmgc_gufa.mbt opt_type_refine.mbt opt_cse.mbt opt_cse_v2.mbt opt_outline.mbt opt_dae.mbt opt_fold.mbt opt_simd.mbt pipeline.mbt "$WS/library/"
+          cp moon.mod moon.pkg "$WS/library/"
+          git ls-files -z -- ':(top,glob)*.mbt' ':(top,exclude,glob)*_test.mbt' ':(top,exclude,glob)*_wbtest.mbt' |
+            xargs -0 cp -t "$WS/library/"
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/wasm-opt-check"

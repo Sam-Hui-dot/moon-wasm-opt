@@ -34,7 +34,7 @@ jobs:
           sudo cp -r "/tmp/binaryen-${BIN_VER}/lib/"* /usr/local/lib/ 2>/dev/null || true
           sudo ldconfig || true
           wasm-opt --version
-          WT_VER="1.227.1"
+          WT_VER="1.264.0"
           curl -fsSL "https://github.com/bytecodealliance/wasm-tools/releases/download/v${WT_VER}/wasm-tools-${WT_VER}-x86_64-linux.tar.gz" -o /tmp/wasm-tools.tar.gz
           tar -xzf /tmp/wasm-tools.tar.gz -C /tmp
           sudo mv "/tmp/wasm-tools-${WT_VER}-x86_64-linux/wasm-tools" /usr/local/bin/wasm-tools
@@ -61,7 +61,7 @@ jobs:
         run: |
           WS="$RUNNER_TEMP/moon-wasm-opt-consumer"
           mkdir -p "$WS/library" "$WS/consumer"
-          cp moon.mod moon.pkg types.mbt leb128.mbt decoder.mbt encoder.mbt wat.mbt analyze.mbt opt_peephole.mbt opt_locals.mbt opt_module.mbt opt_icf.mbt opt_globals.mbt opt_data.mbt opt_cfg.mbt opt_cfg_merge.mbt opt_inline.mbt opt_liveness.mbt opt_wasmgc.mbt opt_wasmgc_gufa.mbt opt_type_refine.mbt opt_cse.mbt opt_cse_v2.mbt opt_outline.mbt opt_dae.mbt opt_fold.mbt opt_simd.mbt pipeline.mbt "$WS/library/"
+          cp moon.mod moon.pkg types.mbt leb128.mbt decoder.mbt encoder.mbt validate.mbt validate_types.mbt validate_expr.mbt validate_gc.mbt validate_numeric.mbt validate_simd.mbt wat.mbt analyze.mbt opt_peephole.mbt opt_locals.mbt opt_module.mbt opt_icf.mbt opt_globals.mbt opt_data.mbt opt_cfg.mbt opt_cfg_merge.mbt opt_inline.mbt opt_liveness.mbt opt_wasmgc.mbt opt_wasmgc_gufa.mbt opt_type_refine.mbt opt_cse.mbt opt_cse_v2.mbt opt_outline.mbt opt_dae.mbt opt_fold.mbt opt_simd.mbt pipeline.mbt "$WS/library/"
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/wasm-opt-check"
@@ -109,7 +109,9 @@ jobs:
               func_names: Map([]),
             }
             let raw = @wopt.encode_module(m)
+            @wopt.validate_bytes(raw)
             let (opt_b, rep) = @wopt.optimize_bytes(raw)
+            @wopt.validate_bytes(opt_b)
             guard rep.saved_bytes > 0 && rep.after_funcs == 1 else {
               abort("unexpected opt result")
             }
@@ -129,8 +131,25 @@ jobs:
         run: |
           python3 demo/verify_oracle.py
           cat demo/out/oracle-summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Run official WebAssembly spec/test/core + GC regression oracle
+      - name: Check out the official WebAssembly spec test snapshot
+        uses: actions/checkout@v5
+        with:
+          repository: WebAssembly/spec
+          ref: 4be0857b2e017869ed4c1e7e834a08bdada5caf8
+          path: .spec-oracle
+          persist-credentials: false
+      - name: Run official WebAssembly spec validation and runtime oracles
+        run: python3 demo/verify_spec.py --spec-dir .spec-oracle
+      - name: Record spec oracle summaries
+        if: always()
         run: |
-          git clone --depth 1 https://github.com/WebAssembly/spec.git "$RUNNER_TEMP/wasm-spec"
-          python3 demo/verify_spec.py --spec-dir "$RUNNER_TEMP/wasm-spec"
-          cat demo/out/spec-summary.md >> "$GITHUB_STEP_SUMMARY"
+          for summary in demo/out/validate-spec-summary.md demo/out/spec-summary.md; do
+            if test -f "$summary"; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: Save per-case spec validation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spec-validation
+          path: demo/out/validate-spec-results.json
+          if-no-files-found: ignore

@@ -56,9 +56,8 @@
         moon-wasm-opt
         <span class="pill">100% Client-Side / Zero Upload</span>
         <span class="pill pill-fmt" id="fmt-badge" style="display:none"></span>
-        <span class="pill" id="v8-badge" style="display:none"></span>
       </h1>
-      <div class="sub">Pure-MoonBit WebAssembly 2.0 &amp; WasmGC optimizer with 25 reportable passes, a size breakdown, WAT disassembly, and live <code>WebAssembly.validate()</code>.</div>
+      <div class="sub">Pure-MoonBit WebAssembly 2.0 &amp; WasmGC optimizer with 25 reportable passes, a size breakdown, WAT disassembly, and side-by-side static validation.</div>
     </div>
     <div class="row">
       <button id="demo-self-cli" class="primary">Self-Optimize CLI (Linear Wasm, 419 KB)</button>
@@ -72,7 +71,7 @@
     <div class="drop" id="drop-zone">
       <strong>Drop any <code>.wasm</code> or <code>.wasm-gc</code> binary here, or click to select</strong>
       <span id="file-label">Ready — zero server upload, runs directly in your browser via MoonBit</span>
-      <input id="file-input" type="file" accept=".wasm" style="display:none">
+      <input id="file-input" type="file" accept=".wasm,.wasm-gc" style="display:none">
     </div>
     <div class="row">
       <label style="font-size:12px;color:var(--muted)">Preset:</label>
@@ -88,11 +87,17 @@
       <button class="primary" id="run-btn">Optimize Now</button>
       <button id="dl-wasm">Download Optimized .wasm</button>
     </div>
+    <div class="row" id="validation" aria-live="polite" style="display:none">
+      <span class="pill" id="moon-input"></span>
+      <span class="pill" id="browser-input"></span>
+    </div>
+    <div class="status err" id="input-diagnostic" hidden></div>
     <div class="status" id="status">Loading built-in MoonBit self-optimization demo...</div>
   </div>
 
   <div class="card" id="output-card" style="display:none">
     <div class="stats" id="stats-grid"></div>
+    <div class="status err" id="output-diagnostic" hidden></div>
 
     <div class="row" style="margin-bottom:12px;justify-content:space-between">
       <div class="row">
@@ -196,7 +201,7 @@
     bindTreemapClicks();
   }
 
-  function renderStats(res, validOk, ms){
+  function renderStats(res, validity){
     const r = res.report;
     $("stats-grid").innerHTML =
       "<div class='stat'><div class='k'>Original Size</div><div class='v'>" + fmtB(r.before_bytes) + "</div></div>" +
@@ -204,7 +209,10 @@
       "<div class='stat'><div class='k'>Saved (" + r.rounds + " rounds)</div><div class='v ok'>-" + fmtB(r.saved_bytes) + " (" + r.saved_pct + "%)</div></div>" +
       "<div class='stat'><div class='k'>Functions</div><div class='v'>" + r.before_funcs + " &rarr; " + r.after_funcs + "</div></div>" +
       "<div class='stat'><div class='k'>Instructions</div><div class='v'>" + r.before_instrs.toLocaleString() + " &rarr; " + r.after_instrs.toLocaleString() + "</div></div>" +
-      "<div class='stat'><div class='k'>Browser Validate</div><div class='v " + (validOk ? "ok" : "") + "'>" + (validOk ? "VALID (" + ms + " ms)" : "INVALID") + "</div></div>";
+      ["MoonBit static validation", "Browser WebAssembly.validate()"].map((name, i) => {
+        const ok = i === 0 ? validity.moon.ok : validity.browser;
+        return "<div class='stat'><div class='k'>" + name + "</div><div class='v " + (ok ? "ok" : "") + "'>" + (ok ? "VALID" : "INVALID") + "</div></div>";
+      }).join("");
   }
 
   function renderDiffTable(diff){
@@ -230,9 +238,37 @@
     $("wat-after").textContent = r2.ok ? r2.wat : ("Eliminated or merged into another index (" + r2.error + ")");
   }
 
+  function validateBinary(b64){
+    return {
+      moon: globalThis.MoonWasmOpt.validateWasm(b64),
+      browser: WebAssembly.validate(base64ToBytes(b64))
+    };
+  }
+
+  function showValidationResult(id, label, ok){
+    const badge = $(id);
+    badge.textContent = label + (ok ? " PASS" : " FAIL");
+    badge.className = ok ? "pill" : "pill pill-err";
+  }
+
+  function showDiagnostic(id, diagnostic){
+    const el = $(id);
+    el.textContent = diagnostic || "";
+    el.hidden = !diagnostic;
+  }
+
   function runOptimize(){
     if(!globalThis.MoonWasmOpt){ setStatus("moon-wasm-opt.js not loaded. Run python demo/build_web.py.", true); return; }
     if(!inputB64){ setStatus("Select a .wasm file or click a built-in demo above.", true); return; }
+    lastRes = null;
+    $("output-card").style.display = "none";
+    $("fmt-badge").style.display = "none";
+    const inputValidity = validateBinary(inputB64);
+    $("validation").style.display = "";
+    showValidationResult("moon-input", "Input · MoonBit static validation", inputValidity.moon.ok);
+    showValidationResult("browser-input", "Input · WebAssembly.validate()", inputValidity.browser);
+    showDiagnostic("input-diagnostic", inputValidity.moon.error);
+    if(!inputValidity.moon.ok){ setStatus("Input rejected by the MoonBit validator.", true); return; }
     const opts = {
       preset: $("preset").value,
       converge: $("converge").checked,
@@ -245,22 +281,15 @@
     if(!res.ok){ setStatus("Optimization error: " + res.error, true); return; }
     lastRes = res;
 
-    // Live native browser WebAssembly.validate() check on the optimized binary!
-    const optBytes = base64ToBytes(res.optimized_b64);
-    let validOk = false;
-    try { validOk = WebAssembly.validate(optBytes); } catch(_) { validOk = false; }
+    const outputValidity = validateBinary(res.optimized_b64);
+    showDiagnostic("output-diagnostic", outputValidity.moon.error);
 
     const fmtBadge = $("fmt-badge");
     fmtBadge.textContent = res.report.is_wasmgc ? "Format: WasmGC" : "Format: Linear Wasm 2.0";
     fmtBadge.style.display = "";
 
-    const v8Badge = $("v8-badge");
-    v8Badge.textContent = validOk ? "WebAssembly.validate(): PASS" : "WebAssembly.validate(): FAIL";
-    v8Badge.className = validOk ? "pill" : "pill pill-err";
-    v8Badge.style.display = "";
-
     $("output-card").style.display = "";
-    renderStats(res, validOk, ms);
+    renderStats(res, outputValidity);
     $("wf-box").innerHTML = res.waterfall_svg;
     renderTreemap();
     $("diff-box").innerHTML = renderDiffTable(res.diff);
@@ -271,7 +300,7 @@
       $("wat-query").value = topFn.name.startsWith("$func") ? String(topFn.func_idx) : topFn.name;
       runDisasm();
     }
-    setStatus("Optimized " + inputName + " locally in " + ms + " ms: " + fmtB(res.report.before_bytes) + " -> " + fmtB(res.report.after_bytes) + " (-" + res.report.saved_pct + "%), browser WebAssembly.validate() = " + validOk + ".");
+    setStatus("Optimized " + inputName + " locally in " + ms + " ms: " + fmtB(res.report.before_bytes) + " -> " + fmtB(res.report.after_bytes) + " (-" + res.report.saved_pct + "%).");
   }
 
   const dz = $("drop-zone"), fi = $("file-input");

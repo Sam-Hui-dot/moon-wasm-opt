@@ -54,13 +54,19 @@ def main() -> None:
         "const S = globalThis.MOON_WASM_OPT_SAMPLES;\n"
         "const M = globalThis.MoonWasmOpt;\n"
         "for (const [k, b64] of Object.entries(S)) {\n"
+        "  const original = M.validateWasm(b64);\n"
+        "  if (!original.ok) throw new Error('input validation failed for ' + k + ': ' + original.error);\n"
         "  const res = M.optimizeWasm(b64, { preset: 'Oz', converge: true });\n"
         "  if (!res.ok) throw new Error('optimize failed for ' + k + ': ' + res.error);\n"
+        "  const optimized = M.validateWasm(res.optimized_b64);\n"
+        "  if (!optimized.ok) throw new Error('output validation failed for ' + k + ': ' + optimized.error);\n"
         "  const bytes = Buffer.from(res.optimized_b64, 'base64');\n"
         "  if (!WebAssembly.validate(bytes)) throw new Error('WebAssembly.validate failed for ' + k);\n"
         "  if (res.report.saved_bytes <= 0) throw new Error('expected positive savings for ' + k);\n"
         "  console.log('WEB_SMOKE_OK', k, res.report.before_bytes, '->', res.report.after_bytes, 'saved=' + res.report.saved_pct + '%', 'funcs=' + res.report.before_funcs + '->' + res.report.after_funcs);\n"
         "}\n"
+        "const invalid = M.validateWasm('AGFzbQ==');\n"
+        "if (invalid.ok || !invalid.error) throw new Error('missing malformed binary diagnostic');\n"
     )
     subprocess.run(["node", "-e", smoke], cwd=ROOT, check=True)
 

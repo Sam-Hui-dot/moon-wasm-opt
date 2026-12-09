@@ -99,6 +99,18 @@ fn BinReader::read_u32(self : BinReader) -> UInt32 raise WasmError {
 }
 
 ///|
+fn BinReader::read_count(self : BinReader) -> Int32 raise WasmError {
+  let offset = self.pos
+  let count = self.read_u32()
+  guard count <= self.remaining().reinterpret_as_uint() else {
+    raise InvalidBinary(
+      "vector count \{count} exceeds remaining bytes at offset \{offset}",
+    )
+  }
+  count.reinterpret_as_int()
+}
+
+///|
 fn BinReader::read_u64(self : BinReader) -> UInt64 raise WasmError {
   self.read_leb(64, false)
 }

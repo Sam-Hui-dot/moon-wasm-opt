@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from verify_oracle import find_cli_cmd, run
+from verify_validate import verify as verify_static
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "demo" / "out"
@@ -292,8 +293,18 @@ def discover_wast_files(spec_dir: Path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--spec-dir", required=True, help="Path to WebAssembly/spec checkout")
-    parser.add_argument("--suite", action="append", help="Run only this core/name.wast or gc/name.wast suite")
+    parser.add_argument("--suite", action="append", help="Run only the named suite under spec/test")
+    parser.add_argument("--jobs", type=int, default=4, help="Concurrent static validation suites")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+
+    selected = [
+        f"core/{name}" if name.startswith("gc/") else name
+        for name in (args.suite or [])
+    ]
+    if not verify_static(args.spec_dir, selected, jobs=args.jobs):
+        raise SystemExit("WebAssembly spec static validation gate failed")
 
     wasm_tools = shutil.which("wasm-tools")
     if not wasm_tools:
@@ -307,12 +318,13 @@ def main():
     suites = discover_wast_files(spec_dir)
     if not suites:
         raise SystemExit(f"No .wast files found under {spec_dir / 'test' / 'core'}")
-    if args.suite:
-        requested = set(args.suite)
-        suites = [(cat, path) for cat, path in suites if f"{cat}/{path.name}" in requested]
-        missing = requested - {f"{cat}/{path.name}" for cat, path in suites}
-        if missing:
-            raise SystemExit(f"Unknown suites: {', '.join(sorted(missing))}")
+    if selected:
+        suites = [
+            (cat, path) for cat, path in suites
+            if path.relative_to(spec_dir / "test").as_posix() in selected
+        ]
+        if not suites:
+            return
 
     total_suites = 0
     total_modules = 0
@@ -328,7 +340,7 @@ def main():
     skipped_suites = []
     parser_limits = []
 
-    with tempfile.TemporaryDirectory(prefix="moon-wasm-opt-spec-") as tmp_str:
+    with tempfile.TemporaryDirectory(prefix="moon-wasm-opt-spec-", dir=OUT) as tmp_str:
         tmp = Path(tmp_str)
         harness_js = tmp / "harness.js"
         harness_js.write_text(NODE_HARNESS, encoding="utf-8")

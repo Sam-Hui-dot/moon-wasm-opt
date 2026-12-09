@@ -35,6 +35,10 @@ pub fn pass_code_folding(WasmModule) -> WasmModule
 
 pub fn pass_const_globals(WasmModule, prefer_speed? : Bool) -> WasmModule
 
+pub fn pass_cse_v2(WasmModule) -> WasmModule
+
+pub fn pass_cse_v2_dirty(WasmModule, Array[Bool]?) -> (WasmModule, Array[Bool])
+
 pub fn pass_dae(WasmModule) -> WasmModule
 
 pub fn pass_dce_instr(WasmModule) -> WasmModule
@@ -51,11 +55,15 @@ pub fn pass_local_opt(WasmModule) -> WasmModule
 
 pub fn pass_merge_funcs(WasmModule) -> WasmModule
 
+pub fn pass_merge_similar_funcs(WasmModule) -> WasmModule
+
 pub fn pass_module_dce(WasmModule) -> WasmModule
 
 pub fn pass_opt_data(WasmModule, allow_split? : Bool) -> WasmModule
 
 pub fn pass_opt_simd(WasmModule) -> WasmModule
+
+pub fn pass_outline(WasmModule) -> WasmModule
 
 pub fn pass_peephole(WasmModule) -> WasmModule
 
@@ -66,6 +74,8 @@ pub fn pass_strip_custom(WasmModule, keep_names? : Bool) -> WasmModule
 pub fn pass_wasmgc_gufa(WasmModule) -> WasmModule
 
 pub fn pass_wasmgc_opt(WasmModule) -> WasmModule
+
+pub fn pass_wasmgc_type_refine(WasmModule) -> WasmModule
 
 pub fn pass_write_only_globals(WasmModule) -> WasmModule
 
@@ -84,6 +94,10 @@ pub fn render_opt_report_text(OptReport) -> String
 pub fn render_opt_waterfall_svg(OptReport, title? : String, width? : Int32) -> String
 
 pub fn render_treemap_svg(ModuleReport, title? : String, width? : Int32, height? : Int32) -> String
+
+pub fn validate_bytes(Bytes) -> Unit raise WasmError
+
+pub fn validate_module(WasmModule) -> Unit raise WasmError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -473,6 +487,9 @@ pub(all) struct OptConfig {
   enable_wasmgc_gufa : Bool
   enable_local_cse : Bool
   enable_cfg_merge : Bool
+  enable_type_refine : Bool
+  enable_cse_v2 : Bool
+  enable_outline : Bool
 }
 pub fn OptConfig::equal(Self, Self) -> Bool
 pub fn OptConfig::not_equal(Self, Self) -> Bool

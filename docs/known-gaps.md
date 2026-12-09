@@ -1,6 +1,6 @@
 # Current coverage and remaining gaps
 
-The working tree uses package version `0.6.1`. Its optimizer, disassembler and size reports are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The working tree uses package version `0.6.1`. Its optimizer, static validator, disassembler and size reports are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
 ## Same-host size and timing
 
@@ -19,11 +19,19 @@ The current `-Oz` results for the two large fixtures were measured on the same W
 - **Code layout.** Identity-safe folding, similar-function merging, short trap outlining and frequency-based function-index packing are implemented. Function-index packing keeps imports fixed and leaves modules with opaque custom sections alone. General sequence outlining and broader type and global index packing remain opportunities for size reduction.
 - **Constant expressions.** Immutable scalar and static reference globals can be propagated. Heap allocations keep their original identity. More extended constant expressions can be evaluated where the optimizer can preserve traps and identity.
 
-## Validation limits
+## Static validation
+
+`validate_bytes(bytes)` validates binary encoding and module semantics. `validate_module(mod)` checks an in-memory module. Both APIs raise `WasmError` on the first error. The native CLI uses `moon-wasm-opt validate FILE.wasm --format json` for a JSON diagnostic and exits with `0` on acceptance or `1` on rejection. The browser tests the input and output locally with both the MoonBit validator and `WebAssembly.validate()`.
+
+The validator covers core instructions, WasmGC recursive groups and declared subtyping, tail calls, bulk memory, SIMD and relaxed SIMD, and current exception handling with `try_table` and `throw_ref`. It also checks 32-bit and 64-bit memory and table indices and multi-memory operands. The scope is core Wasm binaries. WAT text grammar, components, legacy exception opcodes, atomic instructions, and experimental encodings such as shared GC and custom page sizes are outside this validator. Function bodies have a 128 KiB binary limit, local declarations have a 50,000-local limit, and declared chains have a 63-level subtyping limit. Engine-specific resource limits outside these checks can differ.
+
+On spec snapshot `4be0857b2e017869ed4c1e7e834a08bdada5caf8`, all 266 WAST suites were examined with `wasm-tools 1.264.0`. Both validators accepted 2,555 legal modules and rejected 2,764 `assert_invalid` and 712 binary `assert_malformed` cases. There were zero binary verdict differences. The parser rejected 1,287 malformed WAT inputs before it could produce a binary, accepted four known malformed WAT inputs, and could not convert 12 legacy exception cases. The report records each case and source line in `demo/out/validate-spec-results.json`. [Spec results and parser exceptions](../README.md#3-官方-webassembly-规范对拍)
+
+## Runtime and corpus validation limits
 
 - The corpus includes the four repository fixtures and six release artifacts from `moon-tla`, `moon-zk` and `moon-pprof`. The sibling WasmGC artifacts expose deterministic library probes. The sibling linear Wasm artifacts exercise their actual CLIs. Each runtime comparison covers the selected inputs and observable results.
 - The reference runs use the same Binaryen feature flags for each preset. On both core kernels, Binaryen v133 merges a pair of distinct exported function objects at each measured preset. The numerical results and NaN checks still agree. The corpus records those six cases separately from fully equivalent output.
-- The official spec oracle compares observed returns, traps and link failures. Its limits include unsupported assertions and parser edge cases detailed in the README. Browser bundle smoke tests run the browser API under Node V8 on the four core fixtures.
+- The official spec oracle compares observed returns, traps and link failures. Its runtime limits include unembeddable reference actions and assertions for exhaustion and exception payloads. Browser bundle smoke tests use Node V8 to run the bridge and compare both validators on the four core fixtures.
 
 ## Next work
 

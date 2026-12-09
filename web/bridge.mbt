@@ -73,6 +73,16 @@ fn json_err(err : Error) -> String {
 }
 
 ///|
+pub fn validate_wasm_b64(b64 : String) -> String {
+  try {
+    @moon-wasm-opt.validate_bytes(decode_base64(b64))
+    "{\"ok\":true}"
+  } catch {
+    err => json_err(err)
+  }
+}
+
+///|
 fn parse_level(name : String) -> @moon-wasm-opt.OptLevel {
   match name {
     "O1" | "-O1" => O1
@@ -176,12 +186,14 @@ pub fn disasm_func_b64(b64 : String, query : String) -> String {
 
 ///|
 extern "js" fn register_browser_api(
+  validate : (String) -> String,
   inspect : (String, Int32) -> String,
   optimize : (String, String, Bool, Bool, Bool) -> String,
   disasm : (String, String) -> String,
 ) -> Unit =
-  #|(inspect, optimize, disasm) => {
+  #|(validate, inspect, optimize, disasm) => {
   #|  globalThis.MoonWasmOpt = {
+  #|    validateWasm: b64 => JSON.parse(validate(b64)),
   #|    inspectWasm: (b64, opts = {}) => JSON.parse(inspect(b64, opts.topK || 30)),
   #|    optimizeWasm: (b64, opts = {}) => JSON.parse(optimize(
   #|      b64,
@@ -196,5 +208,7 @@ extern "js" fn register_browser_api(
 
 ///|
 fn main {
-  register_browser_api(inspect_wasm_b64, optimize_wasm_b64, disasm_func_b64)
+  register_browser_api(
+    validate_wasm_b64, inspect_wasm_b64, optimize_wasm_b64, disasm_func_b64,
+  )
 }

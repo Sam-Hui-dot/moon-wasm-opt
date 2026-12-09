@@ -1,5 +1,6 @@
 ///|
 let usage : String =
+  #|moon-wasm-opt validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt inspect <FILE.wasm> [--top-k N] [--format text|json|md|svg] [--out FILE]
   #|moon-wasm-opt disasm <FILE.wasm> --func <IDX_OR_NAME> [--out FILE]
   #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--report-format text|json|md|svg] [--report-out FILE]
@@ -311,8 +312,58 @@ async fn cmd_roundtrip(args : Array[String]) -> Int32 {
 }
 
 ///|
+async fn cmd_validate(args : Array[String]) -> Int32 {
+  guard args.length() >= 2 else {
+    raise @moon-wasm-opt.WasmError::InvalidInput(usage)
+  }
+  let file = args[1]
+  let format = match args.length() {
+    2 => "text"
+    4 if args[2] == "--format" => args[3]
+    _ => raise @moon-wasm-opt.WasmError::InvalidInput(usage)
+  }
+  guard format == "text" || format == "json" else {
+    raise @moon-wasm-opt.WasmError::InvalidInput(
+      "unsupported --format: \{format}",
+    )
+  }
+  let diagnostic = try {
+    let bytes = @fs.read_file(file).binary()
+    @moon-wasm-opt.validate_bytes(bytes)
+    None
+  } catch {
+    err => Some(@moon-wasm-opt.error_message(err))
+  }
+  let valid = diagnostic is None
+  if format == "json" {
+    let error : Json = match diagnostic {
+      Some(message) => @json.ToJson::to_json(message)
+      None => @json.null
+    }
+    println(
+      @json.Json::object({
+        "ok": @json.ToJson::to_json(valid),
+        "file": @json.ToJson::to_json(file),
+        "error": error,
+      }).stringify(),
+    )
+  } else {
+    match diagnostic {
+      Some(message) => println("\{file}: \{message}")
+      None => println("\{file}: valid")
+    }
+  }
+  if valid {
+    0
+  } else {
+    1
+  }
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
   match args.get(0) {
+    Some("validate") => cmd_validate(args)
     Some("inspect") => cmd_inspect(args)
     Some("disasm") => cmd_disasm(args)
     Some("opt") => cmd_opt(args)

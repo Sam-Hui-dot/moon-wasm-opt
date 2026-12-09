@@ -240,6 +240,7 @@ def main():
         for original, project in inputs:
             v8_validate(original)
             run([wasm_tools, "validate", str(original)])
+            run([cli, "validate", str(original)])
             before = inspect(cli, original)
             for preset in PRESETS:
                 for name, executable in (("MoonBit", cli), ("Binaryen", binaryen), ("Baseline", previous)):
@@ -261,6 +262,8 @@ def main():
                         row["wasm_tools"] = True
                         v8_validate(output)
                         row["v8"] = True
+                        run([cli, "validate", str(output)])
+                        row["moonbit_validate"] = True
                         row["runtime"] = verify_runtime(
                             original, output, project, require_identity=name != "Binaryen",
                         )
@@ -286,9 +289,12 @@ def main():
         "inputs": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p, _ in inputs},
         "results": results,
     }, indent=2) + "\n", encoding="utf-8")
-    validated = sum(row.get("wasm_tools") and row.get("v8", False) or False for row in results)
+    validated = sum(
+        all(row.get(validator, False) for validator in ("wasm_tools", "v8", "moonbit_validate"))
+        for row in results
+    )
     equivalent = sum(row.get("runtime_equivalent", False) for row in results)
-    print(f"Corpus: {len(inputs)} inputs, {validated}/{len(results)} outputs passed both "
+    print(f"Corpus: {len(inputs)} inputs, {validated}/{len(results)} outputs passed all three "
           f"validators, {equivalent}/{len(results)} passed runtime equivalence; {args.out}")
     if errors:
         raise SystemExit(1)

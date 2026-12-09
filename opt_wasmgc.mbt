@@ -180,7 +180,15 @@ pub fn pass_dedup_types(mod : WasmModule) -> WasmModule {
   if !changed {
     return mod
   }
+  remap_module_types(mod, kept_groups, type_map)
+}
 
+///|
+fn remap_module_types(
+  mod : WasmModule,
+  groups : Array[RecGroup],
+  type_map : Map[UInt32, UInt32],
+) -> WasmModule {
   let empty_map : Map[UInt32, UInt32] = Map([])
 
   let new_imports : Array[Import] = []
@@ -262,7 +270,7 @@ pub fn pass_dedup_types(mod : WasmModule) -> WasmModule {
 
   {
     ..mod,
-    type_groups: kept_groups,
+    type_groups: groups,
     imports: new_imports,
     func_types: new_func_types,
     tables: new_tables,

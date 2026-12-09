@@ -394,7 +394,7 @@ test "speed inliner skips a retained callee with expensive temporary bindings" {
     [0U, 1U],
     [
       caller,
-      { locals: [], body: [LocalGet(0U), LocalGet(1U), NumOp(b'\x6C')], },
+      { locals: [], body: [LocalGet(1U), LocalGet(0U), NumOp(b'\x6C')], },
     ],
     [
       { name: "entry", kind: Func, idx: 0U, },

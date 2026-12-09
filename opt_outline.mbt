@@ -24,6 +24,9 @@ fn has_self_ref_instrs(instrs : Array[Instr], self_idx : UInt32) -> Bool {
 #derive(Eq)
 priv enum ParamSlotVal {
   SI32(Int32)
+  SI64(Int64)
+  SF32(UInt32)
+  SF64(UInt64)
   SGlobal(UInt32, ValType)
 }
 
@@ -63,6 +66,18 @@ fn skeletonize_slots(
       I32Const(v) => {
         slots.push(SI32(v))
         out.push(I32Const(0))
+      }
+      I64Const(v) => {
+        slots.push(SI64(v))
+        out.push(I64Const(0L))
+      }
+      F32Const(v) => {
+        slots.push(SF32(v))
+        out.push(F32Const(0U))
+      }
+      F64Const(v) => {
+        slots.push(SF64(v))
+        out.push(F64Const(0UL))
       }
       GlobalGet(g) =>
         match imm_globals.get(g) {
@@ -106,7 +121,7 @@ fn materialize_param_helper_body(
   let out : Array[Instr] = []
   for ins in instrs {
     match ins {
-      I32Const(_) => {
+      I32Const(_) | I64Const(_) | F32Const(_) | F64Const(_) => {
         let idx = cursor.val
         cursor.val = idx + 1
         match pos_to_param.get(idx) {
@@ -178,6 +193,9 @@ fn materialize_param_helper_body(
 fn slot_val_type(s : ParamSlotVal) -> ValType {
   match s {
     SI32(_) => I32
+    SI64(_) => I64
+    SF32(_) => F32
+    SF64(_) => F64
     SGlobal(_, vt) => vt
   }
 }
@@ -186,6 +204,9 @@ fn slot_val_type(s : ParamSlotVal) -> ValType {
 fn slot_push_instr(s : ParamSlotVal) -> Instr {
   match s {
     SI32(v) => I32Const(v)
+    SI64(v) => I64Const(v)
+    SF32(v) => F32Const(v)
+    SF64(v) => F64Const(v)
     SGlobal(g, _) => GlobalGet(g)
   }
 }
@@ -214,8 +235,9 @@ fn has_tail_call(instrs : Array[Instr]) -> Bool {
 }
 
 ///|
-/// Pass 23a: Merge similar functions whose bodies are structurally identical
-/// except for 1 to 3 `i32.const` / immutable `global.get` immediates into 1 shared helper + tiny thunks.
+/// Pass 23a: Share structurally identical bodies through parameterized
+/// numeric literals and immutable globals. Keep thunks for observable
+/// functions and bypass them at single direct-only call sites.
 pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
   if mod.codes.length() < 2 {
     return mod
@@ -260,6 +282,12 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
   let new_codes = mod.codes.copy()
   let mut next_tid = flat_types.length().reinterpret_as_uint()
   let mut any_merged = false
+  let bypass : Map[UInt32, (Array[Instr], UInt32)] = Map([])
+  let retained = collect_escaped_funcs(mod)
+  let call_counts : Map[UInt32, Int32] = Map([])
+  for fb in mod.codes {
+    count_function_calls(fb.body, call_counts)
+  }
 
   for _, bucket in buckets {
     if bucket.length() < 2 {
@@ -299,12 +327,12 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
                 break
               }
               diffs += 1
-              if diffs > 3 {
+              if diffs > 6 {
                 break
               }
             }
           }
-          if type_ok && diffs >= 1 && diffs <= 3 {
+          if type_ok && diffs >= 1 && diffs <= 6 {
             peers.push(b)
           }
         }
@@ -320,7 +348,7 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
           diff_pos.push(ci)
         }
       }
-      if diff_pos.is_empty() || diff_pos.length() > 3 {
+      if diff_pos.is_empty() || diff_pos.length() > 6 {
         continue
       }
       let group_idxs : Array[Int32] = [a]
@@ -345,8 +373,21 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
         continue
       }
       let d = diff_pos.length()
-      let thunk_est = 2 * ps.length() + 4 * d + 5
-      let net_saved = (k - 1) * anchor.body_bytes - k * thunk_est - 18
+      let mut before = 0
+      let mut thunk_literals = 0
+      for gi in group_idxs {
+        let ent = bucket[gi]
+        before += ent.body_bytes
+        for pos in diff_pos {
+          thunk_literals += instr_encoded_size(slot_push_instr(ent.slots[pos]))
+        }
+      }
+      let net_saved = before -
+        anchor.body_bytes -
+        k * (2 * ps.length() + 6) -
+        thunk_literals -
+        2 * d -
+        18
       if net_saved < 12 {
         continue
       }
@@ -398,12 +439,17 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
       for gi in group_idxs {
         used[gi] = true
         let ent = bucket[gi]
+        let f = imp_funcs + ent.def_idx.reinterpret_as_uint()
         let thunk_body : Array[Instr] = []
         for pi in 0..<ps.length() {
           thunk_body.push(LocalGet(pi.reinterpret_as_uint()))
         }
-        for pos in diff_pos {
-          thunk_body.push(slot_push_instr(ent.slots[pos]))
+        let actuals = diff_pos.map(pos => slot_push_instr(ent.slots[pos]))
+        for arg in actuals {
+          thunk_body.push(arg)
+        }
+        if !retained.contains(f) && call_counts.get(f) == Some(1) {
+          bypass[f] = (actuals, helper_fidx)
         }
         thunk_body.push(helper_call)
         new_codes[ent.def_idx] = { locals: [], body: thunk_body, }
@@ -415,12 +461,85 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
   if !any_merged {
     mod
   } else {
+    if !bypass.is_empty() {
+      for i, fb in new_codes {
+        let body = bypass_similar_thunks(fb.body, bypass)
+        if !physical_equal(body, fb.body) {
+          new_codes[i] = { ..fb, body, }
+        }
+      }
+    }
     {
       ..mod,
       type_groups: new_groups,
       func_types: new_func_types,
       codes: new_codes,
     }
+  }
+}
+
+///|
+fn count_function_calls(
+  seq : Array[Instr],
+  counts : Map[UInt32, Int32],
+) -> Unit {
+  for ins in seq {
+    match ins {
+      Call(f) | ReturnCall(f) => counts[f] = counts.get(f).unwrap_or(0) + 1
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        count_function_calls(b, counts)
+      If(_, t, e) => {
+        count_function_calls(t, counts)
+        count_function_calls(e, counts)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+fn bypass_similar_thunks(
+  seq : Array[Instr],
+  bypass : Map[UInt32, (Array[Instr], UInt32)],
+) -> Array[Instr] {
+  let out : Array[Instr] = []
+  let mut changed = false
+  fn nested(b : Array[Instr]) -> Array[Instr] {
+    let next = bypass_similar_thunks(b, bypass)
+    if !physical_equal(next, b) {
+      changed = true
+    }
+    next
+  }
+  for ins in seq {
+    let next : Instr = match ins {
+      Call(f) | ReturnCall(f) =>
+        match bypass.get(f) {
+          Some((args, helper)) => {
+            changed = true
+            for arg in args {
+              out.push(arg)
+            }
+            if ins is Call(_) {
+              Call(helper)
+            } else {
+              ReturnCall(helper)
+            }
+          }
+          None => ins
+        }
+      Block(bt, b) => Block(bt, nested(b))
+      Loop(bt, b) => Loop(bt, nested(b))
+      If(bt, t, e) => If(bt, nested(t), nested(e))
+      TryTable(bt, cs, b) => TryTable(bt, cs, nested(b))
+      _ => ins
+    }
+    out.push(next)
+  }
+  if changed {
+    out
+  } else {
+    seq
   }
 }
 
@@ -507,29 +626,14 @@ fn find_trap_suffix_start(
   flat_types : Array[SubType],
 ) -> Int32 {
   let mut best_start = end_idx
+  let mut need = 0
   let mut k = end_idx - 1
   while k >= 0 {
     match outline_trap_instr_delta(instrs[k], mod, flat_types) {
       None => break
-      Some(_) => {
-        let mut depth = 0
-        let mut ok = true
-        for p in k..<end_idx {
-          match outline_trap_instr_delta(instrs[p], mod, flat_types) {
-            Some((pops, pushes)) => {
-              if depth < pops {
-                ok = false
-                break
-              }
-              depth = depth - pops + pushes
-            }
-            None => {
-              ok = false
-              break
-            }
-          }
-        }
-        if ok {
+      Some((pops, pushes)) => {
+        need = pops + (need - pushes).max(0)
+        if need == 0 {
           best_start = k
         }
         k -= 1

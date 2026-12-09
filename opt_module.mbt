@@ -29,26 +29,33 @@ fn collect_block_type_ref(
 ///|
 fn collect_instr_refs(
   instrs : Array[Instr],
-  live_funcs : Map[UInt32, Bool],
-  live_globals : Map[UInt32, Bool],
+  mark_func : (UInt32) -> Unit,
+  mark_global : (UInt32) -> Unit,
   live_types : Map[UInt32, Bool],
+  refs~ : Set[UInt32]? = None,
 ) -> Unit {
   for ins in instrs {
     match ins {
       Block(bt, b) | Loop(bt, b) => {
         collect_block_type_ref(bt, live_types)
-        collect_instr_refs(b, live_funcs, live_globals, live_types)
+        collect_instr_refs(b, mark_func, mark_global, live_types, refs~)
       }
       If(bt, t, e) => {
         collect_block_type_ref(bt, live_types)
-        collect_instr_refs(t, live_funcs, live_globals, live_types)
-        collect_instr_refs(e, live_funcs, live_globals, live_types)
+        collect_instr_refs(t, mark_func, mark_global, live_types, refs~)
+        collect_instr_refs(e, mark_func, mark_global, live_types, refs~)
       }
       TryTable(bt, _, b) => {
         collect_block_type_ref(bt, live_types)
-        collect_instr_refs(b, live_funcs, live_globals, live_types)
+        collect_instr_refs(b, mark_func, mark_global, live_types, refs~)
       }
-      Call(f) | ReturnCall(f) | RefFunc(f) => live_funcs[f] = true
+      Call(f) | ReturnCall(f) => mark_func(f)
+      RefFunc(f) => {
+        mark_func(f)
+        if refs is Some(references) {
+          references.insert(f)
+        }
+      }
       CallIndirect(t, _)
       | ReturnCallIndirect(t, _)
       | CallRef(t)
@@ -57,7 +64,7 @@ fn collect_instr_refs(
         for vt in ts {
           collect_val_type_ref(vt, live_types)
         }
-      GlobalGet(g) | GlobalSet(g) => live_globals[g] = true
+      GlobalGet(g) | GlobalSet(g) => mark_global(g)
       RefNull(ht)
       | RefTest(ht)
       | RefTestNull(ht)
@@ -270,6 +277,11 @@ pub fn pass_strip_custom(
 }
 
 ///|
+fn is_declarative(elem : ElemSegment) -> Bool {
+  elem.flags == 3U || elem.flags == 7U
+}
+
+///|
 /// Pass 5: Whole-module call-graph reachability GC eliminating dead functions, dead globals, and unused type groups.
 pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
   let imp_funcs = mod.imported_func_count()
@@ -278,6 +290,20 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
   let live_funcs : Map[UInt32, Bool] = Map([])
   let live_globals : Map[UInt32, Bool] = Map([])
   let live_types : Map[UInt32, Bool] = Map([])
+  let pending_funcs : Array[UInt32] = []
+  let pending_globals : Array[UInt32] = []
+  fn mark_func(f : UInt32) -> Unit {
+    if !live_funcs.contains(f) {
+      live_funcs[f] = true
+      pending_funcs.push(f)
+    }
+  }
+  fn mark_global(g : UInt32) -> Unit {
+    if !live_globals.contains(g) {
+      live_globals[g] = true
+      pending_globals.push(g)
+    }
+  }
 
   // Preserve all imported functions and imported globals (host ABI boundary)
   for i in 0U..<imp_funcs {
@@ -295,7 +321,7 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
         collect_val_type_ref(tt.elem_type, live_types)
         match tt.init_expr {
           Some(expr) =>
-            collect_instr_refs(expr, live_funcs, live_globals, live_types)
+            collect_instr_refs(expr, mark_func, mark_global, live_types)
           None => ()
         }
       }
@@ -307,8 +333,7 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
   for tt in mod.tables {
     collect_val_type_ref(tt.elem_type, live_types)
     match tt.init_expr {
-      Some(expr) =>
-        collect_instr_refs(expr, live_funcs, live_globals, live_types)
+      Some(expr) => collect_instr_refs(expr, mark_func, mark_global, live_types)
       None => ()
     }
   }
@@ -317,65 +342,69 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
   }
   for exp in mod.exports {
     match exp.kind {
-      Func => live_funcs[exp.idx] = true
-      Global => live_globals[exp.idx] = true
+      Func => mark_func(exp.idx)
+      Global => mark_global(exp.idx)
       _ => ()
     }
   }
   match mod.start_func {
-    Some(f) => live_funcs[f] = true
+    Some(f) => mark_func(f)
     None => ()
   }
   for el in mod.elements {
     match el.offset {
-      Some(expr) =>
-        collect_instr_refs(expr, live_funcs, live_globals, live_types)
+      Some(expr) => collect_instr_refs(expr, mark_func, mark_global, live_types)
       None => ()
     }
     match el.ref_type {
       Some(rt) => collect_val_type_ref(rt, live_types)
       None => ()
     }
-    for f in el.func_indices {
-      live_funcs[f] = true
+    // A declarative element is already dropped at instantiation. Its
+    // ref.func entries declare indices for validation and never retain a
+    // function by themselves. Keep all other initializer expressions.
+    if !is_declarative(el) {
+      for f in el.func_indices {
+        mark_func(f)
+      }
     }
     for expr in el.init_exprs {
-      collect_instr_refs(expr, live_funcs, live_globals, live_types)
+      if !(is_declarative(el) && expr is [RefFunc(_)]) {
+        collect_instr_refs(expr, mark_func, mark_global, live_types)
+      }
     }
   }
   for ds in mod.datas {
     match ds.offset {
-      Some(expr) =>
-        collect_instr_refs(expr, live_funcs, live_globals, live_types)
+      Some(expr) => collect_instr_refs(expr, mark_func, mark_global, live_types)
       None => ()
     }
   }
 
   // Fixpoint reachability over defined functions and defined globals
-  let visited_funcs : Map[UInt32, Bool] = Map([])
-  let visited_globals : Map[UInt32, Bool] = Map([])
-  let mut progress = true
-  while progress {
-    progress = false
-    for i, fb in mod.codes {
-      let fidx = imp_funcs + i.reinterpret_as_uint()
-      if live_funcs.contains(fidx) && !visited_funcs.contains(fidx) {
-        visited_funcs[fidx] = true
-        progress = true
+  let code_refs : Set[UInt32] = Set([])
+  while !pending_funcs.is_empty() || !pending_globals.is_empty() {
+    while pending_funcs.pop() is Some(f) {
+      let i = (f - imp_funcs).reinterpret_as_int()
+      if mod.codes.get(i) is Some(fb) {
         live_types[mod.func_types[i]] = true
         for lg in fb.locals {
           collect_val_type_ref(lg.val_type, live_types)
         }
-        collect_instr_refs(fb.body, live_funcs, live_globals, live_types)
+        collect_instr_refs(
+          fb.body,
+          mark_func,
+          mark_global,
+          live_types,
+          refs=Some(code_refs),
+        )
       }
     }
-    for i, gd in mod.globals {
-      let gidx = imp_globals + i.reinterpret_as_uint()
-      if live_globals.contains(gidx) && !visited_globals.contains(gidx) {
-        visited_globals[gidx] = true
-        progress = true
+    while pending_globals.pop() is Some(g) {
+      let i = (g - imp_globals).reinterpret_as_int()
+      if mod.globals.get(i) is Some(gd) {
         collect_val_type_ref(gd.global_type.val_type, live_types)
-        collect_instr_refs(gd.init, live_funcs, live_globals, live_types)
+        collect_instr_refs(gd.init, mark_func, mark_global, live_types)
       }
     }
   }
@@ -439,8 +468,9 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
   }
 
   // Early exit if nothing can be removed
-  if visited_funcs.length() == mod.codes.length() &&
-    visited_globals.length() == mod.globals.length() &&
+  if live_funcs.length() == imp_funcs.reinterpret_as_int() + mod.codes.length() &&
+    live_globals.length() ==
+    imp_globals.reinterpret_as_int() + mod.globals.length() &&
     live_groups.length() == mod.type_groups.length() {
     return mod
   }
@@ -602,11 +632,58 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
         Some(rt) => Some(remap_val_type(rt, type_map))
         None => None
       },
-      func_indices: el.func_indices.map(f => func_map.get(f).unwrap_or(f)),
-      init_exprs: el.init_exprs.map(ex => {
-        remap_instrs(ex, func_map, global_map, type_map)
+      func_indices: el.func_indices.filter_map(f => func_map.get(f)),
+      init_exprs: el.init_exprs.filter_map(ex => {
+        match ex {
+          [RefFunc(f)] if is_declarative(el) && !func_map.contains(f) => None
+          _ => Some(remap_instrs(ex, func_map, global_map, type_map))
+        }
       }),
     })
+  }
+  if !code_refs.is_empty() &&
+    kept_global_indices.length() < mod.globals.length() {
+    // A removed global initializer may have been the last declaration of
+    // a ref.func still used in executable code.
+    let declared : Set[UInt32] = Set([])
+    for ex in new_exports {
+      if ex.kind == Func {
+        declared.insert(ex.idx)
+      }
+    }
+    for tt in new_tables {
+      if tt.init_expr is Some(ex) {
+        collect_escaped_funcs_instrs(ex, declared)
+      }
+    }
+    for gd in new_globals {
+      collect_escaped_funcs_instrs(gd.init, declared)
+    }
+    for el in new_elements {
+      for f in el.func_indices {
+        declared.insert(f)
+      }
+      for ex in el.init_exprs {
+        collect_escaped_funcs_instrs(ex, declared)
+      }
+    }
+    let missing : Array[UInt32] = []
+    for f in code_refs {
+      if func_map.get(f) is Some(next) && !declared.contains(next) {
+        missing.push(next)
+      }
+    }
+    if !missing.is_empty() {
+      new_elements.push({
+        flags: 3U,
+        table_idx: 0U,
+        offset: None,
+        elem_kind: b'\x00',
+        ref_type: None,
+        func_indices: missing,
+        init_exprs: [],
+      })
+    }
   }
 
   let new_datas : Array[DataSegment] = []

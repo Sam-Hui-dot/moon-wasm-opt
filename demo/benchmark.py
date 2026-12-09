@@ -90,6 +90,7 @@ def main():
                     try:
                         timings = measure(cmd, output, args.repeat)
                         v8_validate(output)
+                        run([cli, "validate", str(output)])
                         if wasm_tools:
                             run([wasm_tools, "validate", str(output)])
                     except RuntimeError as err:

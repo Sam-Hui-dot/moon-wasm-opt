@@ -308,7 +308,7 @@ pub fn optimize_bytes(
     if n == body_lens.length() && n == cur.codes.length() {
       for i in 0..<n {
         if !physical_equal(next_codes[i], cur.codes[i]) {
-          body_lens[i] = encode_func_body(next_codes[i]).length()
+          body_lens[i] = func_body_len(next_codes[i])
         }
       }
     } else {
@@ -447,13 +447,18 @@ pub fn optimize_bytes(
   let prefer_speed = config.level == O2
   let (multi_limit, single_limit) = match config.level {
     O2 => (14, 120)
-    _ => (8, 120)
+    _ => (8, 600)
   }
   for round in 1..<=limit {
     rounds_run = round
     let round_start_len = cur_len
     let mut any_change = false
-    if config.enable_wasmgc_gufa {
+    if is_gc && config.enable_wasmgc_gufa {
+      if run_module_pass(
+          "wasmgc-struct-inference", round, true, pass_global_struct_inference,
+        ) {
+        any_change = true
+      }
       if run_module_pass("wasmgc-gufa", round, true, pass_wasmgc_gufa) {
         any_change = true
       }
@@ -467,6 +472,9 @@ pub fn optimize_bytes(
       if run_module_pass(
           "wasmgc-type-refine", round, true, pass_wasmgc_type_refine,
         ) {
+        any_change = true
+      }
+      if run_code_pass("wasmgc-local-subtyping", round, pass_local_subtyping) {
         any_change = true
       }
     }
@@ -664,31 +672,34 @@ pub fn optimize_bytes(
     }
   }
 
-  let packed_bytes = if config.enable_module_dce {
-    let packed = pass_pack_func_indices(cur)
-    if !physical_equal(packed, cur) {
-      let candidate = encode_module(packed)
-      let packed_len = candidate.length()
-      if packed_len < cur_len {
-        let saved = cur_len - packed_len
-        passes.push({
-          name: "pack-func-indices",
-          round: rounds_run,
-          before_bytes: cur_len,
-          after_bytes: packed_len,
-          saved_bytes: saved,
-          saved_pct: pct_of(saved, before_bytes),
-        })
-        cur = packed
-        Some(candidate)
-      } else {
-        None
-      }
-    } else {
-      None
+  let mut packed_bytes : Bytes? = None
+  fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
+    let packed = f(cur)
+    if physical_equal(packed, cur) {
+      return
     }
-  } else {
-    None
+    let candidate = encode_module(packed)
+    let packed_len = candidate.length()
+    if packed_len < cur_len {
+      let saved = cur_len - packed_len
+      passes.push({
+        name,
+        round: rounds_run,
+        before_bytes: cur_len,
+        after_bytes: packed_len,
+        saved_bytes: saved,
+        saved_pct: pct_of(saved, before_bytes),
+      })
+      cur = packed
+      cur_len = packed_len
+      packed_bytes = Some(candidate)
+    }
+  }
+  if config.enable_module_dce {
+    pack_indices("pack-func-indices", pass_pack_func_indices)
+  }
+  if is_gc && config.enable_outline {
+    pack_indices("pack-type-indices", pass_pack_type_indices)
   }
 
   let final_bytes = match packed_bytes {

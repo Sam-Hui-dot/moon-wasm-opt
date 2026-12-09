@@ -436,6 +436,7 @@ def main():
                 # 2. Optimize with -Oz --converge and validate the binary.
                 run([*cli, "opt", str(src_wasm), "--out", str(opt_wasm), "-Oz", "--converge"])
                 run([wasm_tools, "validate", str(opt_wasm)])
+                run([*cli, "validate", str(opt_wasm)])
 
                 suite_before += src_wasm.stat().st_size
                 suite_after += opt_wasm.stat().st_size

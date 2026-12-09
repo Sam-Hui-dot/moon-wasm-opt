@@ -29,6 +29,7 @@ fn collect_escaped_types_val(
 fn collect_escaped_types(
   mod : WasmModule,
   flat_types : Array[SubType],
+  protect_recursive~ : Bool = true,
 ) -> Set[UInt32] {
   let escaped : Set[UInt32] = Set([])
   let type_count = flat_types.length()
@@ -111,6 +112,7 @@ fn collect_escaped_types(
   // equivalent indices, since field accesses can name any of those aliases.
   let canon : Map[UInt32, UInt32] = Map([])
   let group_starts : Map[String, UInt32] = Map([])
+  let recursive_groups : Array[(UInt32, UInt32)] = []
   let mut start = 0U
   for group in mod.type_groups {
     let size = group.subtypes.length().reinterpret_as_uint()
@@ -119,10 +121,13 @@ fn collect_escaped_types(
     group_starts[key] = first
     for i in 0U..<size {
       canon[start + i] = first + i
-      if size > 1U || first != start {
+      if (protect_recursive && size > 1U) || first != start {
         escaped.insert(first + i)
         escaped.insert(start + i)
       }
+    }
+    if !protect_recursive && size > 1U {
+      recursive_groups.push((start, start + size))
     }
     start += size
   }
@@ -131,6 +136,23 @@ fn collect_escaped_types(
   let mut progress = true
   while progress && escaped.length() < type_count {
     progress = false
+    for span in recursive_groups {
+      let (first, end) = span
+      let mut escapes = false
+      for t in first..<end {
+        if escaped.contains(t) {
+          escapes = true
+          break
+        }
+      }
+      if escapes {
+        let before = escaped.length()
+        for t in first..<end {
+          escaped.insert(t)
+        }
+        progress = progress || escaped.length() > before
+      }
+    }
     for i, st in flat_types {
       let tid = i.reinterpret_as_uint()
       if !escaped.contains(tid) {

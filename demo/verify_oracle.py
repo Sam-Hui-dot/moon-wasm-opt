@@ -224,6 +224,42 @@ def verify_wasi_equivalence(orig_wasm: Path, opt_wasm: Path) -> str:
     return f"{len(cases)}/{len(cases)} via {host}"
 
 
+def verify_w4_semantics(cli, wasm_tools):
+    source = ROOT / "demo" / "w4-semantics.wat"
+    with tempfile.TemporaryDirectory(prefix="w4-semantics-", dir=OUT) as directory:
+        before = Path(directory) / "before.wasm"
+        after = Path(directory) / "after.wasm"
+        run([*cli, "parse", str(source), "--validate", "--out", str(before)])
+        run([*cli, "opt", str(before), "-Oz", "--out", str(after)])
+        run([*cli, "validate", str(after)])
+        if wasm_tools:
+            run([wasm_tools, "validate", str(after)])
+        js = """
+const fs = require('node:fs');
+for (const path of process.argv.slice(1)) {
+  const effects = [];
+  const module = new WebAssembly.Module(fs.readFileSync(path));
+  const exports = new WebAssembly.Instance(module, {
+    env: {effect: value => { effects.push(value); return value * 10; }},
+  }).exports;
+  let trapped = false;
+  try { exports.fault(); } catch (error) { trapped = error instanceof WebAssembly.RuntimeError; }
+  const observed = [
+    exports.success(), trapped, exports.identity(), exports.effects(4, 5),
+    effects, exports.discard(), exports.catch(),
+  ];
+  if (JSON.stringify(observed) !== JSON.stringify([8, true, 1, 27, [31], null, 47])) {
+    throw new Error(path + ': ' + JSON.stringify(observed));
+  }
+}
+"""
+        node = ["node"]
+        if "--experimental-wasm-exnref " in run(["node", "--v8-options"]).stdout:
+            node.append("--experimental-wasm-exnref")
+        run([*node, "-e", js, "--", str(before), str(after)])
+    print("[W4 EXEC OK] closure target, null trap, object identity, argument effects, multivalue, exception payload")
+
+
 def main():
     cli = find_cli_cmd()
     wasm_tools = shutil.which("wasm-tools")
@@ -255,6 +291,7 @@ def main():
         # 1. Lossless round-trip check
         rt_out = OUT / f"rt-{fname}"
         run([*cli, "roundtrip", str(src), "--out", str(rt_out)])
+        run([*cli, "validate", str(rt_out)])
         v8_validate(rt_out)
         if wasm_tools:
             run([wasm_tools, "validate", str(rt_out)])
@@ -273,6 +310,7 @@ def main():
 
         # 3. Validate optimized binary with V8 (+ wasm-tools if installed)
         v8_validate(opt_out)
+        run([*cli, "validate", str(opt_out)])
         wt_status = "PASS"
         if wasm_tools:
             run([wasm_tools, "validate", str(opt_out)])
@@ -330,6 +368,7 @@ def main():
     run([*cli, "diff", str(FIXTURES / "moonbit-kernel-wasm.wasm"), str(OUT / "opt-moonbit-kernel-wasm.wasm"), "--format", "md", "--out", str(OUT / "kernel-diff.md")])
     run([*cli, "opt", str(FIXTURES / "moonbit-kernel-wasm.wasm"), "--out", str(OUT / "noinline-kernel.wasm"), "-Oz", "--no-inline"])
     v8_validate(OUT / "noinline-kernel.wasm")
+    verify_w4_semantics(cli, wasm_tools)
 
     summary_md = "\n".join(summary_lines) + "\n"
     (OUT / "oracle-summary.md").write_text(summary_md, encoding="utf-8")

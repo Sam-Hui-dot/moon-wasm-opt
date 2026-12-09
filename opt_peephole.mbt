@@ -427,6 +427,19 @@ fn is_bool_result_op(op : Byte) -> Bool {
 }
 
 ///|
+fn without_pure_result(body : Array[Instr]) -> Array[Instr]? {
+  match body.last() {
+    Some(last) if is_pure_single_push(last) => {
+      let next = body.copy()
+      ignore(next.pop())
+      Some(next)
+    }
+    Some(last) if is_unconditional_terminator(last) => Some(body)
+    _ => None
+  }
+}
+
+///|
 fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
   // Recursively optimize nested blocks first
   let staged : Array[Instr] = []
@@ -665,6 +678,35 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
           (prev, Drop) if is_pure_single_push(prev) => {
             ignore(out.pop())
             ignore(out.pop())
+            local_changed = true
+            reduced = true
+            continue
+          }
+          (If(Val(_), t, e), Drop) if without_pure_result(t) is Some(nt) &&
+            without_pure_result(e) is Some(ne) &&
+            !instrs_branch_to_depth(t, 0U) &&
+            !instrs_branch_to_depth(e, 0U) => {
+            ignore(out.pop())
+            ignore(out.pop())
+            out.push(If(Empty, nt, ne))
+            local_changed = true
+            reduced = true
+            continue
+          }
+          (Block(Val(_), b), Drop) if without_pure_result(b) is Some(nb) &&
+            !instrs_branch_to_depth(b, 0U) => {
+            ignore(out.pop())
+            ignore(out.pop())
+            out.push(Block(Empty, nb))
+            local_changed = true
+            reduced = true
+            continue
+          }
+          (BrIf(label), Br(same)) if label == same => {
+            ignore(out.pop())
+            ignore(out.pop())
+            out.push(Drop)
+            out.push(Br(label))
             local_changed = true
             reduced = true
             continue

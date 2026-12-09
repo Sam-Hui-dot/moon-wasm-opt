@@ -4,19 +4,79 @@ The working tree uses package version `0.6.1`. Its optimizer, static validator, 
 
 ## Same-host size and timing
 
-The current `-Oz` results for the two large fixtures were measured on the same Windows x64 host with five timed runs per entry. Time includes process startup and I/O.
+The same Windows x64 host ran each CLI five times after one warm-up. The table shows the median of the end-to-end wall time at `-Oz`.
 
-| Large fixture | MoonBit output B / median ms | Binaryen v133 output B / median ms | Remaining size gap |
-|---|---:|---:|---:|
-| `moonbit-self-cli-wasm.wasm` | 317,485 / 1482.9 | 287,204 / 809.4 | 30,281 B |
-| `moonbit-self-lib-wasmgc.wasm` | 164,618 / 903.3 | 150,256 / 600.1 | 14,362 B |
+| Large fixture | Baseline B / ms | W4 B / ms | Binaryen v133 B / ms | Remaining gap B |
+|---|---:|---:|---:|---:|
+| `moonbit-self-cli-wasm.wasm` | 317,485 / 921.74 | 315,519 / 878.77 | 287,204 / 701.89 | 28,315 |
+| `moonbit-self-lib-wasmgc.wasm` | 164,618 / 711.66 | 158,887 / 611.82 | 150,256 / 515.69 | 8,631 |
+
+W4 saves 32,029 B across the ten `-Oz` outputs relative to `7d244da`. Binaryen still produces smaller files on all ten. W4 is closest on the TLA WasmGC probe at 5.30% above Binaryen. At `-O2`, W4 is faster than Binaryen on nine of ten artifacts and on every WasmGC artifact. The median of the ten per-artifact time changes from baseline is −1.94% at `-O2` and −5.03% at `-Oz`. The WasmGC self library takes 272.47 ms at `-O2`, 13.6% above its baseline, and the linear ZK artifact takes 1,300.33 ms at `-Oz`, 9.1% above its baseline.
+
+## Sprint W4 gap attribution
+
+The baseline was built from `7d244da`. The sections below compare it with Binaryen v133 at `-Oz` on the same inputs. Positive values are bytes or functions that the MoonBit baseline retained beyond the reference.
+
+| Fixture | Total gap B | Defined functions | Code B | Type B | Data B | W4 remaining B |
+|---|---:|---:|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 1,357 | 18 | 1,369 | 31 | 13 | 1,197 |
+| `moonbit-kernel-wasmgc.wasm` | 780 | 19 | 679 | 148 | 0 | 485 |
+| `moonbit-self-cli-wasm.wasm` | 30,281 | 269 | 28,909 | 199 | 372 | 28,315 |
+| `moonbit-self-lib-wasmgc.wasm` | 14,362 | 297 | 11,227 | 2,539 | 0 | 8,631 |
+| `moon-pprof-wasm.wasm` | 45,226 | 380 | 42,770 | 399 | 469 | 43,265 |
+| `moon-pprof-wasm-gc.wasm` | 17,166 | 293 | 13,888 | 2,533 | 0 | 11,713 |
+| `moon-tla-wasm.wasm` | 34,891 | 350 | 33,009 | 217 | 670 | 33,306 |
+| `moon-tla-wasm-gc.wasm` | 24,098 | 416 | 19,415 | 3,695 | 0 | 13,055 |
+| `moon-zk-wasm.wasm` | 31,075 | 293 | 29,276 | 381 | 431 | 28,158 |
+| `moon-zk-wasm-gc.wasm` | 1,994 | 57 | 1,512 | 461 | 0 | 1,076 |
+
+Each column below disables a pass family from Binaryen's default `-Oz` schedule. The cells show the resulting difference in bytes and defined functions relative to full Binaryen. Pass interactions make these results non-additive. A zero can also mean the default schedule omitted the requested pass. [Profiling script](../demo/profile_w4.py)
+
+| Fixture | Inline | Signature | GC fields | Local types / casts | CFG / instructions | Similar / ICF / outline | Data / type layout |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | +197 / +40 | +106 / +0 | +0 / +0 | +0 / +0 | +1,004 / +1 | +76 / +3 | +34 / +0 |
+| `moonbit-kernel-wasmgc.wasm` | +598 / +28 | +83 / +0 | +178 / +0 | +3 / +0 | +927 / +0 | +74 / +1 | +0 / +0 |
+| `moonbit-self-cli-wasm.wasm` | -584 / +597 | +6,933 / +13 | +0 / +0 | +0 / +0 | +16,254 / +18 | +39,013 / +97 | +402 / +0 |
+| `moonbit-self-lib-wasmgc.wasm` | +10,207 / +460 | +1,587 / +8 | +608 / +0 | -852 / +2 | +11,218 / +11 | +7,065 / +21 | +0 / +0 |
+| `moon-pprof-wasm.wasm` | +7,175 / +754 | +9,009 / +16 | +0 / +0 | +0 / +0 | +18,558 / +20 | +48,553 / +127 | +626 / +0 |
+| `moon-pprof-wasm-gc.wasm` | +8,795 / +419 | +3,316 / +4 | +1,738 / +0 | +14 / +0 | +12,869 / +9 | +4,969 / +4 | +0 / +0 |
+| `moon-tla-wasm.wasm` | +11,461 / +681 | +5,317 / +15 | +0 / +0 | +0 / +0 | +17,473 / +18 | +50,895 / +124 | +714 / +0 |
+| `moon-tla-wasm-gc.wasm` | +12,617 / +601 | +3,758 / +1 | +942 / +1 | +159 / +0 | +19,681 / +9 | +10,795 / +13 | +0 / +0 |
+| `moon-zk-wasm.wasm` | +10,474 / +589 | +4,282 / +14 | +0 / +0 | +0 / +0 | +23,892 / +22 | +27,898 / +57 | +590 / +0 |
+| `moon-zk-wasm-gc.wasm` | +1,756 / +98 | +148 / +0 | +157 / +0 | +39 / +0 | +1,516 / +0 | +35 / +0 | +0 / +0 |
+
+Inlining drives most of Binaryen's function-count reduction. Disabling it on the linear self CLI leaves 597 additional definitions and yields 584 fewer bytes. CFG and instruction passes add 16,254 B when disabled on that module, and the similar-function and ICF family adds 39,013 B. On the GC self library, disabling inlining adds 10,207 B and disabling local CFG and instruction passes adds 11,218 B. Several GC fixtures also have kilobyte-scale type-section gaps. The data and type layout ablation has little effect in this Binaryen preset.
+
+The MoonBit pass ledger sums the direct signed byte differences over all rounds. The inliner adds bytes to callers, and module DCE subsequently recovers unreachable bodies and type groups. DCE also receives work from other transformations, so its total cannot be attributed exclusively to inlining.
+
+| Pass | Self CLI Linear 7d244da → W4 (B) | Self library WasmGC 7d244da → W4 (B) |
+|---|---:|---:|
+| `dae` | -501 → +1,915 | -655 → -162 |
+| `wasmgc-struct-inference` | +0 → +0 | +0 → +0 |
+| `wasmgc-local-subtyping` | +0 → +0 | +0 → +0 |
+| `inline` | -37,047 → -63,247 | -7,925 → -40,314 |
+| `module-dce` | +39,835 → +68,499 | +10,393 → +47,926 |
+| `const-fold+peephole` | +11,707 → +10,482 | +3,245 → +3,045 |
+| `merge-similar` | +7,146 → +6,480 | +127 → +492 |
+| `outline` | +0 → +0 | +0 → +0 |
+| `pack-type-indices` | +0 → +0 | +0 → +997 |
+
+Disabling one W4 pass with the existing CLI flags gives the following end-to-end differences from W4 alone. These results include subsequent cleanup and its interactions with the disabled pass. The four results passed the MoonBit binary validator.
+
+| W4 `-Oz` flag | Self CLI Linear extra B / definitions | Self library WasmGC extra B / definitions |
+|---|---:|---:|
+| `--no-inline` | +1,259 / +378 | +4,761 / +289 |
+| `--no-dae` | +2,839 / +10 | +3,102 / +6 |
+
+Struct inference has no direct byte entries on these ten inputs and is exercised by the directed closure tests. Local subtyping saves 3 B directly on the TLA WasmGC probe. Type packing saves 4,067 B on that probe and 1,583 B on the pprof WasmGC probe.
 
 ## Optimization scope
 
-- **Speed preset.** `-O2` uses the encoded cost of an expansion and counts the recoverable body of a single-use internal callee. The speed allowance is limited to stack-only sites. Identical-code folding runs in the first round and the convergence loop can stop after a cleanup round that saves less than 1%. `-Oz` continues while rounds shrink the module, up to the configured limit, then runs similar-function merging and outlining.
-- **WasmGC.** The pipeline can remove unused struct fields, tighten some mutable fields, propagate certain immutable integer fields and refine internal non-null parameter types. The analyses retain escaping types, observable identities and validator-required casts. Internal allocation elimination, broader array and field value analysis, and refinement through global control flow remain open.
-- **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. Larger expression trees, value numbering across blocks and general multivalue control-flow reshaping remain open.
-- **Code layout.** Identity-safe folding, similar-function merging, short trap outlining and frequency-based function-index packing are implemented. Function-index packing keeps imports fixed and leaves modules with opaque custom sections alone. General sequence outlining and broader type and global index packing remain opportunities for size reduction.
+- **Signatures.** The optimizer prunes interior arguments when it can isolate their producers at every call site. It can also fold uniform numeric arguments and prune discarded results, including multivalue results. It preserves effectful producers, indirect and exported signatures, and incoming tail-call signatures. Multi-value producers spanning argument positions and signatures shared with address-taken functions remain open.
+- **Inlining.** Single-use callees credit their encoded body and function-section entry after accounting for parameter bindings, local declarations and the caller body-length prefix. Processing callees before callers removes more of a call chain in one round. Stack-only sites retain the speed preset's one-byte allowance for multiply referenced callees. The size preset can consider larger callees. Try-table bodies, tail-calling callees and direct recursion cycles remain outside the inliner.
+- **WasmGC.** Private immutable struct fields can narrow to construction-site reference types. Single-target closure calls can be directized through private recursive groups and through mutable fields with no stores. Local subtyping requires definite assignment and non-null writes. Reachability removes unused declarations while preserving live `ref.func` and heap object identity. Global flow analysis across aliases, escaped type families, arrays and fields with post-construction stores, and scalar replacement of nonescaping allocations remain open.
+- **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. W4 discards selected unused structured results and merges consecutive branches with the same destination. Larger expression trees, value numbering across blocks and general multivalue control-flow reshaping remain open.
+- **Code layout.** Similar functions share numeric literals and immutable globals through helper parameters, and single direct calls can bypass thunks. The optimizer retains observable function identity. Trap outlining uses a linear suffix scan. The size preset packs WasmGC type indices subject to recursive group dependencies and measured encoded savings. General sequence outlining and global index packing remain opportunities for size reduction.
 - **Constant expressions.** Immutable scalar and static reference globals can be propagated. Heap allocations keep their original identity. More extended constant expressions can be evaluated where the optimizer can preserve traps and identity.
 
 ## Static validation
@@ -41,10 +101,10 @@ The WAT gate examined 266 suites with `wasm-tools 1.264.0`. It passed 2,555 bina
 
 - The corpus includes the four repository fixtures and six release artifacts from `moon-tla`, `moon-zk` and `moon-pprof`. The sibling WasmGC artifacts expose deterministic library probes. The sibling linear Wasm artifacts exercise their actual CLIs. Each runtime comparison covers the selected inputs and observable results.
 - The reference runs use the same Binaryen feature flags for each preset. On both core kernels, Binaryen v133 merges a pair of distinct exported function objects at each measured preset. The numerical results and NaN checks still agree. The corpus records those six cases separately from fully equivalent output.
-- The official spec oracle compares observed returns, traps and link failures. Its runtime limits include unembeddable reference actions and assertions for exhaustion and exception payloads. Browser bundle smoke tests use Node V8 to run the bridge and compare both validators on the four core fixtures.
+- The official spec oracle compares observed returns, traps and link failures. Its runtime limits include unembeddable reference actions and assertions for exhaustion and exception payloads. The W4 runtime fixture checks a caught exception payload, a null-receiver trap, heap identity, host argument evaluation, and discarded multivalue results. Browser bundle smoke tests use Node V8 to run the bridge and compare both validators on the four core fixtures.
 
 ## Next work
 
-1. Use the cross-project corpus to attribute the remaining `-Oz` byte gap to concrete transformations. Start with larger expression trees, short repeated regions and type-index encodings.
-2. Reduce round-to-round rescans after signature and index rewrites. Retain the per-pass byte ledger and compare median wall time on both large self-hosting fixtures.
-3. Extend the runtime oracle with exception tag and payload assertions, reference identity across imports, and more WasmGC workloads whose primary behavior is heap mutation.
+1. Extend expression and branch optimization across blocks and compare the byte gains on both self-hosting fixtures.
+2. Measure general sequence outlining and private allocation removal on the high-gap pprof and TLA artifacts.
+3. Expand the corpus to cover host reference identity and WasmGC heap mutation across exception paths.

@@ -46,6 +46,7 @@ fn single_use_accum(n : Int32) -> Int32 {
 }
 
 ///|
+#export_name("fib")
 pub fn fib(n : Int32) -> Int32 {
   if n <= 1 {
     return n
@@ -61,6 +62,7 @@ pub fn fib(n : Int32) -> Int32 {
 }
 
 ///|
+#export_name("gcd")
 pub fn gcd(a0 : Int32, b0 : Int32) -> Int32 {
   let mut a = if a0 < 0 { -a0 } else { a0 }
   let mut b = if b0 < 0 { -b0 } else { b0 }
@@ -73,6 +75,7 @@ pub fn gcd(a0 : Int32, b0 : Int32) -> Int32 {
 }
 
 ///|
+#export_name("hash_mix")
 pub fn hash_mix(seed : Int32, steps : Int32) -> Int32 {
   let mut h = seed.reinterpret_as_uint() ^ 0x811C_9DC5U
   for i in 0..<steps {
@@ -83,6 +86,7 @@ pub fn hash_mix(seed : Int32, steps : Int32) -> Int32 {
 }
 
 ///|
+#export_name("sum_weighted")
 pub fn sum_weighted(n : Int32) -> Int32 {
   let arr : Array[Int32] = []
   for i in 0..<n {
@@ -96,6 +100,7 @@ pub fn sum_weighted(n : Int32) -> Int32 {
 }
 
 ///|
+#export_name("gc_point_score")
 pub fn gc_point_score(n : Int32) -> Int32 {
   let pts : Array[Vec2] = []
   for i in 0..<n {
@@ -110,6 +115,7 @@ pub fn gc_point_score(n : Int32) -> Int32 {
 
 ///|
 /// Exercises `br_table` switch dispatch, negated integer comparisons, and static Bytes data lookup.
+#export_name("dispatch_score")
 pub fn dispatch_score(code : Int32, x : Int32) -> Int32 {
   let base = match code {
     0 => x * 2 + 1
@@ -125,6 +131,7 @@ pub fn dispatch_score(code : Int32, x : Int32) -> Int32 {
 
 ///|
 /// Exercises float comparison with NaN-sensitive negation (must preserve IEEE-754 semantics).
+#export_name("float_clamp_flag")
 pub fn float_clamp_flag(x : Double) -> Int32 {
   if !(x < 0.0) {
     if !(x > 100.0) {
@@ -139,6 +146,7 @@ pub fn float_clamp_flag(x : Double) -> Int32 {
 
 ///|
 /// Two structurally identical exported numeric kernels (targets for ICF merging + helper inlining).
+#export_name("dup_calc_a")
 pub fn dup_calc_a(x : Int32, y : Int32) -> Int32 {
   let mut acc = x * mix_const_a + y * mix_const_b
   for i in 0..<8 {
@@ -148,6 +156,7 @@ pub fn dup_calc_a(x : Int32, y : Int32) -> Int32 {
 }
 
 ///|
+#export_name("dup_calc_b")
 pub fn dup_calc_b(x : Int32, y : Int32) -> Int32 {
   let mut acc = x * mix_const_a + y * mix_const_b
   for i in 0..<8 {

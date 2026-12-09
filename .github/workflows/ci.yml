@@ -50,7 +50,12 @@ jobs:
             moon test --target "$target" --deny-warn
           done
           moon build --target wasm --deny-warn cmd/main
-          moon build --target wasm-gc --release --deny-warn gc_bench
+          for target in wasm wasm-gc; do
+            moon build --target "$target" --release --deny-warn gc_bench
+            moon -C demo/kernel_fixture build --target "$target" --release --deny-warn
+            wasm-tools validate "_build/$target/release/build/gc_bench/gc_bench.wasm"
+            wasm-tools validate "demo/kernel_fixture/_build/$target/release/build/wasm_opt_kernel.wasm"
+          done
           moon build --target native --release --deny-warn cmd/main
       - name: Verify root library from an independent consumer module
         run: |

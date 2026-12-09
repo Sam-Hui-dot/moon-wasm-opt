@@ -23,6 +23,7 @@ CORPUS = OUT / "corpus"
 PRESETS = ("-O1", "-O2", "-Oz")
 PROBES = {
     "moon-tla": """
+#export_name("corpus_probe")
 pub fn corpus_probe(seed : Int32) -> Int32 {
   let tla =
     #|---- MODULE Counter ----
@@ -44,6 +45,7 @@ pub fn corpus_probe(seed : Int32) -> Int32 {
 }
 """,
     "moon-zk": """
+#export_name("corpus_probe")
 pub fn corpus_probe(seed : Int32) -> Int32 {
   let (circuit, witness) = try! @project.circuit_cubic(@project.Fr::from_int(seed))
   let h = try! @project.compute_qap_h(circuit, witness)
@@ -57,6 +59,7 @@ pub fn corpus_probe(seed : Int32) -> Int32 {
 }
 """,
     "moon-pprof": """
+#export_name("corpus_probe")
 pub fn corpus_probe(seed : Int32) -> Int32 {
   let stacks = "root;parse " + seed.to_string() + "\\nroot;emit 9\\nroot;emit;copy 3\\n"
   let original = try! @project.from_folded_stacks(stacks)
@@ -97,7 +100,7 @@ def build_project(project, tmp):
     (probe / "probe.mbt").write_text(source, encoding="utf-8")
     (probe / "moon.pkg").write_text(
         'import {\n  "Sam-Hui-dot/' + project.name + '" @project,\n}\n'
-        'options(link: { "wasm-gc": { "exports": ["corpus_probe"] } })\n',
+        'pkgtype(kind: "foreign_library")\n',
         encoding="utf-8",
     )
     digest.update(source.encode("utf-8"))

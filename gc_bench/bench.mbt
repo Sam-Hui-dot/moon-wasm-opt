@@ -2,6 +2,7 @@
 /// Self-hosting WasmGC benchmark entry: constructs a synthetic module parameterized by `seed`,
 /// runs the full 10-pass `moon-wasm-opt -Oz --converge` pipeline, renders Treemap & Waterfall SVGs,
 /// and returns a deterministic checksum for V8 pre/post-optimization runtime equivalence verification.
+#export_name("self_opt_checksum")
 pub fn self_opt_checksum(seed : Int32) -> Int32 {
   let fn_t : @wopt.SubType = {
     is_final: true,

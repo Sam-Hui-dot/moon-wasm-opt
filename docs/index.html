@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>moon-wasm-opt — Pure-MoonBit Wasm 2.0 &amp; WasmGC Optimizer (Zero Upload)</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --bg:#f4f6f9; --card:#ffffff; --border:#e2e8f0; --text:#0f172a; --muted:#475569; --accent:#0f172a; --ok:#047857; --ok-bg:#ecfdf5; --err:#b91c1c; --hi:#2563eb; }
   * { box-sizing:border-box; }
@@ -319,6 +320,7 @@
 
   let watTimer;
   function assembleEditor(optimize){
+    clearTimeout(watTimer);
     const api = globalThis.MoonWasmOpt;
     if(!api) return;
     const outcome = api.assembleWat($("wat-editor").value);
@@ -335,10 +337,10 @@
   }
   $("wat-editor").addEventListener("input", () => {
     clearTimeout(watTimer);
-    watTimer = setTimeout(() => assembleEditor(false), 180);
+    watTimer = setTimeout(() => assembleEditor(true), 180);
   });
   $("wat-panel").addEventListener("toggle", () => {
-    if($("wat-panel").open) assembleEditor(false);
+    if($("wat-panel").open && !$("wat-status").textContent) assembleEditor(false);
   });
   $("wat-optimize").addEventListener("click", () => assembleEditor(true));
   $("wat-load-output").addEventListener("click", () => {

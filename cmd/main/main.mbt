@@ -8,6 +8,7 @@ let usage : String =
   #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--report-format text|json|md|svg] [--report-out FILE]
   #|moon-wasm-opt diff <BEFORE.wasm> <AFTER.wasm> [--top-k N] [--format text|json|md] [--out FILE]
   #|moon-wasm-opt roundtrip <IN.wasm> --out <OUT.wasm>
+  #|moon-wasm-opt synth --seed U64 --out-dir DIR [--count N] [--max-functions N] [--max-depth N] [--profile core|multivalue|gc|simd]
 
 ///|
 fn parse_int_arg(
@@ -413,6 +414,73 @@ async fn cmd_wat(args : Array[String], assemble : Bool) -> Int32 {
 }
 
 ///|
+async fn cmd_synth(args : Array[String]) -> Int32 {
+  let mut seed : UInt64? = None
+  let mut out_dir = None
+  let mut count = 1
+  let mut max_functions = 8
+  let mut max_depth = 4
+  let mut profile : @moon-wasm-opt.SmithProfile = Core
+  for i = 1; i < args.length(); i = i + 2 {
+    let flag = args[i]
+    let raw = next_flag_value(args, i, flag)
+    match flag {
+      "--seed" =>
+        seed = Some(@string.parse_uint64(raw)) catch {
+          _ =>
+            raise @moon-wasm-opt.WasmError::InvalidInput(
+              "invalid unsigned 64-bit seed: \{raw}",
+            )
+        }
+      "--out-dir" => out_dir = Some(raw)
+      "--count" => count = parse_int_arg(flag, raw)
+      "--max-functions" => max_functions = parse_int_arg(flag, raw)
+      "--max-depth" => max_depth = parse_int_arg(flag, raw)
+      "--profile" =>
+        profile = match raw {
+          "core" => Core
+          "multivalue" => Multivalue
+          "gc" => Gc
+          "simd" => Simd
+          _ =>
+            raise @moon-wasm-opt.WasmError::InvalidInput(
+              "unknown profile: \{raw}",
+            )
+        }
+      _ =>
+        raise @moon-wasm-opt.WasmError::InvalidInput("unknown option: \{flag}")
+    }
+  }
+  guard seed is Some(first) && out_dir is Some(dir) && !dir.is_empty() else {
+    raise @moon-wasm-opt.WasmError::InvalidInput(
+      "synth requires --seed and --out-dir",
+    )
+  }
+  guard count > 0 && (count - 1).to_uint64() <= 0xffffffffffffffffUL - first else {
+    raise @moon-wasm-opt.WasmError::InvalidInput(
+      "synth requires a positive count and a seed range within UInt64",
+    )
+  }
+  let config = @moon-wasm-opt.smith_config(max_functions~, max_depth~, profile~)
+  let first_bytes = @moon-wasm-opt.generate_test_wasm_bytes(first, config~)
+  @fs.mkdir(dir, recursive=true, allow_exist=true)
+  for i in 0..<count {
+    let current = first + i.to_uint64()
+    let bytes = if i == 0 {
+      first_bytes
+    } else {
+      @moon-wasm-opt.generate_test_wasm_bytes(current, config~)
+    }
+    @fs.write_file(
+      "\{dir}/\{current}.wasm",
+      bytes,
+      create_mode=CreateOrTruncate,
+    )
+  }
+  0
+}
+
+///|
 async fn run(args : Array[String]) -> Int32 {
   match args.get(0) {
     Some("parse") => cmd_wat(args, true)
@@ -423,6 +491,7 @@ async fn run(args : Array[String]) -> Int32 {
     Some("opt") => cmd_opt(args)
     Some("diff") => cmd_diff(args)
     Some("roundtrip") => cmd_roundtrip(args)
+    Some("synth") => cmd_synth(args)
     _ => raise @moon-wasm-opt.WasmError::InvalidInput(usage)
   }
 }

@@ -136,6 +136,21 @@ W4 运行探针在 V8 中检查闭包调用、空接收者 trap、`ref.eq` 对�
 
 路径 A 的输出文本也通过 `wasm-tools parse`。旧式异常有 5 个正例和 7 个负例无法由参考工具转换，其中 5 个正例也计为路径 B 的跳过。B 的 V8 样本少 19 个 `core/elem.wast` 的嵌入式二进制，它们已在路径 A 运行。参考工具对 `core/names.wast` 第 19 行的原始 Unicode 文本启用了更严格的限制，该条使用同一官方输入由 `json-from-wast` 生成的二进制作基准，MoonBit 仍直接解析原文。另有 19 条自定义注解专用断言单列。逐条记录写入 `demo/out/wat-spec-results.json`。
 
+### 5. 固定种子属性回归与浏览器验收
+
+属性脚本默认从 0 到 4,999 取连续种子，每个 profile 分得 1,250 个模块。Node.js 为每个版本创建一个实例并连续调用 `run(i32)` 16 次，含正负边界和重复输入。原始模块、四档优化产物和抽样 WAT 往返产物均接受 MoonBit、`wasm-tools` 和 Node.js V8 三重校验。运行对拍逐项比较 JS 可观察返回值和 trap 消息。结果写入 `demo/out/property-results.json`。 [属性回归脚本](demo/verify_property.py)
+
+| Profile | 种子区间（含端点） | 原始模块 | WAT 往返 |
+|---|---:|---:|---:|
+| `core` | 0–1,249 | 1,250 | 125 |
+| `multivalue` | 1,250–2,499 | 1,250 | 125 |
+| `gc` | 2,500–3,749 | 1,250 | 125 |
+| `simd` | 3,750–4,999 | 1,250 | 125 |
+
+使用 `wasm-tools 1.264.0` 和 Node.js 24.14.1，三重校验通过 **25,500** 份二进制，包括 5,000 份原始模块、20,000 份优化产物和 500 份 WAT 往返产物。四档优化共 **320,000** 次调用比较（299,768 次返回、20,232 次 trap），WAT 往返另有 **8,000** 次比较（7,435 次返回、565 次 trap）。两条路径的运行差异均为 0，优化 Pass、WAT 打印与解析、二进制验证器的修复记录和复现种子均为空。
+
+Playwright 通过本地 HTTP 服务验收工作台。无头 Edge 158.0.4370.61 和 Chrome 158.0.8127.89 均通过四个内置 Wasm/WasmGC 示例的双验证、体积账单、Treemap 和瀑布图检查。编辑合法 WAT 自动更新优化结果，畸形 WAT 显示第 2 行第 9 列。页面声明内联 favicon，修正了初次巡检发现的 `/favicon.ico` 404。两个浏览器均为 0 console error、0 warning 和 0 page error。 [浏览器巡检脚本](demo/playground_browser.js)
+
 ## 快速使用
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
@@ -158,6 +173,8 @@ let waterfall_svg = @moon-wasm-opt.render_opt_waterfall_svg(report)
 
 WAT API 提供 `parse_wat_module(source)`、`parse_wat_module_bytes(utf8)`、`wat_to_wasm(source)`、`print_wat_module(mod)` 和 `wasm_to_wat(bytes)`。解析失败抛出 `WatError::WatSyntax(line, column, message)`。可组合 `validate_module` 或 `validate_bytes` 做静态规范校验，再将模块交给优化器。
 
+测试模块构造器接受显式 `UInt64` 种子和 `smith_config`。相同配置和种子生成相同的模块与字节，调用 `generate_test_module(seed, config~)` 可直接取得 AST，调用 `generate_test_wasm_bytes(seed, config~)` 可取得编码后的二进制。支持 `Core`、`Multivalue`、`Gc`、`Simd`。函数数上限包含导出的 `run(i32)`（1–64），嵌套深度上限为 0–16。辅助函数按索引降序调用，循环使用 1–8 次的独立计数器，每次调用都会初始化计算用的私有全局变量。部分种子和输入会触发整数除零 trap。
+
 ### 2. CLI 命令
 
 ```powershell
@@ -169,6 +186,9 @@ moon run --target native cmd/main -- print demo/out/input.wasm --out demo/out/in
 
 # 静态验证单个模块，输出 JSON 诊断
 moon run --target native cmd/main -- validate demo/fixtures/moonbit-kernel-wasmgc.wasm --format json
+
+# 用连续种子 2500–2515 生成 WasmGC 测试模块，文件名为十进制种子
+moon run --target native cmd/main -- synth --seed 2500 --count 16 --profile gc --max-functions 8 --max-depth 4 --out-dir demo/out/synth
 
 # 执行 -Oz --converge 优化并输出逐 Pass 减重报告
 moon run --target native cmd/main -- opt demo/fixtures/moonbit-self-cli-wasm.wasm --out demo/out/self.opt.wasm -Oz --converge
@@ -188,7 +208,7 @@ moon run --target native cmd/main -- diff demo/fixtures/moonbit-kernel-wasm.wasm
 
 `validate` 默认输出文本。`--format json` 返回 `ok`、`file` 和 `error`。接受返回退出码 `0`，拒绝或读取失败返回 `1`。浏览器工作台在本地并列验证输入和优化后的输出，并展示 MoonBit 诊断。
 
-工作台的 **WAT editor** 在本地显示编辑内容的即时汇编和验证结果。选择 **Assemble and Optimize** 可比较优化前后产物，选择 **Edit Optimized WAT** 可将完整优化后模块载入编辑器。
+工作台的 **WAT editor** 在输入停顿后自动汇编和校验，校验通过即更新优化结果。**Assemble and Optimize** 可立即执行同一流程，**Edit Optimized WAT** 可将完整优化后模块载入编辑器。语法错误会标出行列号，工作台保留上一次成功的优化结果。
 
 ### 3. 本地测试与对拍
 
@@ -208,6 +228,9 @@ moon test --target native --deny-warn
 # 构建零上传浏览器工作台并跑 V8 冒烟
 python demo/build_web.py
 
+# 启动回环 HTTP 服务，在本机无头 Edge 中检查页面功能
+node demo/playground_browser.js
+
 # 构建供验证脚本和基准复用的 native release CLI
 moon build --target native --release --deny-warn cmd/main
 
@@ -221,6 +244,9 @@ python demo/verify_spec.py --spec-dir /path/to/WebAssembly/spec
 python demo/verify_validate.py --spec-dir /path/to/WebAssembly/spec
 python demo/verify_wat.py --spec-dir /path/to/WebAssembly/spec
 
+# 使用 PATH 中的 wasm-tools 和 Node.js，执行四档优化和 WAT 属性对拍
+python demo/verify_property.py
+
 # 复现本机三档基准，wasm-opt 在 PATH 中时加入 Binaryen
 python demo/benchmark.py --repeat 5
 
@@ -231,6 +257,8 @@ python demo/verify_corpus.py --repeat 5
 python demo/verify_corpus.py --reuse --repeat 5 --baseline-cli /path/to/7d244da/main
 python demo/profile_w4.py --baseline-cli /path/to/7d244da/main
 ```
+
+浏览器巡检要求 Node.js 能解析本机的 `playwright` 包。可将 `NODE_PATH` 指向已有的 `node_modules`，也可设置 `PLAYGROUND_BROWSER=chrome` 改用本机 Chrome。
 
 ## License & Third-Party Notices
 

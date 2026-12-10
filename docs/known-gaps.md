@@ -101,7 +101,21 @@ The WAT gate examined 266 suites with `wasm-tools 1.264.0`. It passed 2,555 bina
 
 - The corpus includes the four repository fixtures and six release artifacts from `moon-tla`, `moon-zk` and `moon-pprof`. The sibling WasmGC artifacts expose deterministic library probes. The sibling linear Wasm artifacts exercise their actual CLIs. Each runtime comparison covers the selected inputs and observable results.
 - The reference runs use the same Binaryen feature flags for each preset. On both core kernels, Binaryen v133 merges a pair of distinct exported function objects at each measured preset. The numerical results and NaN checks still agree. The corpus records those six cases separately from fully equivalent output.
-- The official spec oracle compares observed returns, traps and link failures. Its runtime limits include unembeddable reference actions and assertions for exhaustion and exception payloads. The W4 runtime fixture checks a caught exception payload, a null-receiver trap, heap identity, host argument evaluation, and discarded multivalue results. Browser bundle smoke tests use Node V8 to run the bridge and compare both validators on the four core fixtures.
+- The official spec oracle compares observed returns, traps and link failures. Its runtime limits include unembeddable reference actions and assertions for exhaustion and exception payloads. The W4 runtime fixture checks a caught exception payload, a null-receiver trap, heap identity, host argument evaluation, and discarded multivalue results.
+
+## Deterministic property testing
+
+The pure MoonBit generator builds import-free modules from an explicit UInt64 seed. The default test uses up to 8 functions and 4 levels of nesting per module. Each module exposes `run(i32)`, with scalar integer or float results or an `(i32, i64)` pair. Calls use acyclic internal call chains and in-bounds indirect dispatch, loops have at most eight iterations, and the entry resets its mutable global on every invocation. The profiles exercise core control flow and variables, multivalue blocks, WasmGC objects and subtypes, and integer SIMD. [Property runner](../demo/verify_property.py)
+
+The W5 run used seeds 0–4,999 in four contiguous ranges of 1,250 modules (core, multivalue, GC, SIMD). MoonBit, wasm-tools 1.264.0, and Node.js 24.14.1 accepted 5,000 originals, 5,000 results for each of `-O1`, `-O2`, `-Os`, and `-Oz`, and 500 reassembled WAT modules (125 per profile). The optimized modules matched on 299,768 returns and 20,232 traps. The WAT round-trips matched on 7,435 returns and 565 traps. There were zero validation or execution discrepancies, so the run produced zero compiler fixes or reproduction seeds. The results are recorded in `demo/out/property-results.json`.
+
+The oracle compares JS-visible numeric results and checks each multivalue component separately. It distinguishes negative zero, treats NaNs as the same JS value, and compares V8 trap messages. Coverage is limited to the selected seeds, the 16 inputs per module, and the seeded instruction families. Linear memory operations, host imports and reference identity, exception handling, recursive calls and relaxed SIMD are outside this generator's scope. The WAT sample starts from the original binaries and checks reassembled modules by validation and execution.
+
+## Browser workbench acceptance
+
+Headless Edge 158.0.4370.61 and Chrome 158.0.8127.89 passed the same Playwright run against the locally served Pages assets. Both loaded all four built-in fixtures and checked input and output verdicts from the MoonBit validator and `WebAssembly.validate()`, the size report, and visible waterfall and treemap SVGs. A WAT edit assembled and optimized automatically, folding `40 + 2` to `42`. The malformed edit reported line 2, column 9. The page now declares an inline favicon to eliminate the observed `/favicon.ico` 404. Both browsers recorded zero console errors, console warnings, and uncaught page errors. [Browser acceptance script](../demo/playground_browser.js)
+
+This run covers the built-in and WAT editor flows at a desktop viewport. File upload, export downloads, touch layouts, other browser engines and the deployed GitHub Pages URL are outside the acceptance run.
 
 ## Next work
 

@@ -271,7 +271,7 @@ fn WatContext::parse_export(
 }
 
 ///|
-fn wat_blank_module(groups : Array[RecGroup]) -> WasmModule {
+fn blank_module(groups : Array[RecGroup]) -> WasmModule {
   {
     type_groups: groups,
     imports: [],
@@ -531,7 +531,7 @@ fn wat_custom_position(node : WatNode) -> Byte raise WatError {
 fn wat_parse_fields(fields : Array[WatNode]) -> WasmModule raise WatError {
   let ctx = WatContext::new()
   wat_declares_types(ctx, fields)
-  let mod = wat_blank_module(ctx.groups)
+  let mod = blank_module(ctx.groups)
   let decls : Map[Int32, WatDecl] = Map([])
   let mut defined = false
   for i, field in fields {

@@ -30,6 +30,7 @@ priv enum ParamSlotVal {
   SGlobal(UInt32, ValType)
   SVector(Bytes)
   SCall(UInt32, UInt32)
+  SFuncRef(UInt32, UInt32)
 }
 
 ///|
@@ -71,6 +72,8 @@ fn similar_slot(
     GlobalGet(g) => globals.get(g).map(ty => SGlobal(g, ty))
     Call(f) if f < call_types.length().reinterpret_as_uint() =>
       Some(SCall(f, call_types[f.reinterpret_as_int()]))
+    RefFunc(f) if f < call_types.length().reinterpret_as_uint() =>
+      Some(SFuncRef(f, call_types[f.reinterpret_as_int()]))
     _ => None
   }
 }
@@ -96,6 +99,7 @@ fn skeletonize_slots(
           )
         SGlobal(_, _) => GlobalGet(0xffffffffU)
         SCall(_, _) => Call(0xffffffffU)
+        SFuncRef(_, _) => RefFunc(0xffffffffU)
       }
     } else {
       match ins {
@@ -177,6 +181,7 @@ fn slot_val_type(s : ParamSlotVal) -> ValType {
     SF64(_) => F64
     SGlobal(_, vt) => vt
     SVector(_) => V128
+    SFuncRef(_, t) => Ref(Concrete(t))
   }
 }
 
@@ -189,6 +194,7 @@ fn slot_argument(anchor : ParamSlotVal, slot : ParamSlotVal) -> Instr {
     SF64(v) => F64Const(v)
     SGlobal(g, _) => GlobalGet(g)
     SVector(v) => SimdV128Const(v)
+    SFuncRef(f, _) => RefFunc(f)
     SCall(_, _) => I32Const(if slot == anchor { 0 } else { 1 })
   }
 }
@@ -348,7 +354,12 @@ fn merge_similar_slots(mod : WasmModule, merge_calls : Bool) -> WasmModule {
       }
       if group_idxs.length() < 2 ||
         varying.is_empty() ||
-        (merge_calls && !varying.iter().any(entry => entry.1 is SCall(_, _))) {
+        (
+          merge_calls &&
+          !varying
+          .iter()
+          .any(entry => entry.1 is (SCall(_, _) | SFuncRef(_, _)))
+        ) {
         continue
       }
 

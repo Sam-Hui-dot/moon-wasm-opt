@@ -109,6 +109,25 @@
     </details>
   </section>
 
+  <details class="card" id="execute-panel">
+    <summary>Run a Core Wasm export</summary>
+    <div class="row">
+      <label>Engine <select id="execute-engine">
+        <option value="moonbit">MoonBit interpreter</option>
+        <option value="native">Browser WebAssembly</option>
+      </select></label>
+      <label>Module <select id="execute-module">
+        <option value="input">Input</option>
+        <option value="optimized">Optimized</option>
+      </select></label>
+      <label>Function <input id="execute-func" type="text" value="fib"></label>
+    </div>
+    <label for="execute-args">Arguments (JSON with typed decimal bit strings)</label>
+    <textarea id="execute-args" spellcheck="false" rows="2">[{"type":"i32","value":"10"}]</textarea>
+    <button id="execute-btn">Run export</button>
+    <pre id="execute-result" role="status"></pre>
+  </details>
+
   <details class="card" id="wat-panel">
     <summary>WAT editor</summary>
     <textarea id="wat-editor" aria-label="WebAssembly text source" spellcheck="false">(module
@@ -390,6 +409,36 @@
       assembleEditor(false);
     } else {
       showDiagnostic("wat-status", result.error);
+    }
+  });
+
+  $("execute-btn").addEventListener("click", () => {
+    const button = $("execute-btn");
+    const result = $("execute-result");
+    const b64 = $("execute-module").value === "input" ? inputB64 : lastRes?.optimized_b64;
+    const func = $("execute-func").value.trim();
+    try {
+      if (!b64 || !func) throw new Error("Select a Core Wasm module and enter an export name.");
+      const args = JSON.parse($("execute-args").value);
+      if (!Array.isArray(args)) throw new Error("Arguments must be a JSON array.");
+      const worker = new Worker("./run-worker.js");
+      const finish = value => {
+        clearTimeout(timeout);
+        worker.terminate();
+        button.disabled = false;
+        result.textContent = JSON.stringify(value, null, 2);
+      };
+      const timeout = setTimeout(() => finish({ok: false, error: "Execution timed out"}), 5000);
+      worker.onmessage = ({data}) => finish(data);
+      worker.onerror = event => {
+        event.preventDefault();
+        finish({ok: false, error: event.message});
+      };
+      button.disabled = true;
+      result.textContent = "Running…";
+      worker.postMessage({engine: $("execute-engine").value, b64, action: {func, args}});
+    } catch (error) {
+      result.textContent = error.message;
     }
   });
 

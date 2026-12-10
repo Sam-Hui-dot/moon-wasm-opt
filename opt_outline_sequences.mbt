@@ -94,49 +94,77 @@ fn collect_outline_regions(
 ///|
 fn outline_windows(
   regions : Array[OutlineRegion],
+  tokens : Array[Array[UInt64]],
+  widths : Array[Int32],
+  gc_only : Bool,
 ) -> Array[Array[OutlineLocation]] {
   let repeated : Array[Array[OutlineLocation]] = []
   let factor = 0x9e3779b185ebca87UL
-  // Each position is considered at a fixed number of widths, with constant-time
-  // hashing per window. Exact body and signature comparisons follow the scan.
-  for width in [8, 16, 32] {
-    let first : Map[UInt64, OutlineLocation] = Map([])
-    let duplicates : Map[UInt64, Int32] = Map([])
+  // Keep a single index per fingerprint. Nonnegative entries name the first
+  // occurrence, and negative entries name a group in discovery order.
+  for width in widths {
+    let index : Map[UInt64, Int32] = Map([])
+    let first : Array[OutlineLocation] = []
     let mut power = 1UL
     for _ in 0..<width {
       power *= factor
     }
-    let ring = Array::make(width, 0UL)
-    for region, work in regions {
-      if work.seq.length() < width {
+    for region, seq in tokens {
+      if seq.length() < width {
         continue
       }
       let mut hash = 0UL
       let mut contiguous = 0
-      for i, ins in work.seq {
-        let token = outline_token(ins)
+      let mut last_gc = -width
+      for i, token in seq {
         if token == 0UL {
           hash = 0UL
           contiguous = 0
           continue
         }
-        let slot = contiguous & (width - 1)
-        let old = if contiguous < width { 0UL } else { ring[slot] }
-        ring[slot] = token
+        let old = if contiguous < width { 0UL } else { seq[i - width] }
         hash = hash * factor + token - old * power
         contiguous += 1
+        if gc_only {
+          match regions[region].seq[i] {
+            StructNew(_)
+            | StructNewDefault(_)
+            | StructGet(_, _)
+            | StructGetS(_, _)
+            | StructGetU(_, _)
+            | StructSet(_, _)
+            | ArrayNew(_)
+            | ArrayNewDefault(_)
+            | ArrayGet(_)
+            | ArrayGetS(_)
+            | ArrayGetU(_)
+            | ArraySet(_)
+            | ArrayLen
+            | RefCast(_)
+            | RefCastNull(_)
+            | CallRef(_) => last_gc = i
+            _ => ()
+          }
+          if i - last_gc >= width {
+            continue
+          }
+        }
         if contiguous >= width {
-          let location = { region, start: i + 1 - width, width, }
-          match duplicates.get(hash) {
-            Some(group) => repeated[group].push(location)
-            None =>
-              match first.get(hash) {
-                Some(anchor) => {
-                  duplicates[hash] = repeated.length()
-                  repeated.push([anchor, location])
-                }
-                None => first[hash] = location
-              }
+          let location : OutlineLocation = {
+            region,
+            start: i + 1 - width,
+            width,
+          }
+          match index.get(hash) {
+            Some(slot) if slot < 0 => repeated[-slot - 1].push(location)
+            Some(slot) => {
+              index[hash] = -repeated.length() - 1
+              repeated.push([first[slot], location])
+            }
+            None => {
+              index[hash] = first.length()
+              first.push(location)
+            }
           }
         }
       }
@@ -264,6 +292,47 @@ fn outline_candidate(
     actuals,
     original_bytes: original.length(),
   })
+}
+
+///|
+// A matching typed helper determines the whole stack effect. Rebind its local
+// captures at another site before falling back to full stack validation.
+fn outline_rebind(
+  region : OutlineRegion,
+  site : OutlineLocation,
+  anchor : OutlineCandidate,
+) -> OutlineCandidate? {
+  let prefix = anchor.body.body.length() - site.width
+  let captures : Array[Instr] = []
+  let mut bytes = anchor.original_bytes
+  for offset in 0..<site.width {
+    let actual = region.seq[site.start + offset]
+    let expected = anchor.body.body[prefix + offset]
+    if expected is LocalGet(p) {
+      guard actual is LocalGet(index) &&
+        index < region.locals.length().reinterpret_as_uint() else {
+        return None
+      }
+      let param = p.reinterpret_as_int()
+      let capture = param - prefix
+      if region.locals[index.reinterpret_as_int()] != anchor.params[param] {
+        return None
+      }
+      if capture == captures.length() {
+        if captures.contains(actual) {
+          return None
+        }
+        captures.push(actual)
+      } else if captures[capture] != actual {
+        return None
+      }
+      guard anchor.actuals[capture] is LocalGet(old) else { return None }
+      bytes += uleb128_u32_len(index) - uleb128_u32_len(old)
+    } else if actual != expected {
+      return None
+    }
+  }
+  Some({ ..anchor, original_bytes: bytes, actuals: captures, })
 }
 
 ///|
@@ -401,30 +470,55 @@ fn pass_outline_sequences(mod : WasmModule) -> WasmModule {
   let func_types = mod.func_types.copy()
   let helpers : Array[FuncBody] = []
   let imported = mod.imported_func_count()
-  for locations in outline_windows(regions) {
-    let candidates : Array[(OutlineLocation, OutlineCandidate)] = []
-    for site in locations {
-      let region = regions[site.region]
-      guard outline_is_free(region, site) &&
-        outline_candidate(region, site, ctx) is Some(candidate) else {
-        continue
-      }
-      candidates.push((site, candidate))
+  let is_gc = ctx.types.defs.any(ty => ty.comp is (Struct(_) | Array(_)))
+  let minimum = if is_gc { 5 } else { 8 }
+  let tokens = regions.map(region => {
+    if region.seq.length() < minimum {
+      []
+    } else {
+      region.seq.map(outline_token)
     }
-    guard candidates.length() >= 2 else { continue }
-    // A fingerprint may join regions with different local bindings or types.
-    // Partition by the actual typed helper and claim disjoint sites in order.
+  })
+  let windows = outline_windows(regions, tokens, [8, 16, 32], false)
+  if is_gc {
+    for short in outline_windows(regions, tokens, [5], true) {
+      windows.push(short)
+    }
+  }
+  for locations in windows {
+    // Prune after sorting so ties keep the same greedy order as the scan.
+    let first = locations[0]
+    let last = locations[locations.length() - 1]
+    if first.region == last.region && last.start - first.start < first.width {
+      continue
+    }
+    // The fingerprint may join sites with different reference types or
+    // local bindings. An exact rebind can share a previously checked helper.
     let patterns : Map[Bytes, Array[(OutlineLocation, OutlineCandidate)]] = Map([],
     )
-    for pair in candidates {
-      let candidate = pair.1
+    let mut anchor : (OutlineCandidate, Bytes)? = None
+    for site in locations {
+      let region = regions[site.region]
+      guard outline_is_free(region, site) else { continue }
+      if anchor is Some((helper, key)) &&
+        outline_rebind(region, site, helper) is Some(bound) &&
+        patterns.get(key) is Some(peers) {
+        peers.push((site, bound))
+        continue
+      }
+      guard outline_candidate(region, site, ctx) is Some(candidate) else {
+        continue
+      }
       let w = BinWriter::new()
       write_comp_type(w, Func(candidate.params, candidate.results))
       write_func_body(w, candidate.body)
       let key = w.to_bytes()
+      if anchor is None {
+        anchor = Some((candidate, key))
+      }
       match patterns.get(key) {
-        Some(peers) => peers.push(pair)
-        None => patterns[key] = [pair]
+        Some(peers) => peers.push((site, candidate))
+        None => patterns[key] = [(site, candidate)]
       }
     }
     for _, peers in patterns {
@@ -506,14 +600,16 @@ fn pass_outline_sequences(mod : WasmModule) -> WasmModule {
     codes.push(helper)
   }
   let candidate = { ..mod, type_groups: groups, func_types, codes, }
-  let bytes = encode_module(candidate)
   let original_size = encode_non_code_prefix_len(mod) +
     encode_non_code_suffix_len(mod) +
     code_section_total_len(mod.codes.map(func_body_len))
-  if bytes.length() >= original_size {
+  let candidate_size = encode_non_code_prefix_len(candidate) +
+    encode_non_code_suffix_len(candidate) +
+    code_section_total_len(codes.map(func_body_len))
+  if candidate_size >= original_size {
     return mod
   }
-  validate_bytes(bytes) catch {
+  validate_module(candidate) catch {
     _ => return mod
   }
   candidate

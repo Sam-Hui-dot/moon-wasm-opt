@@ -210,16 +210,22 @@ test "wasmgc dedup-types merges identical RecGroups, keeps distinct RecGroups se
   assert_eq(deduped.func_types[1], 2U)
 
   let gc_opt = @moon-wasm-opt.pass_wasmgc_opt(deduped)
-  // Redundant RefCast(0) + RefAsNonNull removed, RefI31+I31GetS folded to I32Const(5), RefFunc(1)+CallRef -> Call(1)
+  // The now-immediate field read also folds to the original field value.
   assert_eq(gc_opt.codes[0].body, [
     LocalGet(0U),
-    I32Const(7),
-    StructNew(1U),
-    StructGet(0U, 0U),
     I32Const(5),
     NumOp(b'\x6A'),
     Call(1U),
   ])
+  @moon-wasm-opt.validate_module(gc_opt)
+  assert_true(
+    @moon-wasm-opt.invoke_export(
+      @moon-wasm-opt.instantiate_module(gc_opt),
+      "gc_entry",
+      [Int32(19)],
+    )
+    is [Int32(25)],
+  )
 }
 
 ///|

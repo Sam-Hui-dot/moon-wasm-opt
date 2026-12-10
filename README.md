@@ -4,7 +4,7 @@
 [![CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml/badge.svg)](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml)
 [![Mooncakes](https://img.shields.io/badge/mooncakes-Sam--Hui--dot%2Fmoon--wasm--opt%400.6.1-orange)](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt%400.6.1)
 
-纯 MoonBit 实现的 **WebAssembly Core 与 WasmGC 优化器、静态验证器、WAT 工具链、Component Model 二进制检查器和零上传浏览器工作台**。
+纯 MoonBit 实现的 **WebAssembly Core 与 WasmGC 优化器、静态验证器、参考解释器、WAT 工具链、Component Model 二进制检查器和零上传浏览器工作台**。
 
 项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物。验证覆盖 V8 和 `wasm-tools` 二进制验签、官方 WebAssembly Core / GC 套件，以及真实 fixture 的优化前后运行对拍。
 
@@ -22,6 +22,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
   - 覆盖核心控制流、变量、表、内存、数值、引用、`0xFC` bulk-memory / 饱和转换、`0xFB` WasmGC（`struct.*` / `array.*` / `ref.test` / `ref.cast` / `br_on_cast` / `i31`）、`try_table` 异常处理与 `0xFD` SIMD 指令。
 - **纯 MoonBit 静态规范验证器**检查段顺序与索引、常量表达式、iso-recursive 类型等价和子类型、多态操作数栈、非空局部变量初始化与多值控制流。支持 WasmGC、核心 SIMD 与 relaxed SIMD、`try_table`、tail call、bulk memory、memory64 和 multi-memory。函数体诊断带函数索引和二进制字节偏移。
+- **Core Wasm 与 WasmGC 参考解释器**复用二进制解码和规范验证。支持多值控制流、线性内存与表、GC 对象、引用与强转、`try_table` 和常用 SIMD。执行采用显式调用帧和控制帧，燃料、调用深度和 guest trap 通过结构化 `Trap` 返回。命令行和浏览器可运行同一个纯 MoonBit 核心。 [解释器边界](docs/known-gaps.md#reference-interpreter)
 - **双向 WAT 工具链**在 MoonBit 中解析文本、解析符号并构造同一套模块 AST。支持折叠与线性指令混写、内联导入导出及段缩写、WasmGC、批量内存、SIMD 和异常处理。浮点字面量按目标宽度精确舍入，打印保留 NaN 载荷、符号零和向量立即数。语法诊断返回 1 起始的行号和列号。
 - **Component Model 检查器**识别预标准 `0x0d` binary layer 1，递归读取组件段和内嵌 Core Wasm 或 WasmGC 模块，输出段和模块字节数、依赖关系、验证结果与 WIT 风格接口摘要。组件上传后外层检查由纯 MoonBit 完成。 [组件二进制格式](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md)
 - **可报告的 Pass 与 12 路按函数追踪的增量管线**支持 `-O1`、`-O2`、`-Os` 和 `-Oz`。
@@ -29,8 +30,8 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
     - `wasmgc-type-refine`（`opt_type_refine.mbt`）：全程序不可变结构体字段常量传播（`GUFA-Const`）、任意非尾部写后不读结构体字段安全重排裁剪、未逃逸内部函数非空形参收紧与块内非空流传播（消除冗余 `ref.as_non_null`/`ref.is_null`/`br_on_null`）；
     - `wasmgc-struct-inference`（`opt_gc_struct_inference.mbt`）汇总私有结构体的构造点，收紧不可变引用字段。具有单一目标的闭包可改为直接调用，包括无写入的私有可变字段和封闭递归组。改写保留接收者求值和空引用 trap。
     - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按精确 LEB128 字节收益门禁的多出现纯表达式/不可变 `struct.get`/大常数自动提炼（`Cost-Gated Hoisting`）；
-    - `merge-similar` 与 `merge-similar-calls` 共享结构相同的函数体。数值与 SIMD 字面量、同型不可变全局读取、同签名直接调用可作为差异槽位。共享同一实参向量的槽位复用形参。导出与表项保留原函数身份，可消除的单次直接调用绕过 thunk。
-    - `outline-sequences` 对直线指令区域滚动扫描，提取重复算术、内存访问、调用与 WasmGC 对象操作。共享函数按验证器推导的栈输入、结果和局部映射分组。外提候选必须缩小整个编码模块，并通过 `validate_bytes`。原有冷 trap 外提仍由 `outline` 提供。
+    - `merge-similar` 与 `merge-similar-calls` 共享结构相同的函数体。数值与 SIMD 字面量、同型不可变全局读取、同签名直接调用和同型 `ref.func` 可作为差异槽位。共享同一实参向量的槽位复用形参。导出与表项保留原函数身份，可消除的单次直接调用绕过 thunk。
+    - `outline-sequences` 对直线指令区域滚动扫描，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，保留类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
   - **结构体、局部表达式与控制流**
     - `wasmgc-gufa`（`opt_wasmgc_gufa.mbt`）：全程序 WasmGC 结构体写后不读尾部字段裁剪与只读可变字段 `mut -> imm` 收紧；
     - `wasmgc-local-subtyping`（`opt_local_subtyping.mbt`）验证结构化控制流中的局部变量初始化和全部写入，收紧非空引用槽位，消除随后的冗余空检查与转换。
@@ -44,7 +45,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   5. `dae` 对直接调用的内部函数裁剪任意位置的死参数，传播统一数值实参，裁剪所有调用点都丢弃的返回值。调用点保留有副作用或可能 trap 的实参求值，支持 `--no-dae`。
   6. `const-fold + peephole` 折叠整数常量和整数比较，融合局部读写、清理纯值和常量控制流，并下沉可消除的块结果 `drop`。相同目标的连续条件与无条件分支可合并。
   7. `simd-opt` 折叠常见 `0xFD` 常量表达式，并化简恒等置换。
-  8. `wasmgc-opt`：WasmGC 验证器安全的静态冗余 `ref.cast`/`ref.cast_null`/`ref.as_non_null` 消除、`ref.func + call_ref -> call` 去虚化、`ref.is_null`/`ref.test` 与 `i31` 常量折叠；
+  8. `wasmgc-opt`：WasmGC 验证器安全的静态冗余 `ref.cast`/`ref.cast_null`/`ref.as_non_null` 消除、`ref.func + call_ref -> call` 去虚化、`ref.is_null`/`ref.test` 与 `i31` 常量折叠，以及无逃逸的即时结构体读取和固定数组长度折叠；
   9. `simplify-cfg`：`i32.eqz + if` 条件反转、`if -> br_if` 规约、提前终止分支的 `else` 展平、`br_table` 尾部默认项裁剪与冗余嵌套空 `block` 合并；
   10. `code-folding` 折叠纯条件分支，并提取可安全复用的公共尾指令。
   11. `dce-instr`：消除 `nop`、`unreachable`/`return`/`br` 后的不可达死代码以及无分支目标的冗余 `block`/`loop`；
@@ -60,55 +61,30 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 
 ## 实测验证结果
 
-### 1. 真实 MoonBit Wasm / WasmGC 三档基准
+### 1. 十份真实语料的 -Oz 体积与耗时
 
-Sprint W6 在 Windows x64 上对同一组输入比较 `2c02e5b`、W6 和 Binaryen v133。原始和输出函数数均为定义函数数。每项预热一次，表中耗时是五次端到端 CLI 运行的中位数，包含启动、读入、优化与写出。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。每份输出经 MoonBit、Node.js 24.14.1 V8 和 wasm-tools 1.264.0 验证。原始测量见 `demo/out/corpus/results.json` 与 `demo/out/benchmark.json`。 [语料脚本](demo/verify_corpus.py) [核心基准脚本](demo/benchmark.py)
+W6（`22e7177`）、W7 和 Binaryen v133 在同一台 Windows x64 主机上处理相同的输入字节。每项先预热一次，再取五次端到端 CLI 耗时的中位数。耗时包含进程启动、读入、优化和写出。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
 
-| 产物（原始 B / 定义函数） | 档位 | 2c02e5b B / funcs / ms | W6 B / funcs / ms | Binaryen v133 B / funcs / ms |
-|---|---|---:|---:|---:|
-| `moonbit-kernel-wasm.wasm` (10,285 / 94) | `-O1` | 9,733 / 94 / 14.51 | 9,733 / 94 / 15.40 | 8,509 / 86 / 20.91 |
-|  | `-O2` | 8,182 / 59 / 28.01 | 8,176 / 59 / 27.83 | 7,106 / 43 / 48.62 |
-|  | `-Oz` | 8,125 / 55 / 28.69 | 7,967 / 58 / 32.16 | 6,928 / 43 / 55.21 |
-| `moonbit-kernel-wasmgc.wasm` (5,988 / 60) | `-O1` | 5,906 / 60 / 11.92 | 5,906 / 60 / 12.55 | 5,667 / 58 / 17.14 |
-|  | `-O2` | 4,665 / 38 / 17.50 | 4,665 / 38 / 17.72 | 4,282 / 26 / 34.30 |
-|  | `-Oz` | 4,665 / 38 / 20.04 | 4,574 / 39 / 19.77 | 4,180 / 26 / 40.00 |
-| `moonbit-self-cli-wasm.wasm` (419,023 / 1,446) | `-O1` | 377,915 / 1,446 / 120.67 | 377,903 / 1,446 / 109.56 | 339,214 / 1,300 / 201.55 |
-|  | `-O2` | 334,169 / 974 / 444.01 | 334,121 / 974 / 476.49 | 314,985 / 668 / 558.20 |
-|  | `-Oz` | 315,519 / 876 / 1125.97 | 294,459 / 1,051 / 919.62 | 287,204 / 691 / 759.56 |
-| `moonbit-self-lib-wasmgc.wasm` (204,727 / 857) | `-O1` | 195,750 / 857 / 64.17 | 195,741 / 857 / 65.23 | 174,119 / 815 / 114.02 |
-|  | `-O2` | 164,847 / 531 / 350.65 | 164,819 / 531 / 304.32 | 154,365 / 319 / 444.31 |
-|  | `-Oz` | 158,887 / 490 / 647.62 | 153,168 / 545 / 748.09 | 150,256 / 316 / 554.61 |
+| 样本 | 原始 B | W6 B / ms | W7 B / ms | Binaryen v133 B / ms |
+|---|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 72.40 | 7,967 / 53.60 | 6,928 / 100.68 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,574 / 35.18 | 4,574 / 33.44 | 4,180 / 68.04 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1712.66 | 294,459 / 1539.28 | 287,204 / 1158.31 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 153,168 / 844.74 | 152,151 / 1102.91 | 150,256 / 832.67 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 4237.82 | 584,537 / 4415.65 | 593,526 / 2407.92 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 273,833 / 2166.34 | 269,417 / 2075.97 | 267,744 / 1631.68 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1861.60 | 374,116 / 1586.43 | 381,247 / 1060.73 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,555 / 87.66 | 15,465 / 64.38 | 14,814 / 156.46 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1691.90 | 453,945 / 1871.10 | 443,862 / 1252.95 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 153,256 / 626.24 | 150,531 / 667.99 | 144,477 / 1277.67 |
 
-在 `-Oz` 运行对拍中，每份内核执行 32 次调用并检查 NaN 和导出函数身份，WasmGC 自举库的五个种子校验和一致。WASI 自举 CLI 通过 `moonrun` 比较五项命令的退出码、标准输出、标准错误和生成的 Wasm。运行探针也覆盖闭包目标、空引用 trap、对象身份、实参副作用、多返回值和异常载荷。四目标各通过 91 项单元测试。 [真实样本验证脚本](demo/verify_oracle.py) [运行探针](demo/w4-semantics.wat)
+W7 比 W6 再少 8,248 B，四份 WasmGC 缩小，六份持平。TLA WasmGC 距 v133 1,673 B（0.62%），自举 GC 库距 v133 1,895 B（1.26%）。两份线性样本保持体积优势，TLA 和 zk 分别比 v133 小 8,989 B 和 7,131 B。 [分段账单](docs/known-gaps.md#w7-size-drivers)
 
-### 2. 跨仓 MoonBit 生态语料
+W7 在 6/10 个样本上快于 W6，逐样本耗时变化的中位数为 -4.57%。十项耗时中位数的合计为 W6 13.337 s、W7 13.411 s、v133 9.947 s。W7 在 4/10 个样本上快于 v133。自举 GC 库和线性 TLA 的耗时仍需降低。
 
-`verify_corpus.py` 在临时镜像中编译 `moon-tla`、`moon-zk` 和 `moon-pprof` 的 release CLI 与 WasmGC 探针。三套优化器使用相同的源二进制，报告记录各仓库源码和输入散列。这六份本轮重建的输入参与 W6 三方比较。
+### 2. 真实语料的运行校验
 
-| 产物（原始 B / 定义函数） | 档位 | 2c02e5b B / funcs / ms | W6 B / funcs / ms | Binaryen v133 B / funcs / ms |
-|---|---|---:|---:|---:|
-| `moon-tla-wasm.wasm` (822,436 / 1,991) | `-O1` | 746,016 / 1,991 / 314.25 | 746,004 / 1,991 / 299.32 | 688,606 / 1,781 / 466.65 |
-|  | `-O2` | 657,687 / 1,463 / 1358.44 | 657,639 / 1,463 / 1402.51 | 636,485 / 1,053 / 1318.64 |
-|  | `-Oz` | 629,592 / 1,341 / 2046.46 | 584,537 / 1,625 / 2389.96 | 593,526 / 1,082 / 1787.34 |
-| `moon-tla-wasm-gc.wasm` (353,022 / 1,406) | `-O1` | 339,307 / 1,406 / 102.11 | 339,300 / 1,406 / 105.24 | 302,058 / 1,314 / 186.94 |
-|  | `-O2` | 294,221 / 915 / 538.77 | 294,215 / 915 / 535.31 | 274,549 / 614 / 893.03 |
-|  | `-Oz` | 281,456 / 857 / 1254.98 | 273,833 / 964 / 1345.75 | 267,744 / 615 / 1333.77 |
-| `moon-zk-wasm.wasm` (536,404 / 1,606) | `-O1` | 482,960 / 1,606 / 129.31 | 482,948 / 1,606 / 135.37 | 445,573 / 1,483 / 250.95 |
-|  | `-O2` | 423,005 / 1,152 / 680.43 | 422,952 / 1,151 / 730.63 | 414,762 / 872 / 684.31 |
-|  | `-Oz` | 410,195 / 1,109 / 1067.78 | 374,116 / 1,333 / 1085.53 | 381,247 / 905 / 832.44 |
-| `moon-zk-wasm-gc.wasm` (19,909 / 175) | `-O1` | 19,364 / 175 / 15.35 | 19,364 / 175 / 15.17 | 17,968 / 171 / 23.81 |
-|  | `-O2` | 15,997 / 100 / 37.55 | 15,997 / 100 / 37.85 | 15,092 / 68 / 99.16 |
-|  | `-Oz` | 15,924 / 97 / 46.16 | 15,555 / 102 / 50.04 | 14,814 / 68 / 123.32 |
-| `moon-pprof-wasm.wasm` (639,246 / 1,847) | `-O1` | 577,885 / 1,847 / 146.73 | 577,873 / 1,847 / 150.93 | 521,731 / 1,654 / 270.30 |
-|  | `-O2` | 510,528 / 1,271 / 614.19 | 510,480 / 1,271 / 583.53 | 478,382 / 857 / 954.85 |
-|  | `-Oz` | 487,127 / 1,154 / 1351.02 | 453,945 / 1,420 / 1367.23 | 443,862 / 883 / 1122.42 |
-| `moon-pprof-wasm-gc.wasm` (183,640 / 794) | `-O1` | 177,432 / 794 / 52.24 | 177,432 / 794 / 52.58 | 164,492 / 758 / 109.06 |
-|  | `-O2` | 160,006 / 515 / 234.53 | 160,006 / 515 / 232.43 | 149,127 / 324 / 822.83 |
-|  | `-Oz` | 156,190 / 487 / 534.33 | 153,256 / 533 / 599.00 | 144,477 / 321 / 1185.15 |
-
-十份 `-Oz` 产物合计比 `2c02e5b` 少 152,270 B，三方合计体积差距由 173,442 B 收到 21,172 B。达到或小于 Binaryen 的样本为 `moon-tla-wasm.wasm`、`moon-zk-wasm.wasm`。`moonbit-self-lib-wasmgc.wasm` 比 Binaryen 多 2,912 B（1.94%）、`moon-tla-wasm-gc.wasm` 比 Binaryen 多 6,089 B（2.27%）。W6 的 `-O2` 在 8/10 份上快于 Binaryen，`-Oz` 在 4/10 份上快于 Binaryen。相对 `2c02e5b`，逐样本耗时变化的中位数为 `-O2` +0.08%、`-Oz` +7.82%。`-Oz` 最大增幅为 `moon-tla-wasm.wasm` 的 16.78%。
-
-90/90 个结果通过三重验证，84/90 个通过执行对拍。基线与 W6 各通过 30/30。Binaryen 在两份内核的三个档位各出现一次导出函数身份差异。 [Pass 账单与边界](docs/known-gaps.md#same-host-size-and-timing)
+四份仓库样本与三个同级 MoonBit 项目的六份 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。90/90 个产物通过 MoonBit、V8 和 wasm-tools 校验，84/90 个通过运行对拍。W6 与 W7 各通过 30/30。Binaryen v133 在两份内核的三个档位各出现一次导出函数身份差异。原始测量见 `demo/out/corpus/results.json` 与 `demo/out/benchmark.json`。 [语料脚本](demo/verify_corpus.py) [核心基准脚本](demo/benchmark.py)
 
 ### 3. 官方 WebAssembly 规范对拍
 
@@ -124,7 +100,7 @@ Sprint W6 在 Windows x64 上对同一组输入比较 `2c02e5b`、W6 和 Binarye
 
 另有 1,287 条畸形引用 WAT 在转换阶段被拒，无法交给二进制验证器。四条畸形文本被 `wasm-tools` 转成了有效二进制，分别是 `core/imports.wast` 第 744、748、752 行的 tag 后置 import 和 `core/utf8-invalid-encoding.wast` 第 211 行的 Unicode 转义连续下划线。旧式异常的 12 个用例无法转换，包括 5 个正例和 7 个 `assert_invalid`。源文件里的 2,771 条 `assert_invalid` 和 2,003 条 `assert_malformed` 均有记录。所有结果、源码行号和跳过原因写入 `demo/out/validate-spec-results.json`。CI 对未列入已核对例外的转换失败、验证器崩溃和结果差异报错。
 
-优化器运行回归覆盖其中 **114/114 套**。`wasm-tools 1.264.0` 验证了 1,422 个模块的回编和 `-Oz --converge` 产物，纯 MoonBit 验证器也通过了这 1,422 个优化产物。Node.js 24.14.1 的 V8 验证了其中 1,421 个。优化前后对拍有 **17,093 条返回、709 条 trap、150 条链接失败**一致，另有 9 项模块或动作检查受 JS 宿主限制跳过。总大小由 219,924 B 降至 177,195 B（减小 19.43%）。运行回归按 JS 可观察类别比较引用结果，官方脚本的覆盖范围之外还有栈耗尽和通用异常载荷断言。 [验证脚本](demo/verify_spec.py)
+优化器运行回归覆盖其中 **114/114 套**。`wasm-tools 1.264.0` 验证了 1,422 个模块的回编和 `-Oz --converge` 产物，纯 MoonBit 验证器也通过了这 1,422 个优化产物。Node.js 24.14.1 的 V8 验证了其中 1,421 个。优化前后对拍有 **17,093 条返回、709 条 trap、150 条链接失败**一致，另有 9 项模块或动作检查受 JS 宿主限制跳过。总大小由 219,924 B 降至 177,122 B（减小 19.46%）。运行回归按 JS 可观察类别比较引用结果，官方脚本的覆盖范围之外还有栈耗尽和通用异常载荷断言。 [验证脚本](demo/verify_spec.py)
 
 ### 4. 官方 WAT 双向对拍
 
@@ -151,11 +127,15 @@ Sprint W6 在 Windows x64 上对同一组输入比较 `2c02e5b`、W6 和 Binarye
 
 使用 `wasm-tools 1.264.0` 和 Node.js 24.14.1，三重校验通过 **25,500** 份二进制，包括 5,000 份原始模块、20,000 份优化产物和 500 份 WAT 往返产物。四档优化共 **320,000** 次调用比较（299,768 次返回、20,232 次 trap），WAT 往返另有 **8,000** 次比较（7,435 次返回、565 次 trap）。两条路径的运行差异均为 0，优化 Pass、WAT 打印与解析、二进制验证器的修复记录和复现种子均为空。
 
-Playwright 通过本地 HTTP 服务验收工作台。无头 Edge 158.0.4370.61 和 Chrome 158.0.8127.89 均通过四个内置 Wasm/WasmGC 示例的双验证、体积账单、Treemap 和瀑布图检查。编辑合法 WAT 自动更新优化结果，畸形 WAT 显示第 2 行第 9 列。页面声明内联 favicon，修正了初次巡检发现的 `/favicon.ico` 404。两种浏览器也通过了组件上传、内嵌模块账单、WIT 摘要和截断组件诊断。两者均记录 0 console error、0 warning 和 0 page error。 [浏览器巡检脚本](demo/playground_browser.js)
+Playwright 通过本地 HTTP 服务验收工作台。无头 Edge 158.0.4370.61 和 Chrome 158.0.8127.89 均通过四个内置 Wasm/WasmGC 示例的双验证、体积账单、Treemap 和瀑布图检查。编辑合法 WAT 自动更新优化结果，畸形 WAT 显示第 2 行第 9 列。页面声明内联 favicon，修正了初次巡检发现的 `/favicon.ico` 404。两种浏览器也通过了组件上传、内嵌模块账单、WIT 摘要和截断组件诊断。输入模块由 MoonBit 解释器执行、优化产物由浏览器引擎执行，两次都得到 42。两者均记录 0 console error、0 warning 和 0 page error。 [浏览器巡检脚本](demo/playground_browser.js)
 
 ### 6. Component Model 对拍
 
 `verify_component.py` 使用本机 `wasm-tools parse`、`component embed` 和 `component new` 生成组件，再用 `component wit --json`、`print`、`objdump` 与 `validate` 对拍接口和内嵌模块。覆盖单模块 lift、多个导入导出、record／variant／list、版本化接口、core module type、外层 alias，以及包含 WasmGC 的子组件。截断、非法段、非法 UTF-8、错误索引、错误类型及内嵌 Core 校验失败均有结构化负例。本轮 4 个正例的接口名称、成员、内嵌模块偏移、体积和函数数均与参考一致，10 个负例均返回结构化错误。组件结构和内嵌 Core 的校验范围见边界说明。 [组件对拍脚本](demo/verify_component.py) [组件边界](docs/known-gaps.md#component-model)
+
+### 7. 纯 MoonBit 执行对拍
+
+官方快照 `4be0857b2e017869ed4c1e7e834a08bdada5caf8` 的 78 个选定套件中，通过 19,716 条执行断言，跳过 1,448 条，零失败。19,319 条与 Node.js WebAssembly 同时一致，397 条只以 spec 断言为准。两份真实内核分别通过 32 次调用，WasmGC 自举库通过 5 个种子校验和。540 个合成模块的 8,640 次调用均在解释器和 Node.js 下保持优化前后结果一致，其中 575 次是 trap。 [跳过原因与执行边界](docs/known-gaps.md#reference-interpreter)
 
 ## 快速使用
 
@@ -181,7 +161,9 @@ WAT API 提供 `parse_wat_module(source)`、`parse_wat_module_bytes(utf8)`、`wa
 
 测试模块构造器接受显式 `UInt64` 种子和 `smith_config`。相同配置和种子生成相同的模块与字节，调用 `generate_test_module(seed, config~)` 可直接取得 AST，调用 `generate_test_wasm_bytes(seed, config~)` 可取得编码后的二进制。支持 `Core`、`Multivalue`、`Gc`、`Simd`。函数数上限包含导出的 `run(i32)`（1–64），嵌套深度上限为 0–16。辅助函数按索引降序调用，循环使用 1–8 次的独立计数器，每次调用都会初始化计算用的私有全局变量。部分种子和输入会触发整数除零 trap。
 
-组件的 `decode_component(bytes)` 与 `inspect_component(bytes)` 返回 `ComponentReport`。调用 `render_component_wit_summary(report)` 或 `render_component_markdown(report)` 输出接口或账单。也可用 `validate_component(bytes)` 检查组件结构和内嵌 Core，错误中的 `offset()`、`section()`、`message()` 可分别读取。W6 API 对应本仓库源码。
+组件的 `decode_component(bytes)` 与 `inspect_component(bytes)` 返回 `ComponentReport`。调用 `render_component_wit_summary(report)` 或 `render_component_markdown(report)` 输出接口或账单。也可用 `validate_component(bytes)` 检查组件结构和内嵌 Core，错误中的 `offset()`、`section()`、`message()` 可分别读取。组件和解释器 API 对应本仓库源码。
+
+用 `instantiate_wasm_bytes(bytes)` 或 `instantiate_module(mod)` 实例化并执行 start，随后用 `invoke_export(instance, name, args)` 重用内存、表和全局状态。单次运行可调用 `run_wasm_bytes(bytes, name, args)`。参数和多值结果使用 `InterpValue`，浮点变体保存原始 IEEE-754 位。用 `resolve=` 提供函数回调或全局值，或用 `limits=` 调整燃料、调用深度和内存、表及数组预算。
 
 ### 2. CLI 命令
 
@@ -215,11 +197,19 @@ moon run --target native cmd/main -- inspect demo/fixtures/moonbit-self-lib-wasm
 # 反汇编指定函数为可读 WAT
 moon run --target native cmd/main -- disasm demo/fixtures/moonbit-kernel-wasm.wasm --func fib
 
+# 直接执行导出，或用同一解释器对照 -Oz 前后的返回值及 trap
+moon run --target native cmd/main -- run demo/fixtures/moonbit-kernel-wasm.wasm --func fib --args '[{"type":"i32","value":"25"}]' --fuel 50000000 --format json
+moon run --target native cmd/main -- run demo/fixtures/moonbit-kernel-wasm.wasm --func fib --args '[{"type":"i32","value":"25"}]' --optimize
+
 # 对比两个 .wasm 的体积与函数变化
 moon run --target native cmd/main -- diff demo/fixtures/moonbit-kernel-wasm.wasm demo/out/opt-moonbit-kernel-wasm.wasm --format md
 ```
 
 `validate` 默认输出文本。`--format json` 返回 `ok`、`file` 和 `error`。接受返回退出码 `0`，拒绝或读取失败返回 `1`。浏览器工作台在本地并列验证输入和优化后的输出，并展示 MoonBit 诊断。
+
+`run` 默认返回 JSON。整数参数接受十进制字符串，`f32` / `f64` 接受原始无符号位字符串。结果以同样的位字符串输出，保留 NaN 载荷和负零。`--script calls.json` 在同一实例上依次执行 action，例如 `[{"func":"fib","args":[{"type":"i32","value":"10"}]},{"global":"counter"}]`。`--compare PATH` 对照已有优化产物。`--optimize` 和 `--compare` 返回逐项结果和一致标志，支持标量、向量、空引用、i31 与 guest trap。燃料和调用栈限制可用 `--fuel N`、`--max-depth N` 调整。
+
+工作台的 **Run a Core Wasm export** 可选择 MoonBit 解释器或浏览器 WebAssembly，在输入或优化后的模块上执行导出。两个入口都在 Worker 中运行。
 
 工作台的 **WAT editor** 在输入停顿后自动汇编和校验，校验通过即更新优化结果。**Assemble and Optimize** 可立即执行同一流程，**Edit Optimized WAT** 可将完整优化后模块载入编辑器。语法错误会标出行列号，工作台保留上一次成功的优化结果。
 
@@ -257,6 +247,9 @@ python demo/verify_spec.py --spec-dir /path/to/WebAssembly/spec
 python demo/verify_validate.py --spec-dir /path/to/WebAssembly/spec
 python demo/verify_wat.py --spec-dir /path/to/WebAssembly/spec
 
+# 对照固定官方快照、Node.js、真实内核和 540 个确定性合成模块
+python -u demo/verify_interp.py --spec-dir /path/to/WebAssembly/spec
+
 # 使用 PATH 中的 wasm-tools 和 Node.js，执行四档优化和 WAT 属性对拍
 python demo/verify_property.py
 
@@ -267,7 +260,7 @@ python demo/verify_component.py
 python demo/benchmark.py --repeat 5
 
 # 构建三个同级项目的语料，要求 PATH 中有 wasm-opt v133、wasm-tools、Node 和 moonrun
-python demo/verify_corpus.py --repeat 5 --baseline-cli /path/to/2c02e5b/main
+python demo/verify_corpus.py --repeat 5 --baseline-cli /path/to/22e7177/main
 
 # 提供从 7d244da 构建的 native release CLI，生成 W4 三方对照及 Binaryen 消融报告
 python demo/verify_corpus.py --reuse --repeat 5 --baseline-cli /path/to/7d244da/main

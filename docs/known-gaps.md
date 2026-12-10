@@ -1,10 +1,29 @@
 # Current coverage and remaining gaps
 
-The working tree uses package version `0.6.1`. The optimizer, static core validator, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The working tree uses package version `0.6.1`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
-## Same-host size and timing
+## Sprint W7 same-host measurements
 
-W6 and `2c02e5b` were built on the same Windows x64 host. Each timing is the end-to-end native CLI median of five runs after one warm-up. The three optimizers received identical input bytes for each comparison. [O1 and O2 timings and full corpus data](../README.md#实测验证结果)
+The ten fixtures use the same input bytes for W6 (`22e7177`), W7 and Binaryen v133. Each row reports encoded bytes and the median of five native CLI wall-time measurements after one warm-up. The comparison ran on Windows x64 with Node.js 24.14.1, wasm-tools 1.264.0 and the same Binaryen feature flags for every input. The raw samples and input SHA-256 hashes are in `demo/out/corpus/results.json`.
+
+| Fixture | Input B | W6 B / ms | W7 B / ms | Binaryen v133 B / ms |
+|---|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 72.40 | 7,967 / 53.60 | 6,928 / 100.68 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,574 / 35.18 | 4,574 / 33.44 | 4,180 / 68.04 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1712.66 | 294,459 / 1539.28 | 287,204 / 1158.31 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 153,168 / 844.74 | 152,151 / 1102.91 | 150,256 / 832.67 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 4237.82 | 584,537 / 4415.65 | 593,526 / 2407.92 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 273,833 / 2166.34 | 269,417 / 2075.97 | 267,744 / 1631.68 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1861.60 | 374,116 / 1586.43 | 381,247 / 1060.73 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,555 / 87.66 | 15,465 / 64.38 | 14,814 / 156.46 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1691.90 | 453,945 / 1871.10 | 443,862 / 1252.95 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 153,256 / 626.24 | 150,531 / 667.99 | 144,477 / 1277.67 |
+
+W7 is faster than W6 on six fixtures, with a median per-fixture change of -4.57%. The sum of the ten individual medians is 13.411 s for W7, 13.337 s for W6 and 9.947 s for Binaryen v133. The self library's WasmGC run rises 30.56% and linear TLA rises 4.20%. WasmGC TLA falls 4.17%. [W7 size drivers](#w7-size-drivers)
+
+## Sprint W6 same-host measurements
+
+W6 and `2c02e5b` were built on the same Windows x64 host. Each timing is the end-to-end native CLI median of five runs after one warm-up. The three optimizers received identical input bytes for each comparison. The historical three-preset measurements are in the README at `22e7177`.
 
 | Fixture (original B / defined functions) | Preset | 2c02e5b B / funcs / ms | W6 B / funcs / ms | Binaryen v133 B / funcs / ms |
 |---|---|---:|---:|---:|
@@ -111,6 +130,24 @@ The validator covers core instructions, WasmGC recursive groups and declared sub
 
 On spec snapshot `4be0857b2e017869ed4c1e7e834a08bdada5caf8`, all 266 WAST suites were examined with `wasm-tools 1.264.0`. Both validators accepted 2,555 legal modules and rejected 2,764 `assert_invalid` and 712 binary `assert_malformed` cases. There were zero binary verdict differences. The parser rejected 1,287 malformed WAT inputs before it could produce a binary, accepted four known malformed WAT inputs, and could not convert 12 legacy exception cases. The report records each case and source line in `demo/out/validate-spec-results.json`. [Spec results and parser exceptions](../README.md#3-官方-webassembly-规范对拍)
 
+## W7 size drivers
+
+For `-Oz`, W7 removes 8,248 B across four WasmGC outputs relative to `22e7177`. The other six outputs match W6 in size. On `moon-tla-wasm-gc` the Code section is 2,244 B smaller than Binaryen v133, while the Type and Function sections are 3,056 B and 837 B larger. The final gap is 1,673 B (0.62%). On the WasmGC self library the corresponding deltas are −670 B for Code, +2,080 B for Type and +486 B for Function. It remains 1,895 B (1.26%) larger. For `moon-pprof-wasm-gc`, Code still accounts for 3,563 B of the 6,054 B gap, with Type and Function adding 2,028 B and 473 B.
+
+On the linear self CLI, Code accounts for 5,811 B of the 7,255 B gap. On linear pprof it accounts for 7,532 B of 10,083 B, with Global, Function and Element adding 751 B, 591 B and 481 B. Linear TLA and zk are 8,989 B and 7,131 B smaller than Binaryen respectively, led by smaller Code sections. Section figures come from inspecting the encoded outputs.
+
+## Reference interpreter
+
+The MoonBit interpreter decodes and validates a Core binary, instantiates globals, 32-bit memories, tables, element and data segments, runs its start function, then executes named exports. It supports scalar integer and floating-point operations, multi-value control flow and tail calls, bulk memory and tables, typed references and GC structs, arrays and i31. It handles local tags through `try_table`, including exception references and rethrows. Supported SIMD includes constants, lanewise loads and stores, extract and replace, splat, shuffle, swizzle, vector bitwise operations, and common integer lane arithmetic.
+
+`run_wasm_bytes` runs a single invocation. `instantiate_module` and `instantiate_wasm_bytes` return a reusable instance for `invoke_export`. Function and global imports use a caller-supplied resolver. Host table, memory and tag imports, cross-instance references, WASI, memory64, table64, atomics, shared memory, the remaining SIMD operators and relaxed SIMD are outside the execution scope. The CLI supports typed JSON values, ordered calls and primitive outcome comparison before and after optimization. Browser execution uses a worker with an outer timeout.
+
+Fuel is reset for each exported call. Dispatch, dynamic allocation and bulk operations consume it. The default guest call stack limit is 512, each memory has a 1,024-page cap, and locals, tables and individual GC arrays have an element limit. These are interpreter resource limits. The MoonBit runtime manages host storage; this interpreter has no separate tracing collector for guest objects.
+
+The execution gate uses the pinned official spec snapshot, checks result bits and trap families, and records unavailable host imports, dependents of registered modules, and unsupported value embeddings. Node.js exposes coarser trap families for some indirect calls and conversions, and its JS boundary cannot carry v128 or all reference types directly. The interpreter checks those cases against the spec text. W7 passed 19,716 execution assertions across 78 suites, including 19,319 checked against Node and 397 checked against the spec alone. The latter include 391 JS value-embedding limits, four signaling-NaN reinterpretations and two GC array-initialization cases with different trap priority in V8. It skipped 1,448 assertions, with 1,439 requiring host imports, eight depending on registered modules, and one using an unsupported `anyref` host argument. There were zero failures. [Execution oracle](../demo/verify_interp.py)
+
+Both real kernels agreed on 32 calls each. The self-hosted GC library agreed on five seed checksums, in seed order 0, 1, 42, −1337 and 99999, yielding 14502, 14919, 14920, 15015 and 15181. All 540 generated modules, 180 per Core, multivalue and GC profile, matched on 8,640 calls, including 575 traps. Each call compares the original and `-Oz` across both engines. The detailed report is `demo/out/interp-results.json`.
+
 ## WAT text and binary round-trips
 
 `moon-wasm-opt parse input.wat --out input.wasm --validate` assembles and validates a core module. `moon-wasm-opt print input.wasm --out input.wat` produces a complete module for reassembly. The library offers the same operations through `parse_wat_module`, `parse_wat_module_bytes`, `wat_to_wasm`, `print_wat_module` and `wasm_to_wat`. The parser bounds nested text expressions to 511 parenthesized levels and nested instruction parsing to 384 levels.
@@ -131,13 +168,13 @@ The WAT gate examined 266 suites with `wasm-tools 1.264.0`. It passed 2,555 bina
 
 The pure MoonBit generator builds import-free modules from an explicit UInt64 seed. The default test uses up to 8 functions and 4 levels of nesting per module. Each module exposes `run(i32)`, with scalar integer or float results or an `(i32, i64)` pair. Calls use acyclic internal call chains and in-bounds indirect dispatch, loops have at most eight iterations, and the entry resets its mutable global on every invocation. The profiles exercise core control flow and variables, multivalue blocks, WasmGC objects and subtypes, and integer SIMD. [Property runner](../demo/verify_property.py)
 
-The W5 run used seeds 0–4,999 in four contiguous ranges of 1,250 modules (core, multivalue, GC, SIMD). MoonBit, wasm-tools 1.264.0, and Node.js 24.14.1 accepted 5,000 originals, 5,000 results for each of `-O1`, `-O2`, `-Os`, and `-Oz`, and 500 reassembled WAT modules (125 per profile). The optimized modules matched on 299,768 returns and 20,232 traps. The WAT round-trips matched on 7,435 returns and 565 traps. There were zero validation or execution discrepancies, so the run produced zero compiler fixes or reproduction seeds. The results are recorded in `demo/out/property-results.json`.
+The W7 rerun used the W5 seeds 0–4,999 in four contiguous ranges of 1,250 modules (core, multivalue, GC, SIMD). MoonBit, wasm-tools 1.264.0, and Node.js 24.14.1 accepted 5,000 originals, 5,000 results for each of `-O1`, `-O2`, `-Os`, and `-Oz`, and 500 reassembled WAT modules (125 per profile). The optimized modules matched on 299,768 returns and 20,232 traps. The WAT round-trips matched on 7,435 returns and 565 traps. There were zero validation or execution discrepancies, so the run produced zero compiler fixes or reproduction seeds. The results are recorded in `demo/out/property-results.json`.
 
 The oracle compares JS-visible numeric results and checks each multivalue component separately. It distinguishes negative zero, treats NaNs as the same JS value, and compares V8 trap messages. Coverage is limited to the selected seeds, the 16 inputs per module, and the seeded instruction families. Linear memory operations, host imports and reference identity, exception handling, recursive calls and relaxed SIMD are outside this generator's scope. The WAT sample starts from the original binaries and checks reassembled modules by validation and execution.
 
 ## Browser workbench acceptance
 
-Headless Edge 158.0.4370.61 and Chrome 158.0.8127.89 passed the same Playwright run against the locally served Pages assets. Both loaded all four built-in fixtures and checked input and output verdicts from the MoonBit validator and `WebAssembly.validate()`, the size report, and visible waterfall and treemap SVGs. A WAT edit assembled and optimized automatically, folding `40 + 2` to `42`. The malformed edit reported line 2, column 9. The page now declares an inline favicon to eliminate the observed `/favicon.ico` 404. The W6 run also uploads a component, reads its embedded module and WIT summary, rejects a truncated upload and returns to a Core sample. Both browsers recorded zero console errors, console warnings, and uncaught page errors. [Browser acceptance script](../demo/playground_browser.js)
+Headless Edge 158.0.4370.61 and Chrome 158.0.8127.89 passed the same Playwright run against the locally served Pages assets. Both loaded all four built-in fixtures and checked input and output verdicts from the MoonBit validator and `WebAssembly.validate()`, the size report, and visible waterfall and treemap SVGs. A WAT edit assembled and optimized automatically, folding `40 + 2` to `42`. The malformed edit reported line 2, column 9. The page now declares an inline favicon to eliminate the observed `/favicon.ico` 404. The component route reads the embedded module and WIT summary, rejects a truncated upload and returns to a Core sample. The run panel also checks the MoonBit interpreter on the input module and browser WebAssembly on its optimized output. Both return 42. Both browsers recorded zero console errors, console warnings, and uncaught page errors. [Browser acceptance script](../demo/playground_browser.js)
 
 This run covers the built-in and WAT editor flows at a desktop viewport. Export downloads, touch layouts, other browser engines and the deployed GitHub Pages URL are outside the acceptance run.
 

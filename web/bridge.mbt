@@ -233,6 +233,16 @@ pub fn print_wasm_b64(b64 : String) -> String {
 }
 
 ///|
+fn run_wasm_b64(b64 : String, action : String) -> String {
+  try {
+    let inst = @moon-wasm-opt.instantiate_wasm_bytes(decode_base64(b64))
+    inst.execute_json(@json.parse(action)).stringify()
+  } catch {
+    err => @moon-wasm-opt.execution_error_json(err).stringify()
+  }
+}
+
+///|
 extern "js" fn register_browser_api(
   assemble : (String) -> String,
   print : (String) -> String,
@@ -240,8 +250,9 @@ extern "js" fn register_browser_api(
   inspect : (String, Int32) -> String,
   optimize : (String, String, Bool, Bool, Bool) -> String,
   disasm : (String, String) -> String,
+  run_export : (String, String) -> String,
 ) -> Unit =
-  #|(assemble, print, validate, inspect, optimize, disasm) => {
+  #|(assemble, print, validate, inspect, optimize, disasm, runExport) => {
   #|  globalThis.MoonWasmOpt = {
   #|    assembleWat: source => JSON.parse(assemble(source)),
   #|    printWasm: b64 => JSON.parse(print(b64)),
@@ -254,6 +265,7 @@ extern "js" fn register_browser_api(
   #|      opts.stripCustom !== false,
   #|      !!opts.keepNames
   #|    )),
+  #|    runExport: (b64, action) => JSON.parse(runExport(b64, JSON.stringify(action))),
   #|    disasmFunc: (b64, query) => JSON.parse(disasm(b64, String(query || "0"))),
   #|  };
   #|}
@@ -262,6 +274,6 @@ extern "js" fn register_browser_api(
 fn main {
   register_browser_api(
     assemble_wat, print_wasm_b64, validate_wasm_b64, inspect_wasm_b64, optimize_wasm_b64,
-    disasm_func_b64,
+    disasm_func_b64, run_wasm_b64,
   )
 }

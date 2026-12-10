@@ -490,6 +490,77 @@ fn static_ref_of_instr(
 }
 
 ///|
+// Scalarize a fresh allocation only when its identity cannot escape and every
+// removed operand is a non-trapping, single-push instruction.
+fn wasmgc_fold_fresh(out : Array[Instr], types : Array[SubType]) -> Bool {
+  let n = out.length()
+  guard n >= 2 else { return false }
+  let consumer = out[n - 1]
+  match (out[n - 2], consumer) {
+    (
+      StructNewDefault(t),
+      StructGet(_, field)
+      | StructGetS(_, field)
+      | StructGetU(_, field),
+    ) => {
+      guard types.get(t.reinterpret_as_int()) is Some({ comp: Struct(fs), .. }) &&
+        fs.get(field.reinterpret_as_int()) is Some(f) else {
+        return false
+      }
+      let replacement : Instr = match validation_unpack(f.storage) {
+        I32 => I32Const(0)
+        I64 => I64Const(0L)
+        F32 => F32Const(0U)
+        F64 => F64Const(0UL)
+        RefNull(ht) => RefNull(ht)
+        ShortRef(b) => RefNull(Abstract(b))
+        _ => return false
+      }
+      if instr_encoded_size(replacement) >=
+        instr_encoded_size(out[n - 2]) + instr_encoded_size(consumer) {
+        return false
+      }
+      out.truncate(n - 2)
+      out.push(replacement)
+      true
+    }
+    (StructNew(t), StructGet(_, field)) => {
+      guard types.get(t.reinterpret_as_int()) is Some({ comp: Struct(fs), .. }) &&
+        fs.get(field.reinterpret_as_int()) is Some({ storage: Val(_), .. }) &&
+        fs.length() <= 16 &&
+        fs.length() <= n - 2 else {
+        return false
+      }
+      let base = n - 2 - fs.length()
+      for i in base..<(n - 2) {
+        if !is_pure_single_push(out[i]) {
+          return false
+        }
+      }
+      let value = out[base + field.reinterpret_as_int()]
+      out.truncate(base)
+      out.push(value)
+      true
+    }
+    (ArrayNewFixed(_, length), ArrayLen) if length <= 16U => {
+      let base = n - 2 - length.reinterpret_as_int()
+      if base < 0 {
+        return false
+      }
+      for i in base..<(n - 2) {
+        if !is_pure_single_push(out[i]) {
+          return false
+        }
+      }
+      out.truncate(base)
+      out.push(I32Const(length.reinterpret_as_int()))
+      true
+    }
+    _ => false
+  }
+}
+
+///|
 fn wasmgc_opt_seq(
   instrs : Array[Instr],
   local_types : Array[ValType],
@@ -586,6 +657,10 @@ fn wasmgc_opt_seq(
     let mut reduced = true
     while reduced && !out.is_empty() {
       reduced = false
+      if wasmgc_fold_fresh(out, flat_types) {
+        reduced = true
+        continue
+      }
       let n = out.length()
       // 3-instruction window: i32.const c; ref.i31; i31.get_s/u -> constant i32
       if n >= 3 {
@@ -780,7 +855,7 @@ fn wasmgc_opt_seq(
 
 ///|
 fn has_ref_optimization_target(instrs : Array[Instr]) -> Bool {
-  for ins in instrs {
+  for i, ins in instrs {
     match ins {
       RefCast(_)
       | RefCastNull(_)
@@ -793,6 +868,14 @@ fn has_ref_optimization_target(instrs : Array[Instr]) -> Bool {
       | ReturnCallRef(_)
       | I31GetS
       | I31GetU => return true
+      StructGet(_, _) | StructGetS(_, _) | StructGetU(_, _) if i > 0 =>
+        if instrs[i - 1] is (StructNew(_) | StructNewDefault(_)) {
+          return true
+        }
+      ArrayLen if i > 0 =>
+        if instrs[i - 1] is ArrayNewFixed(_, _) {
+          return true
+        }
       Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
         if has_ref_optimization_target(b) {
           return true

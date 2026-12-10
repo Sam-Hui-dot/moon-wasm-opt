@@ -11,6 +11,7 @@ const assets = {
   "/": ["index.html", "text/html"],
   "/moon-wasm-opt.js": ["moon-wasm-opt.js", "text/javascript"],
   "/samples.js": ["samples.js", "text/javascript"],
+  "/run-worker.js": ["run-worker.js", "text/javascript"],
 };
 
 function serve() {
@@ -98,6 +99,21 @@ async function main() {
     await page.getByRole("button", { name: "Edit Optimized WAT" }).click();
     assert.match(await editor.inputValue(), /i32\.const 42/);
 
+    await page.locator("#execute-panel summary").click();
+    await page.locator("#execute-func").fill("answer");
+    await page.locator("#execute-args").fill("[]");
+    for (const [engine, module, expected] of [
+      ["moonbit", "input", {ok: true, results: [{type: "i32", value: "42"}]}],
+      ["native", "optimized", {ok: true, results: [42]}],
+    ]) {
+      await page.locator("#execute-engine").selectOption(engine);
+      await page.locator("#execute-module").selectOption(module);
+      await page.locator("#execute-btn").click();
+      const result = page.locator("#execute-result").filter({hasText: /"ok":/});
+      await result.waitFor();
+      assert.deepEqual(JSON.parse(await result.textContent()), expected);
+    }
+
     const previousResult = await page.locator("#status").textContent();
     await editor.fill("(module\n  (func bad))");
     const error = page.locator("#wat-status.err");
@@ -136,6 +152,7 @@ async function main() {
       playwright: require("playwright/package.json").version,
       samples: samples.map(([, file]) => file),
       wat: { liveOptimization: true, diagnostic: watDiagnostic },
+      execution: { moonbitInput: 42, nativeOptimized: 42 },
       component: { upload: true, coreBytes: 39, wit: "answer", truncatedDiagnostic: true },
       consoleErrors: issues.errors.length,
       consoleWarnings: issues.warnings.length,

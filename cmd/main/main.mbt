@@ -11,6 +11,7 @@ let usage : String =
   #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--report-format text|json|md|svg] [--report-out FILE]
   #|moon-wasm-opt diff <BEFORE.wasm> <AFTER.wasm> [--top-k N] [--format text|json|md] [--out FILE]
   #|moon-wasm-opt roundtrip <IN.wasm> --out <OUT.wasm>
+  #|moon-wasm-opt run <FILE.wasm> (--func NAME [--args JSON] | --script FILE) [--fuel N] [--max-depth N] [--format json] [--optimize | --compare FILE.wasm]
   #|moon-wasm-opt synth --seed U64 --out-dir DIR [--count N] [--max-functions N] [--max-depth N] [--profile core|multivalue|gc|simd]
 
 ///|
@@ -496,6 +497,7 @@ async fn run(args : Array[String]) -> Int32 {
     Some("diff") => cmd_diff(args)
     Some("roundtrip") => cmd_roundtrip(args)
     Some("synth") => cmd_synth(args)
+    Some("run") => cmd_run(args)
     _ => raise @moon-wasm-opt.WasmError::InvalidInput(usage)
   }
 }

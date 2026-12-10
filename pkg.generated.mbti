@@ -21,6 +21,8 @@ pub fn encode_module(WasmModule) -> Bytes
 
 pub fn error_message(Error) -> String
 
+pub fn execution_error_json(Error) -> @json.Json
+
 pub fn find_function_index(WasmModule, String) -> UInt32?
 
 pub fn format_val_type(ValType) -> String
@@ -30,6 +32,12 @@ pub fn generate_test_module(UInt64, config? : SmithConfig) -> WasmModule raise W
 pub fn generate_test_wasm_bytes(UInt64, config? : SmithConfig) -> Bytes raise WasmError
 
 pub fn inspect_component(Bytes) -> ComponentReport raise ComponentError
+
+pub fn instantiate_module(WasmModule, limits? : InterpLimits, resolve? : (String, String) -> InterpImport?) -> InterpInstance raise
+
+pub fn instantiate_wasm_bytes(Bytes, limits? : InterpLimits, resolve? : (String, String) -> InterpImport?) -> InterpInstance raise
+
+pub fn invoke_export(InterpInstance, String, Array[InterpValue]) -> Array[InterpValue] raise Trap
 
 pub fn is_component_binary(Bytes) -> Bool
 
@@ -115,6 +123,8 @@ pub fn render_opt_waterfall_svg(OptReport, title? : String, width? : Int32) -> S
 
 pub fn render_treemap_svg(ModuleReport, title? : String, width? : Int32, height? : Int32) -> String
 
+pub fn run_wasm_bytes(Bytes, String, Array[InterpValue], limits? : InterpLimits, resolve? : (String, String) -> InterpImport?) -> Array[InterpValue] raise
+
 pub fn smith_config(max_functions? : Int32, max_depth? : Int32, profile? : SmithProfile) -> SmithConfig
 
 pub fn validate_bytes(Bytes) -> Unit raise WasmError
@@ -135,6 +145,29 @@ pub suberror ComponentError {
 pub fn ComponentError::message(Self) -> String
 pub fn ComponentError::offset(Self) -> Int32
 pub fn ComponentError::section(Self) -> String
+
+pub(all) suberror Trap {
+  Unreachable
+  IntegerDivideByZero
+  IntegerOverflow
+  InvalidConversionToInteger
+  MemoryOutOfBounds
+  TableOutOfBounds
+  ArrayOutOfBounds
+  NullReference
+  IndirectCallTypeMismatch
+  IndirectCallNull
+  CastFailure
+  UncaughtException
+  FuelExhausted
+  StackExhausted
+  ResourceLimit
+  LinkError(String)
+  InvalidArgument(String)
+  Unsupported(String)
+}
+pub fn Trap::code(Self) -> String
+pub fn Trap::to_execution_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror WasmError {
@@ -496,6 +529,42 @@ pub(all) enum Instr {
 pub fn Instr::equal(Self, Self) -> Bool
 pub fn Instr::not_equal(Self, Self) -> Bool
 pub fn Instr::to_repr(Self) -> @debug.Repr
+
+pub(all) enum InterpImport {
+  Function((Array[InterpValue]) -> Array[InterpValue] raise Trap)
+  Global(InterpValue)
+}
+
+pub struct InterpInstance {
+  // private fields
+}
+pub fn InterpInstance::execute_json(Self, @json.Json) -> @json.Json
+pub fn InterpInstance::extern_reference(Self, String) -> InterpValue
+pub fn InterpInstance::get_global(Self, String) -> InterpValue raise Trap
+
+pub(all) struct InterpLimits {
+  fuel : UInt64
+  call_depth : Int32
+  max_memory_pages : Int32
+  max_elements : Int32
+}
+pub fn InterpLimits::default() -> Self
+
+pub struct InterpRef {
+  // private fields
+}
+
+pub(all) enum InterpValue {
+  Int32(Int32)
+  Int64(Int64)
+  Float32(UInt32)
+  Float64(UInt64)
+  Vector128(UInt64, UInt64)
+  Null
+  I31(Int32)
+  Reference(InterpRef)
+}
+pub fn InterpValue::to_execution_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Limits {

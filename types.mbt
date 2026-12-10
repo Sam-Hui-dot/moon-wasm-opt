@@ -20,6 +20,8 @@ pub fn error_message(error : Error) -> String {
     InvalidBinary(msg) | UnsupportedFeature(msg) | InvalidInput(msg) => msg
     WatError::WatSyntax(line, column, message) =>
       "WAT \{line}:\{column}: \{message}"
+    ComponentDecodeError(offset, section, message) =>
+      "component \{section} at byte \{offset}: \{message}"
     other => other.to_string()
   }
 }

@@ -106,6 +106,27 @@ async function main() {
     assert.match(watDiagnostic, /^Line 2, column [1-9]\d* · /);
     assert.equal(await page.locator("#status").textContent(), previousResult);
 
+    // Encoded by wasm-tools parse: one core module and a canonical lift of answer.
+    const component = Buffer.from(
+      "0061736d0d00010001270061736d010000000105016000017f03020100070a0106616e7377657200000a06010400412a0b" +
+      "020401000000060c010000010006616e737765720705014000007908060100000000000b0c010006616e73776572010000",
+      "hex",
+    );
+    const upload = page.locator("#file-input");
+    await upload.setInputFiles({ name: "answer.component.wasm", mimeType: "application/wasm", buffer: component });
+    await page.locator("#component-card").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#fmt-badge").textContent(), "Format: Component Model");
+    assert.match(await page.locator("#component-totals").textContent(), /1 core modules \(39 B, 1 valid\)/);
+    assert.match(await page.locator("#component-wit").textContent(), /export answer: func\(\) -> u32;/);
+    await upload.setInputFiles({
+      name: "truncated.component.wasm", mimeType: "application/wasm", buffer: component.subarray(0, -1),
+    });
+    const componentError = page.locator("#input-diagnostic");
+    await componentError.waitFor({ state: "visible" });
+    assert.match(await componentError.textContent(), /component export at byte \d+.*exceeds/);
+    await page.locator("#demo-kernel-wasm").click();
+    await inspectOutput(page, "moonbit-kernel-wasm.wasm", "Linear Wasm 2.0");
+
     assert.deepEqual(failedResponses, []);
     assert.deepEqual(missingAssets, []);
     assert.deepEqual(issues, { errors: [], warnings: [], pageErrors: [] });
@@ -115,6 +136,7 @@ async function main() {
       playwright: require("playwright/package.json").version,
       samples: samples.map(([, file]) => file),
       wat: { liveOptimization: true, diagnostic: watDiagnostic },
+      component: { upload: true, coreBytes: 39, wit: "answer", truncatedDiagnostic: true },
       consoleErrors: issues.errors.length,
       consoleWarnings: issues.warnings.length,
       pageErrors: issues.pageErrors.length,

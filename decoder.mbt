@@ -645,6 +645,7 @@ fn binary_section_name(id : Byte) -> String {
 fn decode_module_with_offsets(
   bytes : Bytes,
   code_offsets : Array[Array[InstructionLocation]]?,
+  body_lengths? : Array[Int32],
 ) -> WasmModule raise WasmError {
   guard bytes.length() >= 8 else {
     raise InvalidBinary("binary too short (\{bytes.length()} bytes)")
@@ -896,6 +897,9 @@ fn decode_module_with_offsets(
                 raise InvalidBinary(
                   "trailing \{br.remaining()} bytes in function body at offset \{br.pos}",
                 )
+              }
+              if body_lengths is Some(lengths) {
+                lengths.push(body_len)
               }
               codes.push({ locals, body, })
             } catch {

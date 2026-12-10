@@ -97,6 +97,20 @@ fn parse_level(name : String) -> @moon-wasm-opt.OptLevel {
 pub fn inspect_wasm_b64(b64 : String, top_k : Int32) -> String {
   try {
     let bytes = decode_base64(b64)
+    if @moon-wasm-opt.is_component_binary(bytes) {
+      let report = @moon-wasm-opt.inspect_component(bytes)
+      return @json.Json::object({
+        "ok": @json.ToJson::to_json(true),
+        "kind": @json.ToJson::to_json("component"),
+        "report": @json.ToJson::to_json(report),
+        "wit": @json.ToJson::to_json(
+          @moon-wasm-opt.render_component_wit_summary(report),
+        ),
+        "markdown": @json.ToJson::to_json(
+          @moon-wasm-opt.render_component_markdown(report),
+        ),
+      }).stringify()
+    }
     let report = @moon-wasm-opt.analyze_module(bytes, top_k~)
     let treemap = @moon-wasm-opt.render_treemap_svg(report)
     let md = @moon-wasm-opt.render_module_markdown(report)

@@ -29,6 +29,7 @@ priv struct ValidationExpr {
   op_stack : Array[ValidationOperand]
   frames : Array[ValidationFrame]
   const_expr : Bool
+  missing_inputs : Array[ValType]?
 }
 
 ///|
@@ -48,6 +49,7 @@ fn ValidationExpr::new(
     init_log: [],
     op_stack: [],
     frames: [],
+    missing_inputs: None,
   }
 }
 
@@ -105,7 +107,7 @@ fn ValidationExpr::require_operand(
   ty : ValType,
 ) -> Unit raise WasmError {
   match value {
-    Bottom => ()
+    Bottom => if self.missing_inputs is Some(inputs) { inputs.push(ty) }
     Known(actual) => self.ctx.types.require(actual, ty)
     UnknownRef(heap) => {
       guard validation_ref(ty) is Some(_) else {

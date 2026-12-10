@@ -650,7 +650,17 @@ pub fn optimize_bytes(
       ) {
       post_changed = true
     }
+    if run_module_pass(
+        "merge-similar-calls", rounds_run, true, pass_merge_similar_calls,
+      ) {
+      post_changed = true
+    }
     if run_module_pass("outline", rounds_run, true, pass_outline) {
+      post_changed = true
+    }
+    if run_module_pass(
+        "outline-sequences", rounds_run, true, pass_outline_sequences,
+      ) {
       post_changed = true
     }
     if post_changed {

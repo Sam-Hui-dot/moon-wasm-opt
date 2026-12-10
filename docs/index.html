@@ -98,6 +98,17 @@
     <div class="status" id="status">Loading built-in MoonBit self-optimization demo...</div>
   </div>
 
+  <section class="card" id="component-card" hidden>
+    <h2>Component inspection</h2>
+    <p id="component-totals"></p>
+    <h3>WIT interface summary</h3>
+    <pre id="component-wit"></pre>
+    <details>
+      <summary>Sections, dependencies and embedded core modules</summary>
+      <pre id="component-bill"></pre>
+    </details>
+  </section>
+
   <details class="card" id="wat-panel">
     <summary>WAT editor</summary>
     <textarea id="wat-editor" aria-label="WebAssembly text source" spellcheck="false">(module
@@ -278,6 +289,30 @@
     lastRes = null;
     $("output-card").style.display = "none";
     $("fmt-badge").style.display = "none";
+    $("component-card").hidden = true;
+    $("dl-wasm").disabled = true;
+    const header = atob(inputB64.slice(0, 12));
+    if(header.startsWith("\0asm\r\0\x01\0")){
+      $("validation").style.display = "none";
+      showDiagnostic("input-diagnostic", null);
+      const result = globalThis.MoonWasmOpt.inspectWasm(inputB64);
+      $("fmt-badge").textContent = "Format: Component Model";
+      $("fmt-badge").style.display = "";
+      if(!result.ok){
+        setStatus(result.error, true);
+        showDiagnostic("input-diagnostic", result.error);
+        return;
+      }
+      const r = result.report;
+      $("component-totals").textContent = fmtB(r.total_bytes) + " · " +
+        r.core_module_count + " core modules (" + fmtB(r.core_bytes) + ", " +
+        r.valid_core_modules + " valid) · " + r.child_component_count + " nested components";
+      $("component-wit").textContent = result.wit;
+      $("component-bill").textContent = result.markdown;
+      $("component-card").hidden = false;
+      setStatus("Inspected " + inputName, r.valid_core_modules !== r.core_module_count);
+      return;
+    }
     const inputValidity = validateBinary(inputB64);
     $("validation").style.display = "";
     showValidationResult("moon-input", "Input · MoonBit static validation", inputValidity.moon.ok);
@@ -295,6 +330,7 @@
     const ms = (performance.now() - t0).toFixed(1);
     if(!res.ok){ setStatus("Optimization error: " + res.error, true); return; }
     lastRes = res;
+    $("dl-wasm").disabled = false;
 
     const outputValidity = validateBinary(res.optimized_b64);
     showDiagnostic("output-diagnostic", outputValidity.moon.error);

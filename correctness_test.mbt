@@ -434,11 +434,14 @@ test "packing function indices preserves aliases and tail calls across the LEB b
   )
   let (bytes, report) = @moon-wasm-opt.optimize_bytes(
     @moon-wasm-opt.encode_module(source),
-    config=@moon-wasm-opt.opt_config(
-      level=Oz,
-      converge=false,
-      enable_inline=Some(false),
-    ),
+    config={
+      ..@moon-wasm-opt.opt_config(
+        level=Oz,
+        converge=false,
+        enable_inline=Some(false),
+      ),
+      enable_outline: false,
+    },
   )
   let packed = @moon-wasm-opt.decode_module(bytes)
   let target = packed.exports[129].idx

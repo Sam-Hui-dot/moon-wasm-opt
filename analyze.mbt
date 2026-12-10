@@ -225,7 +225,16 @@ pub fn analyze_module(
   bytes : Bytes,
   top_k~ : Int32 = 30,
 ) -> ModuleReport raise WasmError {
-  let mod = decode_module(bytes)
+  analyze_decoded_module(bytes, decode_module(bytes), top_k)
+}
+
+///|
+fn analyze_decoded_module(
+  bytes : Bytes,
+  mod : WasmModule,
+  top_k : Int32,
+  body_metrics? : Array[(Int32, Int32)],
+) -> ModuleReport {
   let total_bytes = bytes.length()
   let (raw_secs, code_bytes, custom_bytes) = scan_section_sizes(bytes)
   let sections : Array[SectionSize] = []
@@ -252,8 +261,10 @@ pub fn analyze_module(
   let raw_bodies : Array[(UInt32, Int32, Int32, Int32)] = []
   for i, fb in mod.codes {
     let fidx = imp_cnt + i.reinterpret_as_uint()
-    let bsz = func_body_len(fb)
-    let icnt = count_instrs(fb.body)
+    let (bsz, icnt) = match body_metrics {
+      Some(metrics) => metrics[i]
+      None => (func_body_len(fb), count_instrs(fb.body))
+    }
     let mut lcnt = 0
     for lg in fb.locals {
       lcnt += lg.count.reinterpret_as_int()

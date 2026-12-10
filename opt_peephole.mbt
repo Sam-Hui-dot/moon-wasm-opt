@@ -428,15 +428,16 @@ fn is_bool_result_op(op : Byte) -> Bool {
 
 ///|
 fn without_pure_result(body : Array[Instr]) -> Array[Instr]? {
-  match body.last() {
-    Some(last) if is_pure_single_push(last) => {
-      let next = body.copy()
-      ignore(next.pop())
-      Some(next)
-    }
-    Some(last) if is_unconditional_terminator(last) => Some(body)
-    _ => None
+  if body.last() is Some(last) && is_unconditional_terminator(last) {
+    return Some(body)
   }
+  let start = pure_stack_value_start(body, body.length())
+  if start < 0 {
+    return None
+  }
+  let next = body.copy()
+  next.truncate(start)
+  Some(next)
 }
 
 ///|
@@ -674,13 +675,21 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
             reduced = true
             continue
           }
-          // Pure push followed by drop
-          (prev, Drop) if is_pure_single_push(prev) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            local_changed = true
-            reduced = true
-            continue
+          (prev, Drop) if prev is NumOp(_) ||
+            prev is Select ||
+            prev is SelectTyped(_) ||
+            prev is MiscSatTrunc(_) ||
+            prev is RefIsNull ||
+            prev is RefI31 ||
+            prev is RefEq ||
+            is_pure_single_push(prev) => {
+            let start = pure_stack_value_start(out, n - 1)
+            if start >= 0 {
+              out.truncate(start)
+              local_changed = true
+              reduced = true
+              continue
+            }
           }
           (If(Val(_), t, e), Drop) if without_pure_result(t) is Some(nt) &&
             without_pure_result(e) is Some(ne) &&
@@ -758,56 +767,21 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
             continue
           }
           // WasmGC non-null peepholes
-          (RefAsNonNull, RefAsNonNull) => {
+          (
+            RefAsNonNull
+            | RefCast(_)
+            | RefFunc(_)
+            | StructNew(_)
+            | StructNewDefault(_)
+            | ArrayNew(_)
+            | ArrayNewDefault(_)
+            | ArrayNewFixed(_, _)
+            | ArrayNewData(_, _)
+            | ArrayNewElem(_, _)
+            | RefI31,
+            RefAsNonNull,
+          ) => {
             ignore(out.pop())
-            local_changed = true
-            reduced = true
-            continue
-          }
-          (StructNew(t), RefAsNonNull) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            out.push(StructNew(t))
-            local_changed = true
-            reduced = true
-            continue
-          }
-          (StructNewDefault(t), RefAsNonNull) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            out.push(StructNewDefault(t))
-            local_changed = true
-            reduced = true
-            continue
-          }
-          (ArrayNew(t), RefAsNonNull) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            out.push(ArrayNew(t))
-            local_changed = true
-            reduced = true
-            continue
-          }
-          (ArrayNewDefault(t), RefAsNonNull) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            out.push(ArrayNewDefault(t))
-            local_changed = true
-            reduced = true
-            continue
-          }
-          (ArrayNewFixed(t, len), RefAsNonNull) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            out.push(ArrayNewFixed(t, len))
-            local_changed = true
-            reduced = true
-            continue
-          }
-          (RefI31, RefAsNonNull) => {
-            ignore(out.pop())
-            ignore(out.pop())
-            out.push(RefI31)
             local_changed = true
             reduced = true
             continue

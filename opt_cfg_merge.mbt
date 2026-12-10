@@ -93,6 +93,30 @@ fn cfg_merge_seq(instrs : Array[Instr]) -> Array[Instr] {
           changed = true
           ne = ne2
         }
+        // A branch out of an empty arm cannot carry values from below its
+        // control frame. Reuse the condition directly at the enclosing depth.
+        if bt == Empty {
+          match (nt, ne) {
+            ([Br(depth)], []) if depth > 0U => {
+              out.push(BrIf(depth - 1U))
+              changed = true
+              continue
+            }
+            ([], [Br(depth)]) if depth > 0U => {
+              out.push(NumOp(b'\x45'))
+              out.push(BrIf(depth - 1U))
+              changed = true
+              continue
+            }
+            ([Br(yes)], [Br(no)]) if yes > 0U && no > 0U && yes != no => {
+              out.push(BrIf(yes - 1U))
+              out.push(Br(no - 1U))
+              changed = true
+              continue
+            }
+            _ => ()
+          }
+        }
         // Fold identical then/else branches: If(bt, B, B) -> Drop; dec(B)
         let is_paramless = match bt {
           Empty | Val(_) => true

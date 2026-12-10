@@ -9,6 +9,8 @@ import {
 // Values
 pub fn analyze_module(Bytes, top_k? : Int32) -> ModuleReport raise WasmError
 
+pub fn decode_component(Bytes) -> ComponentReport raise ComponentError
+
 pub fn decode_module(Bytes) -> WasmModule raise WasmError
 
 pub fn diff_modules(Bytes, Bytes, top_k? : Int32) -> ModuleDiffReport raise WasmError
@@ -26,6 +28,10 @@ pub fn format_val_type(ValType) -> String
 pub fn generate_test_module(UInt64, config? : SmithConfig) -> WasmModule raise WasmError
 
 pub fn generate_test_wasm_bytes(UInt64, config? : SmithConfig) -> Bytes raise WasmError
+
+pub fn inspect_component(Bytes) -> ComponentReport raise ComponentError
+
+pub fn is_component_binary(Bytes) -> Bool
 
 pub fn opt_config(level? : OptLevel, converge? : Bool, max_rounds? : Int32, strip_custom? : Bool, keep_names? : Bool, enable_inline? : Bool?, enable_coalesce? : Bool?, enable_dae? : Bool?) -> OptConfig
 
@@ -91,6 +97,10 @@ pub fn print_wat_module(WasmModule) -> String raise WasmError
 
 pub fn rebuild_name_custom_section(WasmModule) -> Array[CustomSection]
 
+pub fn render_component_markdown(ComponentReport) -> String
+
+pub fn render_component_wit_summary(ComponentReport) -> String
+
 pub fn render_diff_markdown(ModuleDiffReport) -> String
 
 pub fn render_module_markdown(ModuleReport) -> String
@@ -109,6 +119,8 @@ pub fn smith_config(max_functions? : Int32, max_depth? : Int32, profile? : Smith
 
 pub fn validate_bytes(Bytes) -> Unit raise WasmError
 
+pub fn validate_component(Bytes) -> Unit raise ComponentError
+
 pub fn validate_module(WasmModule) -> Unit raise WasmError
 
 pub fn wasm_to_wat(Bytes) -> String raise WasmError
@@ -116,6 +128,14 @@ pub fn wasm_to_wat(Bytes) -> String raise WasmError
 pub fn wat_to_wasm(String) -> Bytes raise WatError
 
 // Errors
+#derive(@debug.Debug)
+pub suberror ComponentError {
+  ComponentDecodeError(Int32, String, String)
+}
+pub fn ComponentError::message(Self) -> String
+pub fn ComponentError::offset(Self) -> Int32
+pub fn ComponentError::section(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror WasmError {
   InvalidBinary(String)
@@ -162,6 +182,59 @@ pub(all) enum CompType {
 pub fn CompType::equal(Self, Self) -> Bool
 pub fn CompType::not_equal(Self, Self) -> Bool
 pub fn CompType::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct ComponentDependency {
+  offset : Int32
+  operation : String
+  kind : String
+  index : UInt32
+  name : String?
+  outer_depth : UInt32?
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct ComponentInterface {
+  name : String
+  kind : String
+  index : UInt32
+  signature : String
+  members : Array[ComponentMember]
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct ComponentMember {
+  name : String
+  kind : String
+  signature : String
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct ComponentReport {
+  offset : Int32
+  total_bytes : Int32
+  core_bytes : Int32
+  core_module_count : Int32
+  valid_core_modules : Int32
+  child_component_count : Int32
+  sections : Array[ComponentSection]
+  imports : Array[ComponentInterface]
+  exports : Array[ComponentInterface]
+  dependencies : Array[ComponentDependency]
+  core_modules : Array[EmbeddedCoreReport]
+  children : Array[ComponentReport]
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct ComponentSection {
+  id : Int32
+  kind : String
+  name : String?
+  offset : Int32
+  payload_offset : Int32
+  payload_bytes : Int32
+  count : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CustomSection {
@@ -210,6 +283,16 @@ pub(all) struct ElemSegment {
 pub fn ElemSegment::equal(Self, Self) -> Bool
 pub fn ElemSegment::not_equal(Self, Self) -> Bool
 pub fn ElemSegment::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct EmbeddedCoreReport {
+  offset : Int32
+  bytes : Int32
+  index : UInt32
+  valid : Bool
+  error : String?
+  report : ModuleReport
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Export {

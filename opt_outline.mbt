@@ -28,6 +28,8 @@ priv enum ParamSlotVal {
   SF32(UInt32)
   SF64(UInt64)
   SGlobal(UInt32, ValType)
+  SVector(Bytes)
+  SCall(UInt32, UInt32)
 }
 
 ///|
@@ -55,136 +57,113 @@ fn collect_imm_global_types(mod : WasmModule) -> Map[UInt32, ValType] {
 }
 
 ///|
+fn similar_slot(
+  instr : Instr,
+  globals : Map[UInt32, ValType],
+  call_types : Array[UInt32],
+) -> ParamSlotVal? {
+  match instr {
+    I32Const(v) => Some(SI32(v))
+    I64Const(v) => Some(SI64(v))
+    F32Const(v) => Some(SF32(v))
+    F64Const(v) => Some(SF64(v))
+    SimdV128Const(v) => Some(SVector(v))
+    GlobalGet(g) => globals.get(g).map(ty => SGlobal(g, ty))
+    Call(f) if f < call_types.length().reinterpret_as_uint() =>
+      Some(SCall(f, call_types[f.reinterpret_as_int()]))
+    _ => None
+  }
+}
+
+///|
 fn skeletonize_slots(
   instrs : Array[Instr],
-  imm_globals : Map[UInt32, ValType],
+  globals : Map[UInt32, ValType],
+  call_types : Array[UInt32],
   slots : Array[ParamSlotVal],
 ) -> Array[Instr] {
-  let out : Array[Instr] = []
-  for ins in instrs {
-    match ins {
-      I32Const(v) => {
-        slots.push(SI32(v))
-        out.push(I32Const(0))
+  instrs.map(ins => {
+    if similar_slot(ins, globals, call_types) is Some(slot) {
+      slots.push(slot)
+      match slot {
+        SI32(_) => I32Const(0)
+        SI64(_) => I64Const(0L)
+        SF32(_) => F32Const(0U)
+        SF64(_) => F64Const(0UL)
+        SVector(_) =>
+          SimdV128Const(
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+          )
+        SGlobal(_, _) => GlobalGet(0xffffffffU)
+        SCall(_, _) => Call(0xffffffffU)
       }
-      I64Const(v) => {
-        slots.push(SI64(v))
-        out.push(I64Const(0L))
-      }
-      F32Const(v) => {
-        slots.push(SF32(v))
-        out.push(F32Const(0U))
-      }
-      F64Const(v) => {
-        slots.push(SF64(v))
-        out.push(F64Const(0UL))
-      }
-      GlobalGet(g) =>
-        match imm_globals.get(g) {
-          Some(vt) => {
-            slots.push(SGlobal(g, vt))
-            // This sentinel is only encoded in the fingerprint. No valid
-            // global index can equal the maximum u32 (the vector count limit).
-            out.push(GlobalGet(0xffffffffU))
-          }
-          None => out.push(ins)
+    } else {
+      match ins {
+        Block(bt, b) =>
+          Block(bt, skeletonize_slots(b, globals, call_types, slots))
+        Loop(bt, b) =>
+          Loop(bt, skeletonize_slots(b, globals, call_types, slots))
+        If(bt, t, e) => {
+          let yes = skeletonize_slots(t, globals, call_types, slots)
+          If(bt, yes, skeletonize_slots(e, globals, call_types, slots))
         }
-      Block(bt, b) =>
-        out.push(Block(bt, skeletonize_slots(b, imm_globals, slots)))
-      Loop(bt, b) =>
-        out.push(Loop(bt, skeletonize_slots(b, imm_globals, slots)))
-      If(bt, t, e) =>
-        out.push(
-          If(
-            bt,
-            skeletonize_slots(t, imm_globals, slots),
-            skeletonize_slots(e, imm_globals, slots),
-          ),
-        )
-      TryTable(bt, cs, b) =>
-        out.push(TryTable(bt, cs, skeletonize_slots(b, imm_globals, slots)))
-      other => out.push(other)
+        TryTable(bt, cs, b) =>
+          TryTable(bt, cs, skeletonize_slots(b, globals, call_types, slots))
+        _ => ins
+      }
     }
-  }
-  out
+  })
 }
 
 ///|
 fn materialize_param_helper_body(
   instrs : Array[Instr],
-  imm_globals : Map[UInt32, ValType],
+  globals : Map[UInt32, ValType],
+  call_types : Array[UInt32],
   num_params : UInt32,
   shift : UInt32,
-  pos_to_param : Map[Int32, UInt32],
+  replacements : Map[Int32, Array[Instr]],
   cursor : Ref[Int32],
 ) -> Array[Instr] {
   let out : Array[Instr] = []
-  for ins in instrs {
-    match ins {
-      I32Const(_) | I64Const(_) | F32Const(_) | F64Const(_) => {
-        let idx = cursor.val
-        cursor.val = idx + 1
-        match pos_to_param.get(idx) {
-          Some(pidx) => out.push(LocalGet(pidx))
-          None => out.push(ins)
-        }
-      }
-      GlobalGet(g) if imm_globals.contains(g) => {
-        let idx = cursor.val
-        cursor.val = idx + 1
-        match pos_to_param.get(idx) {
-          Some(pidx) => out.push(LocalGet(pidx))
-          None => out.push(ins)
-        }
-      }
-      LocalGet(l) =>
-        out.push(LocalGet(if l >= num_params { l + shift } else { l }))
-      LocalSet(l) =>
-        out.push(LocalSet(if l >= num_params { l + shift } else { l }))
-      LocalTee(l) =>
-        out.push(LocalTee(if l >= num_params { l + shift } else { l }))
-      Block(bt, b) =>
-        out.push(
-          Block(
-            bt,
-            materialize_param_helper_body(
-              b, imm_globals, num_params, shift, pos_to_param, cursor,
-            ),
-          ),
-        )
-      Loop(bt, b) =>
-        out.push(
-          Loop(
-            bt,
-            materialize_param_helper_body(
-              b, imm_globals, num_params, shift, pos_to_param, cursor,
-            ),
-          ),
-        )
-      If(bt, t, e) =>
-        out.push(
-          If(
-            bt,
-            materialize_param_helper_body(
-              t, imm_globals, num_params, shift, pos_to_param, cursor,
-            ),
-            materialize_param_helper_body(
-              e, imm_globals, num_params, shift, pos_to_param, cursor,
-            ),
-          ),
-        )
-      TryTable(bt, cs, b) =>
-        out.push(
-          TryTable(
-            bt,
-            cs,
-            materialize_param_helper_body(
-              b, imm_globals, num_params, shift, pos_to_param, cursor,
-            ),
-          ),
-        )
-      other => out.push(other)
+  fn nested(body : Array[Instr]) -> Array[Instr] {
+    materialize_param_helper_body(
+      body, globals, call_types, num_params, shift, replacements, cursor,
+    )
+  }
+  fn shifted_local(idx : UInt32) -> UInt32 {
+    if idx >= num_params {
+      idx + shift
+    } else {
+      idx
     }
+  }
+  for ins in instrs {
+    if similar_slot(ins, globals, call_types) is Some(_) {
+      let pos = cursor.val
+      cursor.val += 1
+      if replacements.get(pos) is Some(body) {
+        for instr in body {
+          out.push(instr)
+        }
+        continue
+      }
+    }
+    out.push(
+      match ins {
+        LocalGet(l) => LocalGet(shifted_local(l))
+        LocalSet(l) => LocalSet(shifted_local(l))
+        LocalTee(l) => LocalTee(shifted_local(l))
+        Block(bt, b) => Block(bt, nested(b))
+        Loop(bt, b) => Loop(bt, nested(b))
+        If(bt, t, e) => {
+          let yes = nested(t)
+          If(bt, yes, nested(e))
+        }
+        TryTable(bt, cs, b) => TryTable(bt, cs, nested(b))
+        _ => ins
+      },
+    )
   }
   out
 }
@@ -192,31 +171,32 @@ fn materialize_param_helper_body(
 ///|
 fn slot_val_type(s : ParamSlotVal) -> ValType {
   match s {
-    SI32(_) => I32
+    SI32(_) | SCall(_, _) => I32
     SI64(_) => I64
     SF32(_) => F32
     SF64(_) => F64
     SGlobal(_, vt) => vt
+    SVector(_) => V128
   }
 }
 
 ///|
-fn slot_push_instr(s : ParamSlotVal) -> Instr {
-  match s {
+fn slot_argument(anchor : ParamSlotVal, slot : ParamSlotVal) -> Instr {
+  match slot {
     SI32(v) => I32Const(v)
     SI64(v) => I64Const(v)
     SF32(v) => F32Const(v)
     SF64(v) => F64Const(v)
     SGlobal(g, _) => GlobalGet(g)
+    SVector(v) => SimdV128Const(v)
+    SCall(_, _) => I32Const(if slot == anchor { 0 } else { 1 })
   }
 }
 
 ///|
 priv struct SimilarFuncEntry {
   def_idx : Int32
-  type_idx : UInt32
   body_bytes : Int32
-  skel_bytes : Bytes
   slots : Array[ParamSlotVal]
 }
 
@@ -235,18 +215,37 @@ fn has_tail_call(instrs : Array[Instr]) -> Bool {
 }
 
 ///|
-/// Pass 23a: Share structurally identical bodies through parameterized
-/// numeric literals and immutable globals. Keep thunks for observable
-/// functions and bypass them at single direct-only call sites.
+/// Share similar bodies while preserving observable function identities.
 pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
+  merge_similar_slots(mod, false)
+}
+
+///|
+fn pass_merge_similar_calls(mod : WasmModule) -> WasmModule {
+  merge_similar_slots(mod, true)
+}
+
+///|
+fn merge_similar_slots(mod : WasmModule, merge_calls : Bool) -> WasmModule {
   if mod.codes.length() < 2 {
     return mod
   }
   let flat_types = mod.flat_types()
   let imp_funcs = mod.imported_func_count()
   let imm_globals = collect_imm_global_types(mod)
+  let call_types : Array[UInt32] = []
+  if merge_calls {
+    for imp in mod.imports {
+      if imp.desc is Func(tid) {
+        call_types.push(tid)
+      }
+    }
+    for tid in mod.func_types {
+      call_types.push(tid)
+    }
+  }
 
-  let buckets : Map[String, Array[SimilarFuncEntry]] = Map([])
+  let buckets : Map[(UInt32, Bytes), Array[SimilarFuncEntry]] = Map([])
   for i, fb in mod.codes {
     let fidx = imp_funcs + i.reinterpret_as_uint()
     if has_self_ref_instrs(fb.body, fidx) {
@@ -258,29 +257,22 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
     }
     let tidx = mod.func_types[i]
     let slots : Array[ParamSlotVal] = []
-    let skel_body = skeletonize_slots(fb.body, imm_globals, slots)
+    let skel_body = skeletonize_slots(fb.body, imm_globals, call_types, slots)
     if slots.is_empty() {
       continue
     }
     let skel_bytes = encode_func_body({ locals: fb.locals, body: skel_body, })
-    let fp = bytes_hex_fingerprint(tidx, skel_bytes)
-    let entry : SimilarFuncEntry = {
-      def_idx: i,
-      type_idx: tidx,
-      body_bytes: raw_len,
-      skel_bytes,
-      slots,
-    }
-    match buckets.get(fp) {
+    let key = (tidx, skel_bytes)
+    let entry : SimilarFuncEntry = { def_idx: i, body_bytes: raw_len, slots, }
+    match buckets.get(key) {
       Some(arr) => arr.push(entry)
-      None => buckets[fp] = [entry]
+      None => buckets[key] = [entry]
     }
   }
 
   let new_groups = mod.type_groups.copy()
   let new_func_types = mod.func_types.copy()
   let new_codes = mod.codes.copy()
-  let mut next_tid = flat_types.length().reinterpret_as_uint()
   let mut any_merged = false
   let bypass : Map[UInt32, (Array[Instr], UInt32)] = Map([])
   let retained = collect_escaped_funcs(mod)
@@ -299,7 +291,7 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
         continue
       }
       let anchor = bucket[a]
-      let ti = anchor.type_idx.reinterpret_as_int()
+      let ti = mod.func_types[anchor.def_idx].reinterpret_as_int()
       if ti < 0 || ti >= flat_types.length() {
         continue
       }
@@ -308,151 +300,163 @@ pub fn pass_merge_similar_funcs(mod : WasmModule) -> WasmModule {
         _ => continue
       }
 
-      let peers : Array[Int32] = [a]
+      let group_idxs : Array[Int32] = [a]
+      let varying : Map[Int32, ParamSlotVal] = Map([])
       for b in (a + 1)..<bucket.length() {
         if used[b] {
           continue
         }
         let cand = bucket[b]
-        if cand.type_idx == anchor.type_idx &&
-          cand.slots.length() == anchor.slots.length() &&
-          cand.skel_bytes == anchor.skel_bytes {
-          let mut diffs = 0
-          let mut type_ok = true
-          for ci in 0..<anchor.slots.length() {
-            if cand.slots[ci] != anchor.slots[ci] {
-              if slot_val_type(cand.slots[ci]) !=
-                slot_val_type(anchor.slots[ci]) {
-                type_ok = false
-                break
-              }
-              diffs += 1
-              if diffs > 6 {
-                break
-              }
-            }
-          }
-          if type_ok && diffs >= 1 && diffs <= 6 {
-            peers.push(b)
-          }
+        if cand.slots.length() != anchor.slots.length() {
+          continue
         }
-      }
-      if peers.length() < 2 {
-        continue
-      }
-
-      let diff_pos : Array[Int32] = []
-      let first_peer = bucket[peers[1]]
-      for ci in 0..<anchor.slots.length() {
-        if first_peer.slots[ci] != anchor.slots[ci] {
-          diff_pos.push(ci)
-        }
-      }
-      if diff_pos.is_empty() || diff_pos.length() > 6 {
-        continue
-      }
-      let group_idxs : Array[Int32] = [a]
-      for pi in 1..<peers.length() {
-        let cand = bucket[peers[pi]]
+        let differences : Array[Int32] = []
         let mut ok = true
-        for ci in 0..<anchor.slots.length() {
-          if cand.slots[ci] != anchor.slots[ci] {
-            if !diff_pos.contains(ci) ||
-              slot_val_type(cand.slots[ci]) != slot_val_type(anchor.slots[ci]) {
+        for pos, slot in cand.slots {
+          let original = anchor.slots[pos]
+          if slot == original {
+            continue
+          }
+          if slot_val_type(slot) != slot_val_type(original) {
+            ok = false
+            break
+          }
+          if original is SCall(_, original_type) {
+            guard slot is SCall(_, other_type) && original_type == other_type else {
+              ok = false
+              break
+            }
+            if varying.get(pos) is Some(alternate) && alternate != slot {
               ok = false
               break
             }
           }
+          if !varying.contains(pos) {
+            differences.push(pos)
+          }
+          if differences.length() + varying.length() > 32 {
+            ok = false
+            break
+          }
         }
         if ok {
-          group_idxs.push(peers[pi])
+          for pos in differences {
+            varying[pos] = cand.slots[pos]
+          }
+          group_idxs.push(b)
         }
       }
-      let k = group_idxs.length()
-      if k < 2 {
-        continue
-      }
-      let d = diff_pos.length()
-      let mut before = 0
-      let mut thunk_literals = 0
-      for gi in group_idxs {
-        let ent = bucket[gi]
-        before += ent.body_bytes
-        for pos in diff_pos {
-          thunk_literals += instr_encoded_size(slot_push_instr(ent.slots[pos]))
-        }
-      }
-      let net_saved = before -
-        anchor.body_bytes -
-        k * (2 * ps.length() + 6) -
-        thunk_literals -
-        2 * d -
-        18
-      if net_saved < 12 {
+      if group_idxs.length() < 2 ||
+        varying.is_empty() ||
+        (merge_calls && !varying.iter().any(entry => entry.1 is SCall(_, _))) {
         continue
       }
 
-      let helper_ps = ps.copy()
-      for pos in diff_pos {
-        helper_ps.push(slot_val_type(anchor.slots[pos]))
-      }
-      let helper_tid = next_tid
-      next_tid += 1U
-      new_groups.push({
-        explicit_rec: false,
-        subtypes: [
-          {
-            is_final: true,
-            explicit_sub: false,
-            supers: [],
-            comp: Func(helper_ps, rs),
-          },
-        ],
-      })
-
-      let helper_fidx = imp_funcs + new_codes.length().reinterpret_as_uint()
       let num_p = ps.length().reinterpret_as_uint()
-      let pos_to_param : Map[Int32, UInt32] = Map([])
-      for di, pos in diff_pos {
-        pos_to_param[pos] = num_p + di.reinterpret_as_uint()
+      let replacements : Map[Int32, Array[Instr]] = Map([])
+      let helper_ps = ps.copy()
+      let argument_vectors : Array[Array[Instr]] = []
+      let positions = varying.keys().collect()
+      positions.sort()
+      for pos in positions {
+        let slot = anchor.slots[pos]
+        let ty = slot_val_type(slot)
+        let values = group_idxs.map(i => {
+          slot_argument(slot, bucket[i].slots[pos])
+        })
+        let mut column = argument_vectors.length()
+        for j, args in argument_vectors {
+          if helper_ps[ps.length() + j] == ty && args == values {
+            column = j
+            break
+          }
+        }
+        if column == argument_vectors.length() {
+          argument_vectors.push(values)
+          helper_ps.push(ty)
+        }
+        let get : Instr = LocalGet(num_p + column.reinterpret_as_uint())
+        if slot is SCall(original, tid) && varying[pos] is SCall(alternate, _) {
+          replacements[pos] = [
+            get,
+            If(TypeIdx(tid), [Call(alternate)], [Call(original)]),
+          ]
+        } else {
+          replacements[pos] = [get]
+        }
       }
+      if argument_vectors.length() > 16 {
+        continue
+      }
+
       let anchor_fb = mod.codes[anchor.def_idx]
-      let cursor : Ref[Int32] = { val: 0, }
       let helper_body = materialize_param_helper_body(
         anchor_fb.body,
         imm_globals,
+        call_types,
         num_p,
-        d.reinterpret_as_uint(),
-        pos_to_param,
-        cursor,
+        argument_vectors.length().reinterpret_as_uint(),
+        replacements,
+        { val: 0, },
       )
-      new_func_types.push(helper_tid)
-      new_codes.push({ locals: anchor_fb.locals, body: helper_body, })
-
-      // Keep the thunk out of tail-call cycles originally executed in
-      // constant stack space. These bodies already require tail-call support.
+      let helper = { locals: anchor_fb.locals, body: helper_body, }
+      let helper_fidx = imp_funcs + new_codes.length().reinterpret_as_uint()
+      // Preserve tail-call cycles and keep all observable thunks at their indices.
       let helper_call : Instr = if has_tail_call(anchor_fb.body) {
         ReturnCall(helper_fidx)
       } else {
         Call(helper_fidx)
       }
-      for gi in group_idxs {
-        used[gi] = true
+      let old_type_count = new_groups.length()
+      let helper_tid = find_or_add_func_type(new_groups, helper_ps, rs)
+      let type_size = BinWriter::sizer()
+      if old_type_count != new_groups.length() {
+        write_comp_type(type_size, Func(helper_ps, rs))
+      }
+      let helper_len = func_body_len(helper)
+      let mut saved = -helper_len -
+        uleb128_u32_len(helper_len.reinterpret_as_uint()) -
+        uleb128_u32_len(helper_tid) -
+        type_size.length()
+      let thunks : Array[(FuncBody, Array[Instr])] = []
+      for j, gi in group_idxs {
         let ent = bucket[gi]
-        let f = imp_funcs + ent.def_idx.reinterpret_as_uint()
-        let thunk_body : Array[Instr] = []
-        for pi in 0..<ps.length() {
-          thunk_body.push(LocalGet(pi.reinterpret_as_uint()))
-        }
-        let actuals = diff_pos.map(pos => slot_push_instr(ent.slots[pos]))
+        let actuals = argument_vectors.map(values => values[j])
+        let thunk_body = ps.mapi((i, _) => LocalGet(i.reinterpret_as_uint()))
         for arg in actuals {
           thunk_body.push(arg)
         }
-        if !retained.contains(f) && call_counts.get(f) == Some(1) {
-          bypass[f] = (actuals, helper_fidx)
-        }
         thunk_body.push(helper_call)
-        new_codes[ent.def_idx] = { locals: [], body: thunk_body, }
+        let thunk = { locals: [], body: thunk_body, }
+        let thunk_len = func_body_len(thunk)
+        saved += ent.body_bytes +
+          uleb128_u32_len(ent.body_bytes.reinterpret_as_uint()) -
+          thunk_len -
+          uleb128_u32_len(thunk_len.reinterpret_as_uint())
+        thunks.push((thunk, actuals))
+      }
+      if saved <= 6 {
+        if old_type_count != new_groups.length() {
+          ignore(new_groups.pop())
+        }
+        continue
+      }
+      new_codes.push(helper)
+      new_func_types.push(helper_tid)
+      for j, gi in group_idxs {
+        used[gi] = true
+        let ent = bucket[gi]
+        let (thunk, actuals) = thunks[j]
+        let f = imp_funcs + ent.def_idx.reinterpret_as_uint()
+        if !retained.contains(f) && call_counts.get(f) == Some(1) {
+          let old_call_bytes = instr_encoded_size(Call(f))
+          let bypass_bytes = instr_encoded_size(helper_call) +
+            actuals.fold(init=0, (size, ins) => size + instr_encoded_size(ins))
+          if bypass_bytes - old_call_bytes < func_body_len(thunk) {
+            bypass[f] = (actuals, helper_fidx)
+          }
+        }
+        new_codes[ent.def_idx] = thunk
       }
       any_merged = true
     }

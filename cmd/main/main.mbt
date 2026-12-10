@@ -2,6 +2,9 @@
 let usage : String =
   #|moon-wasm-opt parse <FILE.wat> --out <FILE.wasm> [--validate]
   #|moon-wasm-opt print <FILE.wasm> [--out FILE.wat]
+  #|moon-wasm-opt component inspect <FILE.wasm> [--format md|json] [--out FILE]
+  #|moon-wasm-opt component wit <FILE.wasm> [--out FILE]
+  #|moon-wasm-opt component validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt inspect <FILE.wasm> [--top-k N] [--format text|json|md|svg] [--out FILE]
   #|moon-wasm-opt disasm <FILE.wasm> --func <IDX_OR_NAME> [--out FILE]
@@ -485,6 +488,7 @@ async fn run(args : Array[String]) -> Int32 {
   match args.get(0) {
     Some("parse") => cmd_wat(args, true)
     Some("print") => cmd_wat(args, false)
+    Some("component") => cmd_component(args)
     Some("validate") => cmd_validate(args)
     Some("inspect") => cmd_inspect(args)
     Some("disasm") => cmd_disasm(args)

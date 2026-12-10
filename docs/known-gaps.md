@@ -1,17 +1,41 @@
 # Current coverage and remaining gaps
 
-The working tree uses package version `0.6.1`. Its optimizer, static validator, WAT tools, and size reports are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The working tree uses package version `0.6.1`. The optimizer, static core validator, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
 ## Same-host size and timing
 
-The same Windows x64 host ran each CLI five times after one warm-up. The table shows the median of the end-to-end wall time at `-Oz`.
+W6 and `2c02e5b` were built on the same Windows x64 host. Each timing is the end-to-end native CLI median of five runs after one warm-up. The three optimizers received identical input bytes for each comparison. [O1 and O2 timings and full corpus data](../README.md#实测验证结果)
 
-| Large fixture | Baseline B / ms | W4 B / ms | Binaryen v133 B / ms | Remaining gap B |
-|---|---:|---:|---:|---:|
-| `moonbit-self-cli-wasm.wasm` | 317,485 / 921.74 | 315,519 / 878.77 | 287,204 / 701.89 | 28,315 |
-| `moonbit-self-lib-wasmgc.wasm` | 164,618 / 711.66 | 158,887 / 611.82 | 150,256 / 515.69 | 8,631 |
+| Fixture (original B / defined functions) | Preset | 2c02e5b B / funcs / ms | W6 B / funcs / ms | Binaryen v133 B / funcs / ms |
+|---|---|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` (10,285 / 94) | `-Oz` | 8,125 / 55 / 28.69 | 7,967 / 58 / 32.16 | 6,928 / 43 / 55.21 |
+| `moonbit-kernel-wasmgc.wasm` (5,988 / 60) | `-Oz` | 4,665 / 38 / 20.04 | 4,574 / 39 / 19.77 | 4,180 / 26 / 40.00 |
+| `moonbit-self-cli-wasm.wasm` (419,023 / 1,446) | `-Oz` | 315,519 / 876 / 1125.97 | 294,459 / 1,051 / 919.62 | 287,204 / 691 / 759.56 |
+| `moonbit-self-lib-wasmgc.wasm` (204,727 / 857) | `-Oz` | 158,887 / 490 / 647.62 | 153,168 / 545 / 748.09 | 150,256 / 316 / 554.61 |
+| `moon-tla-wasm.wasm` (822,436 / 1,991) | `-Oz` | 629,592 / 1,341 / 2046.46 | 584,537 / 1,625 / 2389.96 | 593,526 / 1,082 / 1787.34 |
+| `moon-tla-wasm-gc.wasm` (353,022 / 1,406) | `-Oz` | 281,456 / 857 / 1254.98 | 273,833 / 964 / 1345.75 | 267,744 / 615 / 1333.77 |
+| `moon-zk-wasm.wasm` (536,404 / 1,606) | `-Oz` | 410,195 / 1,109 / 1067.78 | 374,116 / 1,333 / 1085.53 | 381,247 / 905 / 832.44 |
+| `moon-zk-wasm-gc.wasm` (19,909 / 175) | `-Oz` | 15,924 / 97 / 46.16 | 15,555 / 102 / 50.04 | 14,814 / 68 / 123.32 |
+| `moon-pprof-wasm.wasm` (639,246 / 1,847) | `-Oz` | 487,127 / 1,154 / 1351.02 | 453,945 / 1,420 / 1367.23 | 443,862 / 883 / 1122.42 |
+| `moon-pprof-wasm-gc.wasm` (183,640 / 794) | `-Oz` | 156,190 / 487 / 534.33 | 153,256 / 533 / 599.00 | 144,477 / 321 / 1185.15 |
 
-W4 saves 32,029 B across the ten `-Oz` outputs relative to `7d244da`. Binaryen still produces smaller files on all ten. W4 is closest on the TLA WasmGC probe at 5.30% above Binaryen. At `-O2`, W4 is faster than Binaryen on nine of ten artifacts and on every WasmGC artifact. The median of the ten per-artifact time changes from baseline is −1.94% at `-O2` and −5.03% at `-Oz`. The WasmGC self library takes 272.47 ms at `-O2`, 13.6% above its baseline, and the linear ZK artifact takes 1,300.33 ms at `-Oz`, 9.1% above its baseline.
+W6 saves 152,270 B at `-Oz` across the ten fixtures. The summed size gap to Binaryen v133 is 21,172 B, down from 173,442 B. W6 is faster than Binaryen on 8/10 fixtures at `-O2` and 4/10 at `-Oz`. The median per-fixture time change from `2c02e5b` is +0.08% at `-O2` and +7.82% at `-Oz`. The largest `-Oz` slowdown is 16.78% on `moon-tla-wasm.wasm`.
+
+The ledger totals each pass's signed changes across all rounds. Positive values are savings. Cleanup and index packing see different inputs after helpers and thunks are introduced, so differences in their totals also include pass interactions.
+
+| Pass | Linear self CLI 2c02e5b → W6 (B) | WasmGC self library 2c02e5b → W6 (B) |
+|---|---:|---:|
+| `merge-similar` | +6,480 → +7,489 | +492 → +492 |
+| `merge-similar-calls` | +0 → +3,951 | +0 → +196 |
+| `outline` | +0 → +0 | +0 → +0 |
+| `outline-sequences` | +0 → +15,843 | +0 → +6,036 |
+| `cfg-merge` | +490 → +510 | +385 → +385 |
+| `simplify-cfg` | +1,549 → +1,549 | +494 → +494 |
+| `const-fold+peephole` | +10,482 → +10,510 | +3,045 → +3,096 |
+| `local-opt` | +1,503 → +1,503 | +1,463 → +1,463 |
+| `module-dce` | +68,499 → +68,558 | +47,926 → +47,926 |
+| `pack-func-indices` | +2,809 → +3,069 | +2,310 → +1,752 |
+| `pack-type-indices` | +0 → +0 | +997 → +976 |
 
 ## Sprint W4 gap attribution
 
@@ -75,15 +99,15 @@ Struct inference has no direct byte entries on these ten inputs and is exercised
 - **Signatures.** The optimizer prunes interior arguments when it can isolate their producers at every call site. It can also fold uniform numeric arguments and prune discarded results, including multivalue results. It preserves effectful producers, indirect and exported signatures, and incoming tail-call signatures. Multi-value producers spanning argument positions and signatures shared with address-taken functions remain open.
 - **Inlining.** Single-use callees credit their encoded body and function-section entry after accounting for parameter bindings, local declarations and the caller body-length prefix. Processing callees before callers removes more of a call chain in one round. Stack-only sites retain the speed preset's one-byte allowance for multiply referenced callees. The size preset can consider larger callees. Try-table bodies, tail-calling callees and direct recursion cycles remain outside the inliner.
 - **WasmGC.** Private immutable struct fields can narrow to construction-site reference types. Single-target closure calls can be directized through private recursive groups and through mutable fields with no stores. Local subtyping requires definite assignment and non-null writes. Reachability removes unused declarations while preserving live `ref.func` and heap object identity. Global flow analysis across aliases, escaped type families, arrays and fields with post-construction stores, and scalar replacement of nonescaping allocations remain open.
-- **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. W4 discards selected unused structured results and merges consecutive branches with the same destination. Larger expression trees, value numbering across blocks and general multivalue control-flow reshaping remain open.
-- **Code layout.** Similar functions share numeric literals and immutable globals through helper parameters, and single direct calls can bypass thunks. The optimizer retains observable function identity. Trap outlining uses a linear suffix scan. The size preset packs WasmGC type indices subject to recursive group dependencies and measured encoded savings. General sequence outlining and global index packing remain opportunities for size reduction.
+- **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. W4 discards selected unused structured results and merges consecutive branches with the same destination. W6 removes bounded pure expressions whose results are dropped and lowers selected branch-only ifs to br_if. Value numbering across blocks and general multivalue control-flow reshaping remain open.
+- **Code layout.** Similar functions can share numeric and SIMD literals, immutable globals and two-way direct call dispatch with matching signatures. Identical argument vectors share a parameter. The optimizer preserves observable function identity and can bypass single-use private thunks. At `-Oz`, the outliner looks for repeated straight-line sequences, derives stack and local parameter types, and retains a rewrite after an exact size check and core binary validation. Control transfers and local writes delimit these regions. The size preset also packs WasmGC type indices subject to recursive group dependencies and measured encoded savings. Global index packing remains open.
 - **Constant expressions.** Immutable scalar and static reference globals can be propagated. Heap allocations keep their original identity. More extended constant expressions can be evaluated where the optimizer can preserve traps and identity.
 
 ## Static validation
 
 `validate_bytes(bytes)` validates binary encoding and module semantics. `validate_module(mod)` checks an in-memory module. Both APIs raise `WasmError` on the first error. The native CLI uses `moon-wasm-opt validate FILE.wasm --format json` for a JSON diagnostic and exits with `0` on acceptance or `1` on rejection. The browser tests the input and output locally with both the MoonBit validator and `WebAssembly.validate()`.
 
-The validator covers core instructions, WasmGC recursive groups and declared subtyping, tail calls, bulk memory, SIMD and relaxed SIMD, and current exception handling with `try_table` and `throw_ref`. It also checks 32-bit and 64-bit memory and table indices and multi-memory operands. The scope is core Wasm binaries. WAT text grammar, components, legacy exception opcodes, atomic instructions, and experimental encodings such as shared GC and custom page sizes are outside this validator. Function bodies have a 128 KiB binary limit, local declarations have a 50,000-local limit, and declared chains have a 63-level subtyping limit. Engine-specific resource limits outside these checks can differ.
+The validator covers core instructions, WasmGC recursive groups and declared subtyping, tail calls, bulk memory, SIMD and relaxed SIMD, and current exception handling with `try_table` and `throw_ref`. It also checks 32-bit and 64-bit memory and table indices and multi-memory operands. The scope is core Wasm binaries. WAT text grammar, component semantics, legacy exception opcodes, atomic instructions, and experimental encodings such as shared GC and custom page sizes are outside this validator. Function bodies have a 128 KiB binary limit, local declarations have a 50,000-local limit, and declared chains have a 63-level subtyping limit. Engine-specific resource limits outside these checks can differ.
 
 On spec snapshot `4be0857b2e017869ed4c1e7e834a08bdada5caf8`, all 266 WAST suites were examined with `wasm-tools 1.264.0`. Both validators accepted 2,555 legal modules and rejected 2,764 `assert_invalid` and 712 binary `assert_malformed` cases. There were zero binary verdict differences. The parser rejected 1,287 malformed WAT inputs before it could produce a binary, accepted four known malformed WAT inputs, and could not convert 12 legacy exception cases. The report records each case and source line in `demo/out/validate-spec-results.json`. [Spec results and parser exceptions](../README.md#3-官方-webassembly-规范对拍)
 
@@ -113,12 +137,20 @@ The oracle compares JS-visible numeric results and checks each multivalue compon
 
 ## Browser workbench acceptance
 
-Headless Edge 158.0.4370.61 and Chrome 158.0.8127.89 passed the same Playwright run against the locally served Pages assets. Both loaded all four built-in fixtures and checked input and output verdicts from the MoonBit validator and `WebAssembly.validate()`, the size report, and visible waterfall and treemap SVGs. A WAT edit assembled and optimized automatically, folding `40 + 2` to `42`. The malformed edit reported line 2, column 9. The page now declares an inline favicon to eliminate the observed `/favicon.ico` 404. Both browsers recorded zero console errors, console warnings, and uncaught page errors. [Browser acceptance script](../demo/playground_browser.js)
+Headless Edge 158.0.4370.61 and Chrome 158.0.8127.89 passed the same Playwright run against the locally served Pages assets. Both loaded all four built-in fixtures and checked input and output verdicts from the MoonBit validator and `WebAssembly.validate()`, the size report, and visible waterfall and treemap SVGs. A WAT edit assembled and optimized automatically, folding `40 + 2` to `42`. The malformed edit reported line 2, column 9. The page now declares an inline favicon to eliminate the observed `/favicon.ico` 404. The W6 run also uploads a component, reads its embedded module and WIT summary, rejects a truncated upload and returns to a Core sample. Both browsers recorded zero console errors, console warnings, and uncaught page errors. [Browser acceptance script](../demo/playground_browser.js)
 
-This run covers the built-in and WAT editor flows at a desktop viewport. File upload, export downloads, touch layouts, other browser engines and the deployed GitHub Pages URL are outside the acceptance run.
+This run covers the built-in and WAT editor flows at a desktop viewport. Export downloads, touch layouts, other browser engines and the deployed GitHub Pages URL are outside the acceptance run.
+
+## Component Model
+
+`decode_component(bytes)` and `inspect_component(bytes)` read the pre-standard version 0x0d, layer 1 binary. They handle section IDs 0–12, including the gated start and value encodings in the binary explainer. Each report includes absolute section offsets and payload sizes, nested components, core module bytes and validation results, and import, export, alias, instantiation and canonical ABI dependency edges. The WIT-style summary resolves names within interfaces and can show indexed type references for anonymous types. [Component binary format](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md)
+
+`moon-wasm-opt component inspect FILE.wasm --format json` returns the structured report. Its default format is Markdown. `component wit FILE.wasm` prints the interface summary. `component validate FILE.wasm --format json` applies structural, index and selected type-kind checks and validates each embedded core module with the MoonBit core validator. Errors carry an absolute offset, section name and message. The JSON inspect report can also include an embedded module's semantic validation error. Browser uploads are recognized by the binary header.
+
+Component parsing bounds nested component, type and value traversal at 64 levels. Full component subtype compatibility, canonical ABI signatures, resource lifetimes and value consumption semantics remain outside the structural validator. The summary is intended for inspection. Complete standalone WIT reconstruction, component text assembly, linking, execution and optimization remain open. The external oracle covers the encodings emitted in the fixtures by wasm-tools 1.264.0. Gated proposal encodings can differ between that release and the evolving explainer. [Component oracle](../demo/verify_component.py)
 
 ## Next work
 
-1. Extend expression and branch optimization across blocks and compare the byte gains on both self-hosting fixtures.
-2. Measure general sequence outlining and private allocation removal on the high-gap pprof and TLA artifacts.
+1. Extend branch and value optimization across blocks and compare the byte gains on both self-hosting fixtures.
+2. Measure private allocation removal on the high-gap pprof and TLA artifacts.
 3. Expand the corpus to cover host reference identity and WasmGC heap mutation across exception paths.

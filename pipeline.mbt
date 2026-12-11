@@ -572,7 +572,23 @@ pub fn optimize_bytes(
     }
     if config.enable_icf && icf_needed && (!prefer_speed || round == 1) {
       icf_needed = false
-      if run_module_pass("merge-funcs (ICF)", round, true, pass_merge_funcs) {
+      if run_module_pass("merge-funcs (ICF)", round, true, m => {
+          // Let the first two rounds expose inlining and signature edits.
+          // Later, fold chains of newly identical callers in one module pass.
+          if is_gc && config.level == Oz && round >= 3 {
+            let mut merged = m
+            for _ in round..<=limit {
+              let next = pass_merge_funcs(merged)
+              if physical_equal(next, merged) {
+                break
+              }
+              merged = next
+            }
+            merged
+          } else {
+            pass_merge_funcs(m)
+          }
+        }) {
         any_change = true
       }
     }
@@ -642,6 +658,28 @@ pub fn optimize_bytes(
     }
   }
 
+  if is_gc && config.level == Oz && config.enable_module_dce {
+    ignore(
+      run_module_pass(
+        "wasmgc-private-types", rounds_run, true, pass_private_types,
+      ),
+    )
+    if config.enable_wasmgc_gufa {
+      ignore(
+        run_module_pass("wasmgc-closed-fields", rounds_run, true, m => {
+          pass_wasmgc_gufa_closed(m, true)
+        }),
+      )
+    }
+    if config.enable_inline {
+      ignore(
+        run_module_pass("wasmgc-inline-signatures", rounds_run, true, m => {
+          pass_inline_gc_signatures(m, config)
+        }),
+      )
+    }
+  }
+
   // Post-convergence outlining & similar-function merging (never interferes with inline/ICF convergence)
   if config.enable_outline {
     let mut post_changed = false
@@ -658,9 +696,9 @@ pub fn optimize_bytes(
     if run_module_pass("outline", rounds_run, true, pass_outline) {
       post_changed = true
     }
-    if run_module_pass(
-        "outline-sequences", rounds_run, true, pass_outline_sequences,
-      ) {
+    if run_module_pass("outline-sequences", rounds_run, true, m => {
+        pass_outline_sequences(m, wide_gc=config.level == Oz)
+      }) {
       post_changed = true
     }
     if post_changed {
@@ -682,14 +720,12 @@ pub fn optimize_bytes(
     }
   }
 
-  let mut packed_bytes : Bytes? = None
   fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
     let packed = f(cur)
     if physical_equal(packed, cur) {
       return
     }
-    let candidate = encode_module(packed)
-    let packed_len = candidate.length()
+    let packed_len = encoded_module_size(packed)
     if packed_len < cur_len {
       let saved = cur_len - packed_len
       passes.push({
@@ -702,7 +738,6 @@ pub fn optimize_bytes(
       })
       cur = packed
       cur_len = packed_len
-      packed_bytes = Some(candidate)
     }
   }
   if config.enable_module_dce {
@@ -712,10 +747,7 @@ pub fn optimize_bytes(
     pack_indices("pack-type-indices", pass_pack_type_indices)
   }
 
-  let final_bytes = match packed_bytes {
-    Some(optimized) => optimized
-    None => if passes.is_empty() { bytes } else { encode_module(cur) }
-  }
+  let final_bytes = if passes.is_empty() { bytes } else { encode_module(cur) }
   let after_bytes = final_bytes.length()
   let saved_bytes = before_bytes - after_bytes
 

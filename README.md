@@ -58,33 +58,35 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   18. `opt-data` 裁剪主动 Data 段首尾的零字节，并拆分较长的零区间。
   19. `pack-func-indices` 按引用频次分配较短的函数索引，重写调用和引用，按全模块字节收益接受变更。
   20. `pack-type-indices` 在尺寸档按使用频度前移 WasmGC 类型，保持递归组完整和类型依赖顺序，只接受实际编码更小的模块。
+  21. `wasmgc-private-types` 在 `-Oz` 下拆分私有递归组的最小强连通分量，缩短无继承关系的私有类型头，再结合去重与 DCE 删除冗余类型。模块边界和动态类型检查涉及的组保留原有身份。
+  22. `wasmgc-closed-fields` 汇总私有封闭继承树的字段读写，收紧只读字段并裁剪未读尾部字段。`wasmgc-inline-signatures` 将可回收的函数体、Function 条目和独有签名纳入内联预算，并在清理后按实际编码体积验收。
 
 ## 实测验证结果
 
 ### 1. 十份真实语料的 -Oz 体积与耗时
 
-W6（`22e7177`）、W7 和 Binaryen v133 在同一台 Windows x64 主机上处理相同的输入字节。每项先预热一次，再取五次端到端 CLI 耗时的中位数。耗时包含进程启动、读入、优化和写出。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
+W8、W7（`1fa1308`）与 Binaryen v133 在同一台 Windows x64 主机上处理相同的输入字节。每项先预热一次，再取五次 CLI 端到端耗时的中位数。输入沿用 W7 语料并核对十份 SHA-256。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
 
-| 样本 | 原始 B | W6 B / ms | W7 B / ms | Binaryen v133 B / ms |
+| 样本 | 原始 B | W7 B / ms | W8 B / ms | Binaryen v133 B / ms |
 |---|---:|---:|---:|---:|
-| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 72.40 | 7,967 / 53.60 | 6,928 / 100.68 |
-| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,574 / 35.18 | 4,574 / 33.44 | 4,180 / 68.04 |
-| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1712.66 | 294,459 / 1539.28 | 287,204 / 1158.31 |
-| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 153,168 / 844.74 | 152,151 / 1102.91 | 150,256 / 832.67 |
-| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 4237.82 | 584,537 / 4415.65 | 593,526 / 2407.92 |
-| `moon-tla-wasm-gc.wasm` | 353,022 | 273,833 / 2166.34 | 269,417 / 2075.97 | 267,744 / 1631.68 |
-| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1861.60 | 374,116 / 1586.43 | 381,247 / 1060.73 |
-| `moon-zk-wasm-gc.wasm` | 19,909 | 15,555 / 87.66 | 15,465 / 64.38 | 14,814 / 156.46 |
-| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1691.90 | 453,945 / 1871.10 | 443,862 / 1252.95 |
-| `moon-pprof-wasm-gc.wasm` | 183,640 | 153,256 / 626.24 | 150,531 / 667.99 | 144,477 / 1277.67 |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 39.69 | 7,967 / 34.29 | 6,928 / 65.83 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,574 / 27.76 | 4,504 / 28.81 | 4,180 / 49.01 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1536.33 | 294,459 / 1642.47 | 287,204 / 865.53 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 152,151 / 930.13 | 150,240 / 1206.47 | 150,256 / 644.42 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 3866.12 | 584,537 / 3248.54 | 593,526 / 2813.55 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 269,417 / 2628.11 | 267,574 / 2621.56 | 267,744 / 2000.64 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 3060.92 | 374,116 / 2007.16 | 381,247 / 1436.07 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,465 / 70.62 | 15,133 / 75.83 | 14,814 / 194.68 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 2124.67 | 453,945 / 2167.94 | 443,862 / 1778.84 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 150,531 / 1257.93 | 148,602 / 576.73 | 144,477 / 2587.07 |
 
-W7 比 W6 再少 8,248 B，四份 WasmGC 缩小，六份持平。TLA WasmGC 距 v133 1,673 B（0.62%），自举 GC 库距 v133 1,895 B（1.26%）。两份线性样本保持体积优势，TLA 和 zk 分别比 v133 小 8,989 B 和 7,131 B。 [分段账单](docs/known-gaps.md#w7-size-drivers)
+W8 比 W7 共减少 6,085 B。TLA WasmGC 和自举 GC 库分别比 v133 小 170 B 和 16 B。线性 TLA 和 zk 分别保持 8,989 B 和 7,131 B 的优势。pprof WasmGC 与 v133 的差距从 6,054 B 收窄到 4,125 B。三份 WasmGC 样本的 Type 与 Function 段仍大于 v133。 [分段账单](docs/known-gaps.md#sprint-w8-size-accounting)
 
-W7 在 6/10 个样本上快于 W6，逐样本耗时变化的中位数为 -4.57%。十项耗时中位数的合计为 W6 13.337 s、W7 13.411 s、v133 9.947 s。W7 在 4/10 个样本上快于 v133。自举 GC 库和线性 TLA 的耗时仍需降低。
+十项耗时中位数合计 13.610 s，同批 W7 为 15.542 s，W7 原记录为 13.411 s。固定顺序下，自举 GC 库为 1206.47 ms，相对同批 W7 变化 +29.71%。交替顺序复测中，自举 GC 库为 741.61 ms，比同批 W7 快 8.68%，W6 原记录为 844.74 ms。十项中位数合计为 12.645 s，同批 W7 为 13.988 s。 [W7 逐 Pass 耗时画像](docs/known-gaps.md#w7-pass-profile)
 
 ### 2. 真实语料的运行校验
 
-四份仓库样本与三个同级 MoonBit 项目的六份 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。90/90 个产物通过 MoonBit、V8 和 wasm-tools 校验，84/90 个通过运行对拍。W6 与 W7 各通过 30/30。Binaryen v133 在两份内核的三个档位各出现一次导出函数身份差异。原始测量见 `demo/out/corpus/results.json` 与 `demo/out/benchmark.json`。 [语料脚本](demo/verify_corpus.py) [核心基准脚本](demo/benchmark.py)
+四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W8 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py)
 
 ### 3. 官方 WebAssembly 规范对拍
 

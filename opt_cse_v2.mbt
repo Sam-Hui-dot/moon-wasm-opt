@@ -343,8 +343,11 @@ fn hoist_repeated_exprs_seq(
   next_local : Ref[UInt32],
   new_locals : Array[ValType],
 ) -> Array[Instr] {
+  if next_local.val >= 124U || instrs.is_empty() {
+    return instrs
+  }
   let mut changed = false
-  let work : Array[Instr] = []
+  let work : Array[Instr] = Array(capacity=instrs.length())
   for ins in instrs {
     match ins {
       Block(bt, b) => {
@@ -528,7 +531,7 @@ fn hoist_repeated_exprs_seq(
       }
 
       // Select profitable non-overlapping candidates
-      let claimed = Array::make(seg_len, false)
+      let mut claimed : Array[Bool]? = None
       let first_tee : Map[Int32, UInt32] = Map([]) // end_idx (inclusive) -> tmp_local
       let replace_with_get : Map[Int32, (Int32, UInt32)] = Map([]) // start_idx -> (instr_len, tmp_local)
       let mut seg_changed = false
@@ -551,10 +554,12 @@ fn hoist_repeated_exprs_seq(
         let valid_pos : Array[Int32] = []
         for pos in arr {
           let mut overlap = false
-          for d in 0..<ilen {
-            if claimed[pos - seg_start + d] {
-              overlap = true
-              break
+          if claimed is Some(slots) {
+            for d in 0..<ilen {
+              if slots[pos - seg_start + d] {
+                overlap = true
+                break
+              }
             }
           }
           if !overlap {
@@ -565,12 +570,20 @@ fn hoist_repeated_exprs_seq(
         if vcnt < 2 || (vcnt - 1) * (sz - 2) - 4 < 2 {
           continue
         }
+        let slots = match claimed {
+          Some(slots) => slots
+          None => {
+            let slots = Array::make(seg_len, false)
+            claimed = Some(slots)
+            slots
+          }
+        }
         let tmp = next_local.val
         next_local.val += 1U
         new_locals.push(vt)
         for pi, pos in valid_pos {
           for d in 0..<ilen {
-            claimed[pos - seg_start + d] = true
+            slots[pos - seg_start + d] = true
           }
           if pi == 0 {
             first_tee[pos + ilen - 1] = tmp
@@ -657,7 +670,11 @@ fn cse_v2_func(
   let writes : Map[UInt32, Int32] = Map([])
   count_local_rw_v2(fb.body, reads, writes)
 
-  let b1 = sink_and_forward_seq(fb.body, num_params, reads, writes, mut_globals)
+  let b1 = if writes.is_empty() {
+    fb.body
+  } else {
+    sink_and_forward_seq(fb.body, num_params, reads, writes, mut_globals)
+  }
 
   let mut total_locals = num_params
   for ld in fb.locals {

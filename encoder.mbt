@@ -682,6 +682,13 @@ fn code_section_total_len(body_lens : Array[Int32]) -> Int32 {
 }
 
 ///|
+fn encoded_module_size(mod : WasmModule) -> Int32 {
+  encode_non_code_prefix_len(mod) +
+  code_section_total_len(mod.codes.map(func_body_len)) +
+  encode_non_code_suffix_len(mod)
+}
+
+///|
 fn encode_non_code_prefix_len(mod : WasmModule) -> Int32 {
   let out = BinWriter::sizer()
   write_module_prefix(mod, out)

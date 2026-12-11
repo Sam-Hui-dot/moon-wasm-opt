@@ -23,6 +23,12 @@ fn count_type_uses(seq : Array[Instr], add : (UInt32) -> Unit) -> Unit {
         count_type_uses(t, add)
         count_type_uses(e, add)
       }
+      SelectTyped(types) =>
+        for ty in types {
+          if ty is (Ref(ht) | RefNull(ht)) {
+            heap(ht)
+          }
+        }
       RefNull(ht)
       | RefCast(ht)
       | RefCastNull(ht)
@@ -61,6 +67,91 @@ fn count_type_uses(seq : Array[Instr], add : (UInt32) -> Unit) -> Unit {
       _ => ()
     }
   }
+}
+
+///|
+fn for_each_non_code_type_use(mod : WasmModule, add : (UInt32) -> Unit) -> Unit {
+  fn val(vt : ValType) -> Unit {
+    if vt is (Ref(Concrete(t)) | RefNull(Concrete(t))) {
+      add(t)
+    }
+  }
+  for imp in mod.imports {
+    match imp.desc {
+      Func(t) => add(t)
+      Global(gt) => val(gt.val_type)
+      Table(tt) => val(tt.elem_type)
+      Tag(tt) => add(tt.type_idx)
+      Mem(_) => ()
+    }
+  }
+  for table in mod.tables {
+    val(table.elem_type)
+    if table.init_expr is Some(init) {
+      count_type_uses(init, add)
+    }
+  }
+  for global_def in mod.globals {
+    val(global_def.global_type.val_type)
+    count_type_uses(global_def.init, add)
+  }
+  for tag in mod.tags {
+    add(tag.type_idx)
+  }
+  for element in mod.elements {
+    if element.ref_type is Some(ty) {
+      val(ty)
+    }
+    if element.offset is Some(offset) {
+      count_type_uses(offset, add)
+    }
+    for init in element.init_exprs {
+      count_type_uses(init, add)
+    }
+  }
+  for data in mod.datas {
+    if data.offset is Some(offset) {
+      count_type_uses(offset, add)
+    }
+  }
+}
+
+///|
+fn unique_function_type_sizes(mod : WasmModule) -> Array[Int32] {
+  let count = mod.total_type_count().reinterpret_as_int()
+  let uses = Array::make(count, 0)
+  fn add(t : UInt32) -> Unit {
+    let i = t.reinterpret_as_int()
+    if i >= 0 && i < count {
+      uses[i] += 1
+    }
+  }
+  mod.func_types.each(add)
+  for_each_non_code_type_use(mod, add)
+  for fb in mod.codes {
+    for lg in fb.locals {
+      if lg.val_type is (Ref(Concrete(t)) | RefNull(Concrete(t))) {
+        add(t)
+      }
+    }
+    count_type_uses(fb.body, add)
+  }
+  for group in mod.type_groups {
+    for st in group.subtypes {
+      for_each_subtype_ref(st, add)
+    }
+  }
+  let sizes = Array::make(count, 0)
+  let mut i = 0
+  for group in mod.type_groups {
+    if group.subtypes is [st] && uses[i] == 1 && st.comp is Func(_) {
+      let w = BinWriter::sizer()
+      write_sub_type(w, st)
+      sizes[i] = w.length() + (if group.explicit_rec { 2 } else { 0 })
+    }
+    i += group.subtypes.length()
+  }
+  sizes
 }
 
 ///|

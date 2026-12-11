@@ -30,6 +30,7 @@ fn collect_escaped_types(
   mod : WasmModule,
   flat_types : Array[SubType],
   protect_recursive~ : Bool = true,
+  protect_subtyping~ : Bool = true,
 ) -> Set[UInt32] {
   let escaped : Set[UInt32] = Set([])
   let type_count = flat_types.length()
@@ -99,12 +100,11 @@ fn collect_escaped_types(
     }
   }
   // Also mark any type actually involved in subtyping (has supers or is a super of another type)
-  for i, st in flat_types {
-    let tid = i.reinterpret_as_uint()
-    if !st.supers.is_empty() {
-      escaped.insert(tid)
-      for sup in st.supers {
-        escaped.insert(sup)
+  if protect_subtyping {
+    for i, st in flat_types {
+      if !st.supers.is_empty() {
+        escaped.insert(i.reinterpret_as_uint())
+        st.supers.each(sup => escaped.insert(sup))
       }
     }
   }
@@ -156,7 +156,12 @@ fn collect_escaped_types(
     for i, st in flat_types {
       let tid = i.reinterpret_as_uint()
       if !escaped.contains(tid) {
-        continue
+        if !protect_subtyping && st.supers.any(sup => escaped.contains(sup)) {
+          escaped.insert(tid)
+          progress = true
+        } else {
+          continue
+        }
       }
       let before = escaped.length()
       for sup in st.supers {
@@ -348,6 +353,14 @@ fn rewrite_pruned_struct_instrs(
 ///|
 /// Pass 18: WasmGC whole-program write-only trailing struct field pruning and read-only mutable field tightening.
 pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
+  pass_wasmgc_gufa_closed(mod, false)
+}
+
+///|
+fn pass_wasmgc_gufa_closed(
+  mod : WasmModule,
+  closed_families : Bool,
+) -> WasmModule {
   if mod.type_groups.is_empty() || mod.codes.is_empty() {
     return mod
   }
@@ -367,7 +380,15 @@ pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
     return mod
   }
 
-  let escaped = collect_escaped_types(mod, flat_types)
+  let escaped = collect_escaped_types(
+    mod,
+    flat_types,
+    protect_subtyping=!closed_families,
+    protect_recursive=!closed_families,
+  )
+  if escaped.length() == flat_types.length() {
+    return mod
+  }
   let read_fields : Set[UInt64] = Set([])
   let written_fields : Set[UInt64] = Set([])
   let init_struct_news : Set[UInt32] = Set([])
@@ -423,6 +444,60 @@ pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
     )
   }
 
+  // Fields inherited from a supertype occupy the same slot in every
+  // descendant. Aggregate all reads and writes at the declaring slot,
+  // including accesses through a sibling's or ancestor's static type.
+  let slot_owners : Array[Array[UInt32]] = []
+  if closed_families {
+    for i, st in flat_types {
+      match st.comp {
+        Struct(fields) => {
+          let inherited = if st.supers is [parent] {
+            slot_owners.get(parent.reinterpret_as_int()).unwrap_or([])
+          } else {
+            []
+          }
+          slot_owners.push(
+            Array::makei(fields.length(), j => {
+              inherited.get(j).unwrap_or(i.reinterpret_as_uint())
+            }),
+          )
+        }
+        _ => slot_owners.push([])
+      }
+    }
+  }
+  fn field_key(t : UInt32, f : Int32) -> UInt64 {
+    let owner = match slot_owners.get(t.reinterpret_as_int()) {
+      Some(owners) => owners.get(f).unwrap_or(t)
+      None => t
+    }
+    (owner.to_uint64() << 32) | f.reinterpret_as_uint().to_uint64()
+  }
+  if closed_families {
+    // Treat constant-expression construction as observing every slot.
+    // Rewriting its argument producers would violate const-expression rules.
+    for t in init_struct_news {
+      if slot_owners.get(t.reinterpret_as_int()) is Some(owners) {
+        for i in 0..<owners.length() {
+          read_fields.insert(field_key(t, i))
+        }
+      }
+    }
+    for key in read_fields.to_array() {
+      let t = (key >> 32).to_uint()
+      if slot_owners.get(t.reinterpret_as_int()) is Some(_) {
+        read_fields.insert(field_key(t, key.to_uint().reinterpret_as_int()))
+      }
+    }
+    for key in written_fields.to_array() {
+      let t = (key >> 32).to_uint()
+      if slot_owners.get(t.reinterpret_as_int()) is Some(_) {
+        written_fields.insert(field_key(t, key.to_uint().reinterpret_as_int()))
+      }
+    }
+  }
+
   let new_field_counts : Map[UInt32, Int32] = Map([])
   let old_field_counts : Map[UInt32, Int32] = Map([])
   let new_groups : Array[RecGroup] = []
@@ -440,10 +515,16 @@ pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
           let orig_len = fs.length()
           // 1. Prune trailing never-read fields (only if StructNew is not used in constant init exprs)
           let mut keep_len = orig_len
+          let min_len = if st.supers is [super_id] &&
+            flat_types.get(super_id.reinterpret_as_int())
+            is Some({ comp: Struct(super_fields), .. }) {
+            new_field_counts.get(super_id).unwrap_or(super_fields.length())
+          } else {
+            0
+          }
           if !init_struct_news.contains(cur_tid) {
-            while keep_len > 0 {
-              let fkey = (cur_tid.to_uint64() << 32) |
-                (keep_len - 1).reinterpret_as_uint().to_uint64()
+            while keep_len > min_len {
+              let fkey = field_key(cur_tid, keep_len - 1)
               if !read_fields.contains(fkey) {
                 keep_len -= 1
               } else {
@@ -456,8 +537,7 @@ pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
           let mut local_change = keep_len < orig_len
           for fi in 0..<keep_len {
             let f = fs[fi]
-            let fkey = (cur_tid.to_uint64() << 32) |
-              fi.reinterpret_as_uint().to_uint64()
+            let fkey = field_key(cur_tid, fi)
             if f.mutable && !written_fields.contains(fkey) {
               local_change = true
               new_fs.push({ storage: f.storage, mutable: false, })
@@ -503,5 +583,14 @@ pub fn pass_wasmgc_gufa(mod : WasmModule) -> WasmModule {
     mod.codes
   }
 
-  { ..mod, type_groups: new_groups, codes: new_codes, }
+  let candidate = { ..mod, type_groups: new_groups, codes: new_codes, }
+  if closed_families {
+    if encoded_module_size(candidate) > encoded_module_size(mod) {
+      return mod
+    }
+    validate_module(candidate) catch {
+      _ => return mod
+    }
+  }
+  candidate
 }

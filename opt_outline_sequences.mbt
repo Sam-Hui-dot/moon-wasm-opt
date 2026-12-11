@@ -100,6 +100,7 @@ fn outline_windows(
 ) -> Array[Array[OutlineLocation]] {
   let repeated : Array[Array[OutlineLocation]] = []
   let factor = 0x9e3779b185ebca87UL
+  let mut repeated_prefixes : Array[Array[Bool]]? = None
   // Keep a single index per fingerprint. Nonnegative entries name the first
   // occurrence, and negative entries name a group in discovery order.
   for width in widths {
@@ -150,11 +151,11 @@ fn outline_windows(
           }
         }
         if contiguous >= width {
-          let location : OutlineLocation = {
-            region,
-            start: i + 1 - width,
-            width,
+          let start = i + 1 - width
+          if repeated_prefixes is Some(positions) && !positions[region][start] {
+            continue
           }
+          let location : OutlineLocation = { region, start, width, }
           match index.get(hash) {
             Some(slot) if slot < 0 => repeated[-slot - 1].push(location)
             Some(slot) => {
@@ -168,6 +169,17 @@ fn outline_windows(
           }
         }
       }
+    }
+    // Every repeated long window also has a repeated shortest prefix.
+    // Avoid inserting starts which could only make singleton entries.
+    if !gc_only && widths.length() > 1 && repeated_prefixes is None {
+      let positions = tokens.map(seq => Array::make(seq.length(), false))
+      for locations in repeated {
+        for location in locations {
+          positions[location.region][location.start] = true
+        }
+      }
+      repeated_prefixes = Some(positions)
     }
   }
   repeated.sort_by((a, b) => {
@@ -446,7 +458,10 @@ fn outline_claim(region : OutlineRegion, site : OutlineLocation) -> Unit {
 }
 
 ///|
-fn pass_outline_sequences(mod : WasmModule) -> WasmModule {
+fn pass_outline_sequences(
+  mod : WasmModule,
+  wide_gc~ : Bool = false,
+) -> WasmModule {
   guard mod.codes.length() >= 2 && outline_context(mod) is Some(ctx) else {
     return mod
   }
@@ -479,9 +494,24 @@ fn pass_outline_sequences(mod : WasmModule) -> WasmModule {
       region.seq.map(outline_token)
     }
   })
-  let windows = outline_windows(regions, tokens, [8, 16, 32], false)
+  let widths = if is_gc && wide_gc {
+    [8, 12, 16, 24, 32, 48]
+  } else {
+    [8, 16, 32]
+  }
+  let windows = outline_windows(regions, tokens, widths, false)
   if is_gc {
-    for short in outline_windows(regions, tokens, [5], true) {
+    for
+      short in outline_windows(
+        regions,
+        tokens,
+        if wide_gc {
+          [5, 6, 7]
+        } else {
+          [5]
+        },
+        true,
+      ) {
       windows.push(short)
     }
   }
@@ -600,12 +630,18 @@ fn pass_outline_sequences(mod : WasmModule) -> WasmModule {
     codes.push(helper)
   }
   let candidate = { ..mod, type_groups: groups, func_types, codes, }
+  let original_lens = mod.codes.map(func_body_len)
+  let candidate_lens = codes.mapi((i, fb) => {
+    if i < mod.codes.length() && physical_equal(fb.body, mod.codes[i].body) {
+      original_lens[i]
+    } else {
+      func_body_len(fb)
+    }
+  })
   let original_size = encode_non_code_prefix_len(mod) +
-    encode_non_code_suffix_len(mod) +
-    code_section_total_len(mod.codes.map(func_body_len))
+    code_section_total_len(original_lens)
   let candidate_size = encode_non_code_prefix_len(candidate) +
-    encode_non_code_suffix_len(candidate) +
-    code_section_total_len(codes.map(func_body_len))
+    code_section_total_len(candidate_lens)
   if candidate_size >= original_size {
     return mod
   }

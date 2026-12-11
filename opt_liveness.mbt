@@ -178,6 +178,9 @@ fn prop_copies_seq(
   fn invalidate(x : UInt32) -> Unit {
     aliases.remove(x)
     consts.remove(x)
+    if aliases.is_empty() {
+      return
+    }
     let to_drop : Array[UInt32] = []
     for k, v in aliases {
       if v == x {
@@ -255,6 +258,8 @@ fn prop_copies_seq(
         }
         out.push(TryTable(bt, cs, nb))
       }
+      LocalGet(_) if aliases.is_empty() && consts.is_empty() =>
+        out.push(raw_ins)
       LocalGet(x) =>
         match consts.get(x) {
           Some(c_ins) =>
@@ -455,7 +460,7 @@ fn backward_liveness_dse(
         }
       }
       Block(bt, body) => {
-        let exit_live = live.clone()
+        let exit_live = live
         label_stack.push(exit_live)
         let (lb, new_body) = backward_liveness_dse(
           body, exit_live, label_stack, catch_live, catch_active, empty_bs, local_types,
@@ -474,14 +479,14 @@ fn backward_liveness_dse(
         }
       }
       If(bt, then_b, else_b) => {
-        let exit_live = live.clone()
+        let exit_live = live
         label_stack.push(exit_live)
         let (lt, new_t) = backward_liveness_dse(
           then_b, exit_live, label_stack, catch_live, catch_active, empty_bs, local_types,
           all_reads, rewrite,
         )
         let (le, new_e) = if else_b.is_empty() {
-          (exit_live.clone(), else_b)
+          (exit_live, else_b)
         } else {
           backward_liveness_dse(
             else_b, exit_live, label_stack, catch_live, catch_active, empty_bs, local_types,
@@ -489,8 +494,12 @@ fn backward_liveness_dse(
           )
         }
         ignore(label_stack.pop())
-        live.copy_from(lt)
-        live.union_into(le)
+        if else_b.is_empty() {
+          live.union_into(lt)
+        } else {
+          live.copy_from(lt)
+          live.union_into(le)
+        }
         if catch_active {
           live.union_into(catch_live)
         }
@@ -502,7 +511,7 @@ fn backward_liveness_dse(
         }
       }
       Loop(bt, body) => {
-        let exit_live = live.clone()
+        let exit_live = live
         let head_live = LocalBitSet::new(num_words)
         let mut converged = false
         for _ in 0..<64 {
@@ -541,7 +550,7 @@ fn backward_liveness_dse(
         }
       }
       TryTable(bt, catches, body) => {
-        let exit_live = live.clone()
+        let exit_live = live
         let inner_catch = catch_live.clone()
         for c in catches {
           let lbl = match c {
@@ -593,6 +602,25 @@ fn backward_liveness_dse(
 }
 
 ///|
+fn has_local_write(seq : Array[Instr]) -> Bool {
+  for op in seq {
+    match op {
+      LocalSet(_) | LocalTee(_) => return true
+      Block(_, body) | Loop(_, body) | TryTable(_, _, body) =>
+        if has_local_write(body) {
+          return true
+        }
+      If(_, yes, no) =>
+        if has_local_write(yes) || has_local_write(no) {
+          return true
+        }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 fn pass_local_dse_dirty(
   mod : WasmModule,
   dirty : Array[Bool]?,
@@ -610,7 +638,7 @@ fn pass_local_dse_dirty(
       Some(d) => d[i]
       None => true
     }
-    if run {
+    if run && has_local_write(fb.body) {
       match build_func_local_types(mod, i, flat_types) {
         None => new_codes.push(fb)
         Some((_, local_types)) => {
@@ -622,7 +650,9 @@ fn pass_local_dse_dirty(
           let num_words = (total + 63) / 64
           let body1 = prop_copies_seq(fb.body, local_types)
           let all_reads = LocalBitSet::new(num_words)
-          collect_all_local_reads_bs(body1, all_reads)
+          if local_types.any(is_non_null_valtype) {
+            collect_all_local_reads_bs(body1, all_reads)
+          }
           let empty_bs = LocalBitSet::new(num_words)
           let label_stack : Array[LocalBitSet] = [empty_bs]
           let (_, body2) = backward_liveness_dse(
@@ -825,7 +855,7 @@ fn backward_liveness_interf(
         }
       }
       Block(_, body) => {
-        let exit_live = live.clone()
+        let exit_live = live
         label_stack.push(exit_live)
         live.copy_from(
           backward_liveness_interf(
@@ -839,7 +869,7 @@ fn backward_liveness_interf(
         }
       }
       If(_, then_b, else_b) => {
-        let exit_live = live.clone()
+        let exit_live = live
         label_stack.push(exit_live)
         let lt = backward_liveness_interf(
           then_b, exit_live, label_stack, catch_live, catch_active, empty_bs, record,
@@ -854,14 +884,18 @@ fn backward_liveness_interf(
           )
         }
         ignore(label_stack.pop())
-        live.copy_from(lt)
-        live.union_into(le)
+        if else_b.is_empty() {
+          live.union_into(lt)
+        } else {
+          live.copy_from(lt)
+          live.union_into(le)
+        }
         if catch_active {
           live.union_into(catch_live)
         }
       }
       Loop(_, body) => {
-        let exit_live = live.clone()
+        let exit_live = live
         let head_live = LocalBitSet::new(num_words)
         let mut converged = false
         for _ in 0..<64 {
@@ -895,7 +929,7 @@ fn backward_liveness_interf(
         }
       }
       TryTable(_, catches, body) => {
-        let exit_live = live.clone()
+        let exit_live = live
         let inner_catch = catch_live.clone()
         for c in catches {
           let lbl = match c {
@@ -1131,7 +1165,7 @@ fn pass_coalesce_locals_dirty(
       Some(d) => d[i]
       None => true
     }
-    if run {
+    if run && !fb.locals.is_empty() {
       match build_func_local_types(mod, i, flat_types) {
         None => new_codes.push(fb)
         Some((pcnt, local_types)) => {

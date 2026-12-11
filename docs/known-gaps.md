@@ -2,6 +2,128 @@
 
 The working tree uses package version `0.6.1`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W8 same-host measurements
+
+W7 and W8 were measured again on Windows x64 with Node.js 24.14.1, wasm-tools 1.264.0 and the same Binaryen v133 flags. The six sibling build artifacts came from the pinned W7 corpus because the current sibling checkouts have moved. All ten input SHA-256 hashes match the W7 manifest. Each timing is the median of five native CLI runs after one warm-up. The raw timings and hashes are in `demo/out/corpus/results.json`.
+
+| Fixture | Input B | W7 B / ms | W8 B / ms | Binaryen v133 B / ms |
+|---|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 39.69 | 7,967 / 34.29 | 6,928 / 65.83 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,574 / 27.76 | 4,504 / 28.81 | 4,180 / 49.01 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1536.33 | 294,459 / 1642.47 | 287,204 / 865.53 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 152,151 / 930.13 | 150,240 / 1206.47 | 150,256 / 644.42 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 3866.12 | 584,537 / 3248.54 | 593,526 / 2813.55 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 269,417 / 2628.11 | 267,574 / 2621.56 | 267,744 / 2000.64 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 3060.92 | 374,116 / 2007.16 | 381,247 / 1436.07 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,465 / 70.62 | 15,133 / 75.83 | 14,814 / 194.68 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 2124.67 | 453,945 / 2167.94 | 443,862 / 1778.84 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 150,531 / 1257.93 | 148,602 / 576.73 | 144,477 / 2587.07 |
+
+The summed medians are 13.610 s for W8, 15.542 s for the same-batch W7 rerun and 12.436 s for v133. The historical W7 measurement was 13.411 s. The self library recorded 1206.47 ms, with a +29.71% change from the same-batch W7 sample and a +42.82% change from the historical W6 result. W8 saved 6,085 B across the corpus. All 90 outputs passed MoonBit, V8 and wasm-tools validation, and W8 matched the input in all 30 runtime comparisons. The comparison recorded 6 Binaryen export-identity mismatches on the two kernel fixtures.
+
+The separate timing run rotated optimizer order on each repetition to reduce the effect of clock-speed and host-load drift. Its summed medians were 13.988 s for W7, 12.645 s for W8 and 11.503 s for v133. Raw samples are in `demo/out/corpus/w8-rotating-order.json`.
+
+| Rotating-order fixture | W7 | W8 | v133 |
+|---|---:|---:|---:|
+| Self library WasmGC | 812.11 ms | 741.61 ms | 671.86 ms |
+
+## Sprint W8 size accounting
+
+The Type section gap was primarily a function signature gap. The following counts come from the W7 and v133 binaries at `-Oz`. Function, struct and array entries are counted separately. Group counts include implicit singletons, and explicit `rec` counts come from the encoded headers. Unreferenced private types exclude instruction, declaration and type-dependency reachability, with group membership excluded from the reachability graph. Same-shape counts compare composite structure and field mutability with exact reference operands, except a reference to the type itself. They identify candidates and include types whose nominal differences remain significant. [Section analysis script](../demo/profile_w8.py)
+
+| Fixture and optimizer | Type entries func / struct / array | Groups total / explicit / max members | Unreferenced private | `sub` / `sub final` | Same shape func / struct / array |
+|---|---:|---:|---:|---:|---:|
+| TLA WasmGC W7 | 844 / 370 / 69 | 1,244 / 31 / 10 | 0 | 90 / 61 | 3 / 3 / 0 |
+| TLA WasmGC v133 | 520 / 357 / 67 | 905 / 31 / 10 | 5 | 90 / 61 | 10 / 3 / 0 |
+| Self library WasmGC W7 | 476 / 173 / 45 | 674 / 12 / 10 | 0 | 23 / 25 | 1 / 4 / 0 |
+| Self library WasmGC v133 | 262 / 157 / 41 | 440 / 12 / 10 | 5 | 23 / 25 | 3 / 4 / 0 |
+| pprof WasmGC W7 | 487 / 181 / 40 | 687 / 13 / 10 | 0 | 25 / 37 | 1 / 2 / 0 |
+| pprof WasmGC v133 | 282 / 167 / 37 | 465 / 13 / 10 | 2 | 25 / 34 | 8 / 2 / 0 |
+
+Instrumented W7 builds trace the original function indices through outlining, ICF, DCE and packing. The resulting counts are in `demo/out/w7-function-provenance.json`. Single-use counts track direct call sites, exclude exported or address-taken definitions and identify the subset with at most 12 printed instruction lines. These counts are candidates for review. Exact inlining also depends on recursion, argument bindings and encoded size.
+
+| Fixture | W7 / v133 definitions | W7 sequence helpers | W7 similar thunks / helpers | W7 cold outline helpers | W7 single-use / small single-use |
+|---|---:|---:|---:|---:|---:|
+| TLA WasmGC | 1,032 / 615 | 173 | 13 / 15 | 1 | 228 / 26 |
+| Self library WasmGC | 568 / 316 | 76 | 5 / 4 | 0 | 162 / 13 |
+| pprof WasmGC | 567 / 321 | 79 | 3 / 5 | 3 | 157 / 10 |
+
+Pre-existing definitions account for the rest of the gap after removing those categories from W7's definition counts. On the three modules, v133 retained no definition in the private direct single-use category. W8 removed 124, 97 and 90 function type entries and 139, 119 and 111 definitions respectively.
+
+| Fixture | Type B W7 → W8 / v133 | Function B W7 → W8 / v133 | Code B W7 → W8 / v133 | Total W8 − v133 B |
+|---|---:|---:|---:|---:|
+| TLA WasmGC | 12,809 → 11,729 / 9,753 | 2,034 → 1,756 / 1,197 | 233,753 → 233,268 / 235,997 | −170 |
+| Self library WasmGC | 6,287 → 5,462 / 4,207 | 1,113 → 878 / 627 | 131,581 → 130,730 / 132,251 | −16 |
+| pprof WasmGC | 6,486 → 5,660 / 4,458 | 1,107 → 884 / 634 | 131,461 → 130,575 / 127,898 | +4,125 |
+
+The Type and Function sections remain larger than v133 on all three fixtures. Smaller Code sections put the two target modules below v133 in total bytes. The pprof gap moved from 6,054 B to 4,125 B, with 2,677 B of remaining Code difference.
+
+The ledger below reports direct encoded savings at each pass. The late inlining entry includes its local cleanup, dead-argument analysis and DCE. Outlining sees different inputs after inlining, so differences between the W7 and W8 ledgers include interactions.
+
+| `-Oz` pass | TLA WasmGC B | Self library WasmGC B | pprof WasmGC B |
+|---|---:|---:|---:|
+| `wasmgc-private-types` | 0 | 0 | 0 |
+| `wasmgc-closed-fields` | 0 | 0 | 23 |
+| `wasmgc-inline-signatures` | 2,134 | 1,879 | 1,585 |
+| `outline-sequences` | 13,203 | 7,325 | 5,580 |
+| `pack-type-indices` | 3,677 | 965 | 1,510 |
+
+The SCC rewrite keeps complete groups reached from the interface or from concrete casts and typed calls. It also checks the new canonical classes for collisions with those groups before deduplication. Singleton closed types can use the implicit final form once there are no declared descendants. Dependency-first canonicalization uses the already canonicalized predecessor keys, so exact group deduplication reaches closure in one traversal. The rewrite reclaims dead groups and checks encoded size and binary semantics before acceptance. The three main corpus outputs produced no direct savings from this pass, consistent with the low count of same-shape candidates and the observed group constraints.
+
+Closed struct families share read/write information by inherited slot. The optimizer can tighten mutable fields and prune unread trailing fields, including when uses name a supertype or a descendant. Boundary-reachable families and aliased types remain protected. The non-trailing field remapping and constant propagation in `wasmgc-type-refine` retain their stricter protection of inheritance. Type changes must preserve existing recursive type equivalences.
+
+## W7 pass profile
+
+W6 and W7 were built with monotonic timers around pass execution and byte accounting. Each entry sums all rounds, then takes the median of five runs after warm-up. Percentages use the instrumented end-to-end CLI median and exclude optimizer work outside the pass wrappers.
+
+| Instrumented W7 fixture | Wall ms | Five largest passes (ms and share) |
+|---|---:|---|
+| Self library WasmGC | 657.59 | `local-dse` 85.27 (13.0%), `cse-v2` 70.39 (10.7%), `coalesce-locals` 52.72 (8.0%), `outline-sequences` 47.77 (7.3%), `local-opt` 43.26 (6.6%) |
+| TLA Linear | 2,006.18 | `local-dse` 334.14 (16.7%), `cse-v2` 233.13 (11.6%), `coalesce-locals` 158.37 (7.9%), `local-cse` 139.95 (7.0%), `merge-funcs (ICF)` 117.99 (5.9%) |
+| TLA WasmGC | 1,487.84 | `local-dse` 186.91 (12.6%), `cse-v2` 144.62 (9.7%), `outline-sequences` 121.73 (8.2%), `local-opt` 112.18 (7.5%), `coalesce-locals` 110.76 (7.4%) |
+
+The historical self-library timing rose from 844.74 ms to 1,102.91 ms. The instrumented rerun returned 691.77 ms for W6 and 657.59 ms for W7, while `outline-sequences` took 3.89 ms more and type packing took 1.50 ms more. The recorded 258.17 ms increase could not be attributed to a pass from these samples. For TLA WasmGC, W7 outlining spent 22.72 ms more than W6. W8 reduces liveness work for functions without writes, reuses read-only exit sets during backward analysis, defers CSE overlap allocation, uses exact byte keys for ICF and avoids materializing binary packing candidates.
+
+## W8 pass timings
+
+The instrumented builds measure the pass and its byte accounting across all rounds. The raw W7 and W8 samples are in `demo/out/w7-pass-profile.json` and `demo/out/w8-pass-profile.json`. W8 runs later WasmGC ICF chains together so intermediate function-index rewrites do not trigger extra whole-pipeline sweeps. The wide outline search uses repeated short prefixes to skip long windows that cannot repeat.
+
+| Fixture | Pass | W7 ms | W8 ms |
+|---|---|---:|---:|
+| Self library WasmGC | `local-dse` | 85.27 | 52.68 |
+| Self library WasmGC | `cse-v2` | 70.39 | 48.48 |
+| Self library WasmGC | `coalesce-locals` | 52.72 | 36.24 |
+| Self library WasmGC | `local-cse` | 31.52 | 24.45 |
+| Self library WasmGC | `merge-funcs (ICF)` | 34.35 | 47.42 |
+| Self library WasmGC | `outline-sequences` | 47.77 | 77.57 |
+| Self library WasmGC | `wasmgc-private-types` | — | 1.93 |
+| Self library WasmGC | `wasmgc-closed-fields` | — | 1.17 |
+| Self library WasmGC | `wasmgc-inline-signatures` | — | 34.81 |
+| TLA Linear | `local-dse` | 334.14 | 356.25 |
+| TLA Linear | `cse-v2` | 233.13 | 301.84 |
+| TLA Linear | `coalesce-locals` | 158.37 | 230.74 |
+| TLA Linear | `local-cse` | 139.95 | 229.40 |
+| TLA Linear | `merge-funcs (ICF)` | 117.99 | 290.62 |
+| TLA Linear | `outline-sequences` | 75.22 | 178.13 |
+| TLA WasmGC | `local-dse` | 186.91 | 162.88 |
+| TLA WasmGC | `cse-v2` | 144.62 | 122.50 |
+| TLA WasmGC | `coalesce-locals` | 110.76 | 113.46 |
+| TLA WasmGC | `local-cse` | 62.15 | 79.53 |
+| TLA WasmGC | `merge-funcs (ICF)` | 80.61 | 241.21 |
+| TLA WasmGC | `outline-sequences` | 121.73 | 298.61 |
+| TLA WasmGC | `wasmgc-private-types` | — | 7.77 |
+| TLA WasmGC | `wasmgc-closed-fields` | — | 9.01 |
+| TLA WasmGC | `wasmgc-inline-signatures` | — | 149.89 |
+| pprof WasmGC | `local-dse` | 66.84 | 67.79 |
+| pprof WasmGC | `cse-v2` | 66.45 | 64.05 |
+| pprof WasmGC | `coalesce-locals` | 42.06 | 48.19 |
+| pprof WasmGC | `local-cse` | 24.88 | 31.68 |
+| pprof WasmGC | `merge-funcs (ICF)` | 31.97 | 68.91 |
+| pprof WasmGC | `outline-sequences` | 52.48 | 143.83 |
+| pprof WasmGC | `wasmgc-private-types` | — | 3.04 |
+| pprof WasmGC | `wasmgc-closed-fields` | — | 19.94 |
+| pprof WasmGC | `wasmgc-inline-signatures` | — | 61.25 |
+
 ## Sprint W7 same-host measurements
 
 The ten fixtures use the same input bytes for W6 (`22e7177`), W7 and Binaryen v133. Each row reports encoded bytes and the median of five native CLI wall-time measurements after one warm-up. The comparison ran on Windows x64 with Node.js 24.14.1, wasm-tools 1.264.0 and the same Binaryen feature flags for every input. The raw samples and input SHA-256 hashes are in `demo/out/corpus/results.json`.

@@ -277,6 +277,12 @@ fn remap_module_types(
     tags: new_tags,
     globals: new_globals,
     elements: new_elements,
+    datas: mod.datas.map(ds => {
+      ..ds,
+      offset: ds.offset.map(ex => {
+        remap_instrs(ex, empty_map, empty_map, type_map)
+      }),
+    }),
     codes: new_codes,
   }
 }

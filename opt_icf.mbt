@@ -91,45 +91,28 @@ pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
   // Function indices exposed as exports, ref.func values, or table entries have identity.
   let escaped = collect_escaped_funcs(mod)
 
-  // Map fingerprint -> list of (canon_def_idx, canon_type_idx, canon_norm_bytes)
-  let buckets : Map[String, Array[(Int32, UInt32, Bytes)]] = Map([])
+  // The exact encoded body is the key; the map handles hash collisions
+  // by comparing the signature index and the bytes.
+  let canonical : Map[(UInt32, Bytes), Int32] = Map([])
   let redirect_def : Map[Int32, Int32] = Map([])
-  let mut merged_count = 0
 
   for i, fb in mod.codes {
     let fidx = imp_funcs + i.reinterpret_as_uint()
     if escaped.contains(fidx) {
       continue
     }
-    let tidx = mod.func_types[i]
     let norm_fb : FuncBody = {
-      locals: fb.locals,
+      ..fb,
       body: normalize_self_calls(fb.body, fidx),
     }
-    let norm_bytes = encode_func_body(norm_fb)
-    let fp = bytes_hex_fingerprint(tidx, norm_bytes)
-    match buckets.get(fp) {
-      Some(list) => {
-        let mut matched : Int32? = None
-        for entry in list {
-          if entry.1 == tidx && entry.2 == norm_bytes {
-            matched = Some(entry.0)
-            break
-          }
-        }
-        match matched {
-          Some(canon_def_i) => {
-            redirect_def[i] = canon_def_i
-            merged_count += 1
-          }
-          None => list.push((i, tidx, norm_bytes))
-        }
-      }
-      None => buckets[fp] = [(i, tidx, norm_bytes)]
+    let key = (mod.func_types[i], encode_func_body(norm_fb))
+    match canonical.get(key) {
+      Some(first) => redirect_def[i] = first
+      None => canonical[key] = i
     }
   }
 
-  if merged_count == 0 {
+  if redirect_def.is_empty() {
     return mod
   }
 

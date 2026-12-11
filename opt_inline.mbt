@@ -227,8 +227,27 @@ pub fn pass_inline(
   max_multi_instrs~ : Int32 = 6,
   max_single_instrs~ : Int32 = 80,
 ) -> WasmModule {
+  pass_inline_with_budget(
+    mod, prefer_speed, max_multi_instrs, max_single_instrs, false, 0,
+  )
+}
+
+///|
+fn pass_inline_with_budget(
+  mod : WasmModule,
+  prefer_speed : Bool,
+  max_multi_instrs : Int32,
+  max_single_instrs : Int32,
+  signature_credit : Bool,
+  cleanup_credit : Int32,
+) -> WasmModule {
   if mod.codes.length() < 2 {
     return mod
+  }
+  let type_credit = if signature_credit {
+    unique_function_type_sizes(mod)
+  } else {
+    []
   }
   let imp_funcs = mod.imported_func_count()
   let flat_types = mod.flat_types()
@@ -332,7 +351,9 @@ pub fn pass_inline(
       let body_bytes = func_body_len(fb)
       body_bytes +
       uleb128_u32_len(body_bytes.reinterpret_as_uint()) +
-      uleb128_u32_len(mod.func_types[i])
+      uleb128_u32_len(mod.func_types[i]) +
+      type_credit.get(tidx).unwrap_or(0) +
+      cleanup_credit
     } else {
       0
     }
@@ -349,7 +370,6 @@ pub fn pass_inline(
         if fb.body[pi] != LocalGet(l) ||
           reads.get(l).unwrap_or(0) != 1 ||
           writes.contains(l) {
-          stack_prefix = -1
           break
         }
         stack_prefix += 1
@@ -493,7 +513,7 @@ pub fn pass_inline(
                   let call_sz = 1 + uleb128_u32_len(callee_fidx)
                   // A prefix that pushes each parameter once, in order, is
                   // already on the caller stack.
-                  if cand.stack_prefix >= 0 {
+                  if cand.stack_prefix == cand.params.length() {
                     let rest : Array[Instr] = []
                     for idx in cand.stack_prefix..<cand.body.length() {
                       rest.push(cand.body[idx])
@@ -546,7 +566,16 @@ pub fn pass_inline(
                     removed_bytes += instr_encoded_size(arg)
                     stack_params -= 1
                   }
-                  for pi in 0..<stack_params {
+                  let forwarded = if signature_credit && cand.stack_prefix > 0 {
+                    if cand.stack_prefix < stack_params {
+                      cand.stack_prefix
+                    } else {
+                      stack_params
+                    }
+                  } else {
+                    0
+                  }
+                  for pi in forwarded..<stack_params {
                     let l = pi.reinterpret_as_uint()
                     if cand.reads.contains(l) || cand.writes.contains(l) {
                       let slot = base_slot +
@@ -555,7 +584,7 @@ pub fn pass_inline(
                       local_remap[l] = slot
                     }
                   }
-                  for rev = stack_params - 1; rev >= 0; rev = rev - 1 {
+                  for rev = stack_params - 1; rev >= forwarded; rev = rev - 1 {
                     match local_remap.get(rev.reinterpret_as_uint()) {
                       Some(slot) => expansion.push(LocalSet(slot))
                       None => expansion.push(Drop)
@@ -585,7 +614,11 @@ pub fn pass_inline(
                   }
 
                   let rewritten = rewrite_inlined_body(
-                    cand.body,
+                    if forwarded == 0 {
+                      cand.body
+                    } else {
+                      cand.body[forwarded:].to_owned()
+                    },
                     local_remap,
                     0U,
                     bound~,
@@ -671,4 +704,49 @@ pub fn pass_inline(
   } else {
     { ..mod, codes: new_codes, }
   }
+}
+
+///|
+fn pass_inline_gc_signatures(
+  mod : WasmModule,
+  config : OptConfig,
+) -> WasmModule {
+  // Allow bounded growth while bindings are still present. Require the
+  // complete rewrite after local cleanup and DCE to save encoded bytes.
+  let inlined = pass_inline_with_budget(mod, false, 8, 600, true, 10)
+  if physical_equal(mod, inlined) {
+    return mod
+  }
+  let dirty = Array::makei(mod.codes.length(), i => {
+    !physical_equal(mod.codes[i], inlined.codes[i])
+  })
+  let cleaned = if config.enable_liveness {
+    pass_local_dse_dirty(inlined, Some(dirty)).0
+  } else {
+    inlined
+  }
+  let folded = if config.enable_peephole {
+    pass_peephole_dirty(cleaned, Some(dirty)).0
+  } else {
+    cleaned
+  }
+  let simplified = if config.enable_locals {
+    pass_local_opt_dirty(folded, Some(dirty)).0
+  } else {
+    folded
+  }
+  let candidate = pass_module_dce(
+    if config.enable_dae {
+      pass_dae(simplified)
+    } else {
+      simplified
+    },
+  )
+  if encoded_module_size(candidate) >= encoded_module_size(mod) {
+    return mod
+  }
+  validate_module(candidate) catch {
+    _ => return mod
+  }
+  candidate
 }

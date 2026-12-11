@@ -67,10 +67,10 @@ jobs:
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/wasm-opt-check"
-          version = "0.6.0"
+          version = "0.6.1"
 
           import {
-            "Sam-Hui-dot/moon-wasm-opt@0.6.0",
+            "Sam-Hui-dot/moon-wasm-opt@0.6.1",
           }
           EOF
           cat > "$WS/consumer/moon.pkg" << 'EOF'
@@ -121,6 +121,12 @@ jobs:
             guard svg.contains("moon-wasm-treemap") else {
               abort("unexpected treemap")
             }
+            let rebuilt = @wopt.wat_to_wasm(@wopt.wasm_to_wat(opt_b))
+            guard @wopt.run_wasm_bytes(rebuilt, "f", [Int32(37)]) is [Int32(42)] else {
+              abort("unexpected interpreter result after WAT round-trip")
+            }
+            @wopt.validate_bytes(@wopt.generate_test_wasm_bytes(0UL))
+            @wopt.validate_component(b"\x00asm\x0d\x00\x01\x00")
             println("consumer: ok")
           }
           EOF
@@ -140,6 +146,45 @@ jobs:
           ref: 4be0857b2e017869ed4c1e7e834a08bdada5caf8
           path: .spec-oracle
           persist-credentials: false
+      - name: Run Component Model oracle
+        run: python3 demo/verify_component.py
+      - name: Run interpreter spec and runtime oracles
+        run: python3 demo/verify_interp.py --spec-dir .spec-oracle --cases-per-profile 10 --jobs 4
+      - name: Run deterministic property oracle
+        run: python3 demo/verify_property.py --cases-per-profile 20 --jobs 4
+      - name: Record regression oracle summaries
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+
+          def report(name):
+              path = Path("demo/out") / f"{name}-results.json"
+              return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+          print("\n## Regression oracles\n")
+          if component := report("component"):
+              print(f"- Component Model: {len(component['valid'])} accepted, "
+                    f"{len(component['rejected'])} rejected as expected.")
+          if interp := report("interp"):
+              spec = interp["spec"]
+              print(f"- Interpreter spec: {spec.get('spec_and_node', 0)} matched Node.js and the spec, "
+                    f"{spec.get('spec_only', 0)} matched the spec, "
+                    f"{spec['skipped']} skipped, {spec['failed']} failed, "
+                    f"{len(interp['missing_suites'])} missing suites.")
+              if "synthetic" in interp:
+                  real = sum(row["calls"] for row in interp["real"])
+                  generated = [row for profile in interp["synthetic"].values() for row in profile]
+                  calls = sum(row["calls"] for row in generated)
+                  print(f"- Interpreter runtime: {real} fixture calls and {calls} calls "
+                        f"across {len(generated)} generated modules matched.")
+          if prop := report("property"):
+              modules = ", ".join(f"{name}: {n}" for name, n in prop["modules"].items())
+              status = "failed" if prop["failure"] is not None else "passed"
+              print(f"- Property oracle: {status}. Modules ({modules}), "
+                    f"{prop['wat_roundtrips']} WAT round-trips.")
+          PY
       - name: Run official WebAssembly spec validation and runtime oracles
         run: python3 demo/verify_spec.py --spec-dir .spec-oracle
       - name: Run official WebAssembly WAT oracles

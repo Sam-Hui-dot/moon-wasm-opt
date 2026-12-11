@@ -55,6 +55,49 @@ test "WAT reassembles recursive GC types and named struct fields" {
 }
 
 ///|
+test "WAT implicit type uses preserve recursive group identity" {
+  let mod = assert_wat_roundtrip(
+    (
+      #|(module
+      #|  (rec (type $sig (func)) (type $other (struct)))
+      #|  (func $target)
+      #|  (elem declare func $target)
+      #|  (func (export "same") (result i32)
+      #|    ref.func $target
+      #|    ref.test (ref $sig)))
+    ),
+  )
+  let values = @moon-wasm-opt.run_wasm_bytes(
+    @moon-wasm-opt.encode_module(mod),
+    "same",
+    [],
+  )
+  assert_true(values is [Int32(0)])
+}
+
+///|
+test "WAT bare function indices require an inline table or implicit active table use" {
+  ignore(
+    assert_wat_roundtrip(
+      "(module (func) (table 1 funcref) (elem (i32.const 0) 0))",
+    ),
+  )
+  for
+    source in [
+      "(module (func) (elem 0))", "(module (func) (elem declare 0))", "(module (func) (table 1 funcref) (elem (table 0) (i32.const 0) 0))",
+      "(module (func) (table 1 funcref) (elem (i32.const 0) (ref.func 0)))", "(module (elem funcref nop))",
+    ] {
+    let rejected = try {
+      ignore(@moon-wasm-opt.parse_wat_module(source))
+      false
+    } catch {
+      @moon-wasm-opt.WatError::WatSyntax(_, _, _) => true
+    }
+    assert_true(rejected, msg=source)
+  }
+}
+
+///|
 test "WAT round-trips try_table catch labels and SIMD immediates" {
   let mod = assert_wat_roundtrip(
     (

@@ -300,16 +300,17 @@ fn WatContext::type_use(
     }
     return (idx, 0)
   }
-  for i, subtype in self.flat {
-    if subtype.is_final &&
-      subtype.supers.is_empty() &&
-      subtype.comp is Func(p, r) &&
+  let mut idx = 0U
+  for group in self.groups {
+    // A matching signature within a multi-member recursion group has a
+    // different defined type from the implicit singleton function type.
+    if group.subtypes is [{ is_final: true, supers: [], comp: Func(p, r), .. }] &&
       wat_equal_values(p, sig.params) &&
       wat_equal_values(r, sig.results) {
-      return (i.reinterpret_as_uint(), p.length())
+      return (idx, p.length())
     }
+    idx += group.subtypes.length().reinterpret_as_uint()
   }
-  let idx = self.flat.length().reinterpret_as_uint()
   let ty = {
     is_final: true,
     explicit_sub: false,

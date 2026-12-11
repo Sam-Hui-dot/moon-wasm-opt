@@ -129,14 +129,11 @@ fn WatContext::elem_items(
   let funcs = []
   let inits = []
   let mut ref_type = None
-  let bare_indices = wat_index_ahead(c)
-  let func_marker = c.take_word("func")
-  if func_marker ||
-    bare_indices ||
-    (
-      c.peek() is None &&
-      (inline_type is Some(_) || (offset is Some(_) && table is None))
-    ) {
+  let implicit_funcs = (
+      inline_type is Some(_) || (offset is Some(_) && table is None)
+    ) &&
+    (wat_index_ahead(c) || c.peek() is None)
+  if c.take_word("func") || implicit_funcs {
     let typed = inline_type is Some(ty) &&
       wat_normalize_val(ty) != RefNull(Abstract(b'\x70'))
     if typed {
@@ -151,20 +148,17 @@ fn WatContext::elem_items(
       }
     }
   } else {
-    guard c.peek() is Some(_) else {
-      c.here().fail("expected element payload type")
-    }
     ref_type = if inline_type is Some(ty) {
       Some(ty)
-    } else if c.peek() is Some(node) &&
-      (node.form is Word(_) || node.head() == "ref") {
-      Some(self.ref_value(c.take()))
     } else {
-      Some(ShortRef(b'\x70'))
+      Some(self.ref_value(c.take()))
     }
     let expr = WatExpr::new(self)
     while c.peek() is Some(_) {
       let item = c.take()
+      guard item.form is List(_) else {
+        item.pos.fail("expected a folded element expression")
+      }
       let inside = if item.head() == "item" {
         let item_cursor = { items: item.list(), pos: item.pos, next: 1, }
         expr.instructions(item_cursor)

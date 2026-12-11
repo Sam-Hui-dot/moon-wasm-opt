@@ -92,15 +92,69 @@ fn collect_outline_regions(
 }
 
 ///|
+priv struct OutlineTokens {
+  prefix : FixedArray[UInt64]
+  last_barrier : FixedArray[Int32]
+  last_gc : FixedArray[Int32]
+}
+
+///|
+fn outline_tokens(
+  seq : Array[Instr],
+  minimum : Int32,
+  is_gc : Bool,
+) -> OutlineTokens? {
+  if seq.length() < minimum {
+    return None
+  }
+  let prefix = FixedArray::make(seq.length() + 1, 0UL)
+  let last_barrier = FixedArray::make(seq.length(), -1)
+  let last_gc = FixedArray::make(if is_gc { seq.length() } else { 0 }, -1)
+  let mut barrier = -1
+  let mut gc = -1
+  for i, ins in seq {
+    let token = outline_token(ins)
+    prefix[i + 1] = prefix[i] * 0x9e3779b185ebca87UL + token
+    if token == 0UL {
+      barrier = i
+    }
+    last_barrier[i] = barrier
+    if is_gc {
+      match ins {
+        StructNew(_)
+        | StructNewDefault(_)
+        | StructGet(_, _)
+        | StructGetS(_, _)
+        | StructGetU(_, _)
+        | StructSet(_, _)
+        | ArrayNew(_)
+        | ArrayNewDefault(_)
+        | ArrayGet(_)
+        | ArrayGetS(_)
+        | ArrayGetU(_)
+        | ArraySet(_)
+        | ArrayLen
+        | RefCast(_)
+        | RefCastNull(_)
+        | CallRef(_) => gc = i
+        _ => ()
+      }
+      last_gc[i] = gc
+    }
+  }
+  Some({ prefix, last_barrier, last_gc, })
+}
+
+///|
 fn outline_windows(
-  regions : Array[OutlineRegion],
-  tokens : Array[Array[UInt64]],
+  tokens : Array[OutlineTokens?],
   widths : Array[Int32],
   gc_only : Bool,
 ) -> Array[Array[OutlineLocation]] {
   let repeated : Array[Array[OutlineLocation]] = []
   let factor = 0x9e3779b185ebca87UL
-  let mut repeated_prefixes : Array[Array[Bool]]? = None
+  let mut repeated_prefixes : Array[Array[Int32]?]? = None
+
   // Keep a single index per fingerprint. Nonnegative entries name the first
   // occurrence, and negative entries name a group in discovery order.
   for width in widths {
@@ -110,73 +164,60 @@ fn outline_windows(
     for _ in 0..<width {
       power *= factor
     }
-    for region, seq in tokens {
-      if seq.length() < width {
+    for region, item in tokens {
+      guard item is Some(seq) else { continue }
+      let limit = seq.last_barrier.length() - width
+      if limit < 0 {
         continue
       }
-      let mut hash = 0UL
-      let mut contiguous = 0
-      let mut last_gc = -width
-      for i, token in seq {
-        if token == 0UL {
-          hash = 0UL
-          contiguous = 0
-          continue
+      fn add(start : Int32) -> Unit {
+        let end = start + width
+        if seq.last_barrier[end - 1] >= start ||
+          (gc_only && seq.last_gc[end - 1] < start) {
+          return
         }
-        let old = if contiguous < width { 0UL } else { seq[i - width] }
-        hash = hash * factor + token - old * power
-        contiguous += 1
-        if gc_only {
-          match regions[region].seq[i] {
-            StructNew(_)
-            | StructNewDefault(_)
-            | StructGet(_, _)
-            | StructGetS(_, _)
-            | StructGetU(_, _)
-            | StructSet(_, _)
-            | ArrayNew(_)
-            | ArrayNewDefault(_)
-            | ArrayGet(_)
-            | ArrayGetS(_)
-            | ArrayGetU(_)
-            | ArraySet(_)
-            | ArrayLen
-            | RefCast(_)
-            | RefCastNull(_)
-            | CallRef(_) => last_gc = i
-            _ => ()
+        let hash = seq.prefix[end] - seq.prefix[start] * power
+        let location : OutlineLocation = { region, start, width, }
+        match index.get(hash) {
+          Some(slot) if slot < 0 => repeated[-slot - 1].push(location)
+          Some(slot) => {
+            index[hash] = -repeated.length() - 1
+            repeated.push([first[slot], location])
           }
-          if i - last_gc >= width {
-            continue
+          None => {
+            index[hash] = first.length()
+            first.push(location)
           }
         }
-        if contiguous >= width {
-          let start = i + 1 - width
-          if repeated_prefixes is Some(positions) && !positions[region][start] {
-            continue
+      }
+      if repeated_prefixes is Some(positions) {
+        guard positions[region] is Some(starts) else { continue }
+        for start in starts {
+          if start > limit {
+            break
           }
-          let location : OutlineLocation = { region, start, width, }
-          match index.get(hash) {
-            Some(slot) if slot < 0 => repeated[-slot - 1].push(location)
-            Some(slot) => {
-              index[hash] = -repeated.length() - 1
-              repeated.push([first[slot], location])
-            }
-            None => {
-              index[hash] = first.length()
-              first.push(location)
-            }
-          }
+          add(start)
+        }
+      } else {
+        for start in 0..<=limit {
+          add(start)
         }
       }
     }
     // Every repeated long window also has a repeated shortest prefix.
-    // Avoid inserting starts which could only make singleton entries.
     if !gc_only && widths.length() > 1 && repeated_prefixes is None {
-      let positions = tokens.map(seq => Array::make(seq.length(), false))
+      let positions : Array[Array[Int32]?] = Array::make(tokens.length(), None)
       for locations in repeated {
         for location in locations {
-          positions[location.region][location.start] = true
+          match positions[location.region] {
+            Some(starts) => starts.push(location.start)
+            None => positions[location.region] = Some([location.start])
+          }
+        }
+      }
+      for starts in positions {
+        if starts is Some(starts) {
+          starts.sort()
         }
       }
       repeated_prefixes = Some(positions)
@@ -458,9 +499,30 @@ fn outline_claim(region : OutlineRegion, site : OutlineLocation) -> Unit {
 }
 
 ///|
+fn outline_has_pair(
+  regions : Array[OutlineRegion],
+  sites : Array[OutlineLocation],
+) -> Bool {
+  let mut first : OutlineLocation? = None
+  for site in sites {
+    if outline_is_free(regions[site.region], site) {
+      match first {
+        Some(prev) =>
+          if prev.region != site.region || prev.start + prev.width <= site.start {
+            return true
+          }
+        None => first = Some(site)
+      }
+    }
+  }
+  false
+}
+
+///|
 fn pass_outline_sequences(
   mod : WasmModule,
   wide_gc~ : Bool = false,
+  body_lens~ : Array[Int32]? = None,
 ) -> WasmModule {
   guard mod.codes.length() >= 2 && outline_context(mod) is Some(ctx) else {
     return mod
@@ -487,23 +549,16 @@ fn pass_outline_sequences(
   let imported = mod.imported_func_count()
   let is_gc = ctx.types.defs.any(ty => ty.comp is (Struct(_) | Array(_)))
   let minimum = if is_gc { 5 } else { 8 }
-  let tokens = regions.map(region => {
-    if region.seq.length() < minimum {
-      []
-    } else {
-      region.seq.map(outline_token)
-    }
-  })
+  let tokens = regions.map(region => outline_tokens(region.seq, minimum, is_gc))
   let widths = if is_gc && wide_gc {
     [8, 12, 16, 24, 32, 48]
   } else {
     [8, 16, 32]
   }
-  let windows = outline_windows(regions, tokens, widths, false)
+  let windows = outline_windows(tokens, widths, false)
   if is_gc {
     for
       short in outline_windows(
-        regions,
         tokens,
         if wide_gc {
           [5, 6, 7]
@@ -519,20 +574,20 @@ fn pass_outline_sequences(
     // Prune after sorting so ties keep the same greedy order as the scan.
     let first = locations[0]
     let last = locations[locations.length() - 1]
-    if first.region == last.region && last.start - first.start < first.width {
+    if (first.region == last.region && last.start - first.start < first.width) ||
+      !outline_has_pair(regions, locations) {
       continue
     }
     // The fingerprint may join sites with different reference types or
     // local bindings. An exact rebind can share a previously checked helper.
     let patterns : Map[Bytes, Array[(OutlineLocation, OutlineCandidate)]] = Map([],
     )
-    let mut anchor : (OutlineCandidate, Bytes)? = None
+    let mut anchor : Array[(OutlineLocation, OutlineCandidate)]? = None
     for site in locations {
       let region = regions[site.region]
       guard outline_is_free(region, site) else { continue }
-      if anchor is Some((helper, key)) &&
-        outline_rebind(region, site, helper) is Some(bound) &&
-        patterns.get(key) is Some(peers) {
+      if anchor is Some(peers) &&
+        outline_rebind(region, site, peers[0].1) is Some(bound) {
         peers.push((site, bound))
         continue
       }
@@ -543,12 +598,15 @@ fn pass_outline_sequences(
       write_comp_type(w, Func(candidate.params, candidate.results))
       write_func_body(w, candidate.body)
       let key = w.to_bytes()
-      if anchor is None {
-        anchor = Some((candidate, key))
-      }
       match patterns.get(key) {
         Some(peers) => peers.push((site, candidate))
-        None => patterns[key] = [(site, candidate)]
+        None => {
+          let peers = [(site, candidate)]
+          patterns[key] = peers
+          if anchor is None {
+            anchor = Some(peers)
+          }
+        }
       }
     }
     for _, peers in patterns {
@@ -630,7 +688,10 @@ fn pass_outline_sequences(
     codes.push(helper)
   }
   let candidate = { ..mod, type_groups: groups, func_types, codes, }
-  let original_lens = mod.codes.map(func_body_len)
+  let original_lens = match body_lens {
+    Some(lens) => lens
+    None => mod.codes.map(func_body_len)
+  }
   let candidate_lens = codes.mapi((i, fb) => {
     if i < mod.codes.length() && physical_equal(fb.body, mod.codes[i].body) {
       original_lens[i]

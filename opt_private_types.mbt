@@ -201,14 +201,17 @@ fn pass_private_types(mod : WasmModule) -> WasmModule {
   }
   escaped.each(pin)
   observed.each(pin)
-  while work.pop() is Some(i) {
-    let start = group_starts[i].reinterpret_as_uint()
-    for j, st in mod.type_groups[i].subtypes {
-      let t = start + j.reinterpret_as_uint()
-      aliases_at[aliases[t]].each(pin)
-      for_each_subtype_ref(st, pin)
+  fn pin_dependencies() -> Unit {
+    while work.pop() is Some(i) {
+      let start = group_starts[i].reinterpret_as_uint()
+      for j, st in mod.type_groups[i].subtypes {
+        let t = start + j.reinterpret_as_uint()
+        aliases_at[aliases[t]].each(pin)
+        for_each_subtype_ref(st, pin)
+      }
     }
   }
+  pin_dependencies()
 
   let supers : Set[UInt32] = Set([])
   for st in types {
@@ -216,73 +219,79 @@ fn pass_private_types(mod : WasmModule) -> WasmModule {
       supers.insert(aliases.get(sup).unwrap_or(sup))
     }
   }
-  let groups : Array[RecGroup] = []
-  let type_map : Map[UInt32, UInt32] = Map([])
-  let mut next = 0U
-  let mut changed = false
-  for i, group in mod.type_groups {
-    let start = group_starts[i].reinterpret_as_uint()
-    let splittable = !pinned[i] && group.subtypes.length() > 1
-    let parts = if splittable {
-      split_rec_group(group, start)
-    } else {
-      [Array::makei(group.subtypes.length(), j => j)]
-    }
-    changed = changed || parts.length() > 1
-    for members in parts {
-      for j in members {
-        type_map[start + j.reinterpret_as_uint()] = next
-        next += 1U
+  let (remapped, type_map) = for ;; {
+    let groups : Array[RecGroup] = []
+    let type_map : Map[UInt32, UInt32] = Map([])
+    let mut next = 0U
+    let mut changed = false
+    for i, group in mod.type_groups {
+      let start = group_starts[i].reinterpret_as_uint()
+      let splittable = !pinned[i] && group.subtypes.length() > 1
+      let parts = if splittable {
+        split_rec_group(group, start)
+      } else {
+        [Array::makei(group.subtypes.length(), j => j)]
       }
-      let subtypes = members.map(j => {
-        let st = group.subtypes[j]
-        let old = start + j.reinterpret_as_uint()
-        if !pinned[i] &&
-          st.supers.is_empty() &&
-          !supers.contains(aliases[old]) &&
-          (st.explicit_sub || !st.is_final) {
-          changed = true
-          { ..st, is_final: true, explicit_sub: false, }
-        } else {
-          st
+      changed = changed || parts.length() > 1
+      for members in parts {
+        for j in members {
+          type_map[start + j.reinterpret_as_uint()] = next
+          next += 1U
         }
-      })
-      groups.push({
-        explicit_rec: if parts.length() == 1 {
+        let subtypes = members.map(j => {
+          let st = group.subtypes[j]
+          let old = start + j.reinterpret_as_uint()
+          if !pinned[i] &&
+            st.supers.is_empty() &&
+            !supers.contains(aliases[old]) &&
+            (st.explicit_sub || !st.is_final) {
+            changed = true
+            { ..st, is_final: true, explicit_sub: false, }
+          } else {
+            st
+          }
+        })
+        let explicit_rec = if pinned[i] {
           group.explicit_rec
         } else {
           members.length() > 1
-        },
-        subtypes,
-      })
+        }
+        changed = changed || explicit_rec != group.explicit_rec
+        groups.push({ explicit_rec, subtypes, })
+      }
     }
-  }
-  if !changed {
-    return mod
-  }
-  let remapped = groups.map(group => {
-    ..group,
-    subtypes: group.subtypes.map(st => remap_sub_type(st, type_map)),
-  })
-  // Splitting or finalizing a private type can make its new definition
-  // identical to a pinned type. Check canonical identity before deduplication
-  // so the engine cannot silently acquire an extra successful cast or call.
-  let new_aliases = type_group_aliases(remapped)
-  let pinned_classes : Map[UInt32, UInt32] = Map([])
-  for t, i in group_at {
-    if pinned[i] {
-      let old = t.reinterpret_as_uint()
-      pinned_classes[new_aliases[type_map[old]]] = aliases[old]
-    }
-  }
-  for old, new_index in type_map {
-    if pinned_classes.get(new_aliases[new_index]) is Some(original) &&
-      aliases[old] != original {
+    if !changed {
       return mod
     }
+    let remapped = groups.map(group => {
+      ..group,
+      subtypes: group.subtypes.map(st => remap_sub_type(st, type_map)),
+    })
+    // A collision can come from the group itself or one of its dependencies.
+    // Preserve the original classes of just those groups and rebuild the map.
+    let new_aliases = type_group_aliases(remapped)
+    let pinned_classes : Map[UInt32, UInt32] = Map([])
+    for t, i in group_at {
+      if pinned[i] {
+        let old = t.reinterpret_as_uint()
+        pinned_classes[new_aliases[type_map[old]]] = aliases[old]
+      }
+    }
+    for old, new_index in type_map {
+      if pinned_classes.get(new_aliases[new_index]) is Some(original) &&
+        aliases[old] != original {
+        pin(old)
+      }
+    }
+    if work.is_empty() {
+      break (remapped, type_map)
+    }
+    pin_dependencies()
   }
   let rewritten = remap_module_types(mod, remapped, type_map)
-  let candidate = pass_module_dce(pass_dedup_types(rewritten))
+  let candidate = pass_module_dce(
+    dedup_rec_groups(rewritten, simplify_headers=false),
+  )
   if encoded_module_size(candidate) >= encoded_module_size(mod) {
     return mod
   }

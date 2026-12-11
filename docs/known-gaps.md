@@ -2,6 +2,70 @@
 
 The working tree uses package version `0.6.1`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W9 same-host measurements
+
+W8 (`8097bb6`), W9 and Binaryen v133 processed ten identical inputs on Windows x64 with Node.js 24.14.1 and wasm-tools 1.264.0. All ten SHA-256 hashes match the W8 manifest. The six sibling binaries are pinned release artifacts. Each pair of bytes and milliseconds uses one warm-up and five measured native CLI runs, with optimizer order rotated on every repetition. The validation scripts ran in parallel. Benchmark processes ran sequentially after those scripts exited, with ordinary Windows desktop processes still active. Raw timings are in `demo/out/corpus/w9-rotating-order.json`. Validation results and tool versions are in `demo/out/corpus/results.json`.
+
+| Fixture | Input B | W8 B / ms | W9 B / ms | Binaryen v133 B / ms |
+|---|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 29.43 | 7,967 / 29.12 | 6,928 / 55.19 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,504 / 21.68 | 4,462 / 22.74 | 4,180 / 40.84 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 863.76 | 294,459 / 841.90 | 287,204 / 706.24 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 150,240 / 602.68 | 149,692 / 630.87 | 150,256 / 568.63 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 1908.76 | 584,537 / 1919.57 | 593,526 / 1754.42 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 267,574 / 997.92 | 266,937 / 991.08 | 267,744 / 1295.01 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1017.60 | 374,116 / 1002.86 | 381,247 / 839.37 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,133 / 55.12 | 15,060 / 56.65 | 14,814 / 124.44 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1217.92 | 453,945 / 1186.26 | 443,862 / 1123.08 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 148,602 / 449.96 | 147,901 / 469.97 | 144,477 / 1158.99 |
+
+W9 saves 2,001 B across the corpus. Five outputs shrink and five preserve their W8 size. The sum of the per-fixture medians is 7.151 s for W9, 7.165 s for W8 and 7.666 s for v133. W9 is 0.19% lower than the same-batch W8 result. The historical W8 rotating-order result was 12.645 s. All 90 outputs passed MoonBit, V8 and wasm-tools validation, and W9 passed all 30 runtime comparisons. Binaryen reproduced its six kernel export-identity differences.
+
+### W9 pass timings
+
+The instrumented native builds use the same monotonic timer around each pass and its byte accounting. Each cell sums all rounds before taking the median of five rotated-order runs after one warm-up. These samples are in `demo/out/w9-pass-profile.json`.
+
+| Fixture | Pass | W7 ms | W8 ms | W9 ms |
+|---|---|---:|---:|---:|
+| Self library WasmGC | `merge-funcs (ICF)` | 35.51 | 38.21 | 11.32 |
+| Self library WasmGC | `outline-sequences` | 44.92 | 59.99 | 57.90 |
+| Self library WasmGC | `wasmgc-private-types` | — | 1.69 | 1.70 |
+| Self library WasmGC | `wasmgc-local-struct-sra` | — | — | 16.12 |
+| Self library WasmGC | `wasmgc-inline-signatures` | — | 26.79 | 27.08 |
+| Self library WasmGC | `wasmgc-inline-after-outline` | — | — | 23.56 |
+| TLA Linear | `merge-funcs (ICF)` | 117.73 | 110.24 | 56.25 |
+| TLA Linear | `outline-sequences` | 68.70 | 74.56 | 66.75 |
+| TLA WasmGC | `merge-funcs (ICF)` | 66.24 | 65.57 | 17.84 |
+| TLA WasmGC | `outline-sequences` | 105.25 | 148.18 | 145.02 |
+| TLA WasmGC | `wasmgc-private-types` | — | 3.46 | 3.53 |
+| TLA WasmGC | `wasmgc-local-struct-sra` | — | — | 29.57 |
+| TLA WasmGC | `wasmgc-inline-signatures` | — | 46.97 | 48.55 |
+| TLA WasmGC | `wasmgc-inline-after-outline` | — | — | 38.49 |
+| pprof WasmGC | `merge-funcs (ICF)` | 31.44 | 29.43 | 7.96 |
+| pprof WasmGC | `outline-sequences` | 49.88 | 66.57 | 65.70 |
+| pprof WasmGC | `wasmgc-private-types` | — | 1.71 | 1.71 |
+| pprof WasmGC | `wasmgc-local-struct-sra` | — | — | 11.11 |
+| pprof WasmGC | `wasmgc-inline-signatures` | — | 24.31 | 23.96 |
+| pprof WasmGC | `wasmgc-inline-after-outline` | — | — | 22.89 |
+
+ICF filters singleton shapes, buckets by function type, encoded body length and 64-bit FNV-1a, and resolves collisions with exact canonical bytes. Unchanged function bodies can reuse the encoding across sweeps. The late convergence loop resweeps only when a surviving function referenced a redirected definition. Outlining hashes windows from a shared polynomial prefix, enumerates longer windows only at repeated short starts, and reuses cached body lengths for the exact size check. ICF is below W7 on all four profiled inputs. GC outlining still takes more time than W7, and the two new GC passes add 33–68 ms on the larger GC probes.
+
+### W9 WasmGC size accounting
+
+| Fixture | Type B W8 → W9 / v133 | Function B W8 → W9 / v133 | Code B W8 → W9 / v133 | Total W9 − v133 B | Private single-use W8 → W9 |
+|---|---:|---:|---:|---:|---:|
+| Self library WasmGC | 5,462 → 5,269 / 4,207 | 878 → 826 / 627 | 130,730 → 130,427 / 132,251 | -564 | 33 → 7 |
+| TLA WasmGC | 11,729 → 11,538 / 9,753 | 1,756 → 1,694 / 1,197 | 233,268 → 232,885 / 235,997 | -807 | 74 → 43 |
+| pprof WasmGC | 5,660 → 5,506 / 4,458 | 884 → 830 / 634 | 130,575 → 130,082 / 127,898 | +3,424 | 42 → 15 |
+
+The W8 late inliner trace recorded 157 single-use candidates on the self library, 231 on TLA and 155 on pprof. Encoded binding costs rejected 19, 30 and 23 respectively. The 600-instruction callee limit excluded 10, 13 and 11. The recursion or caller-growth gate rejected 0, 31 and 2. The wrapped multivalue gate recorded zero rejections. Counts are distinct definition indices at the pre-outline inlining stage. Final single-use counts above come from scanning the optimized binaries, where layout can introduce new helpers. Binaryen v133 has zero in that final category on these fixtures.
+
+On pprof, the W8 Code gap of 2,677 B decomposes into positive deltas including `local.get` (+2,092 B), `if` (+1,585 B), local declarations (+1,068 B), `local.set` (+866 B) and `call` (+584 B). Other opcodes offset these deltas. The attribution counts encoded bytes between disassembly offsets and accounts for all Code payload bytes. It measures aggregate opcode differences across independently laid-out modules. The raw section and opcode counts are in `demo/out/w9-sections.json`.
+
+The after-outline inliner raises the single-use callee cap to 1,600 instructions and permits up to 36 bytes of temporary cleanup credit. It forwards leading parameters for callees with locals and coalesces affected locals before final exact size and semantic validation. Running that budget before outlining saved bytes in the inliner but increased final TLA and pprof sizes in the tuning run. Kept after outlining, it saves 566 B on the self library, 469 B on TLA and 575 B on pprof before index packing.
+
+Private-type collisions now retain the affected original recursive groups and their dependencies, allowing independent groups to split. The local allocation pass requires the struct local's only write to dominate all adjacent field reads in their structured region. It retains producers and consumes their results in reverse stack order. It also replaces zero-filled arrays with `array.new_default` when the length comes from a single pure push. The combined pass saves 143, 239 and 179 B before outlining and packing. Aliased values, conditional initialization before a join, mutable or packed struct fields, and cross-function escape analysis remain open. The Type and Function gaps still contribute to the pprof difference.
+
 ## Sprint W8 same-host measurements
 
 W7 and W8 were measured again on Windows x64 with Node.js 24.14.1, wasm-tools 1.264.0 and the same Binaryen v133 flags. The six sibling build artifacts came from the pinned W7 corpus because the current sibling checkouts have moved. All ten input SHA-256 hashes match the W7 manifest. Each timing is the median of five native CLI runs after one warm-up. The raw timings and hashes are in `demo/out/corpus/results.json`.
@@ -239,7 +303,7 @@ Struct inference has no direct byte entries on these ten inputs and is exercised
 
 - **Signatures.** The optimizer prunes interior arguments when it can isolate their producers at every call site. It can also fold uniform numeric arguments and prune discarded results, including multivalue results. It preserves effectful producers, indirect and exported signatures, and incoming tail-call signatures. Multi-value producers spanning argument positions and signatures shared with address-taken functions remain open.
 - **Inlining.** Single-use callees credit their encoded body and function-section entry after accounting for parameter bindings, local declarations and the caller body-length prefix. Processing callees before callers removes more of a call chain in one round. Stack-only sites retain the speed preset's one-byte allowance for multiply referenced callees. The size preset can consider larger callees. Try-table bodies, tail-calling callees and direct recursion cycles remain outside the inliner.
-- **WasmGC.** Private immutable struct fields can narrow to construction-site reference types. Single-target closure calls can be directized through private recursive groups and through mutable fields with no stores. Local subtyping requires definite assignment and non-null writes. Reachability removes unused declarations while preserving live `ref.func` and heap object identity. Global flow analysis across aliases, escaped type families, arrays and fields with post-construction stores, and scalar replacement of nonescaping allocations remain open.
+- **WasmGC.** Private immutable struct fields can narrow to construction-site reference types. Single-target closure calls can be directized through private recursive groups and through mutable fields with no stores. Local subtyping requires definite assignment and non-null writes. Reachability removes unused declarations while preserving live `ref.func` and heap object identity. Global flow analysis across aliases, escaped type families, arrays and fields with post-construction stores, and scalar replacement through aliases or across control-flow joins remain open.
 - **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. W4 discards selected unused structured results and merges consecutive branches with the same destination. W6 removes bounded pure expressions whose results are dropped and lowers selected branch-only ifs to br_if. Value numbering across blocks and general multivalue control-flow reshaping remain open.
 - **Code layout.** Similar functions can share numeric and SIMD literals, immutable globals and two-way direct call dispatch with matching signatures. Identical argument vectors share a parameter. The optimizer preserves observable function identity and can bypass single-use private thunks. At `-Oz`, the outliner looks for repeated straight-line sequences, derives stack and local parameter types, and retains a rewrite after an exact size check and core binary validation. Control transfers and local writes delimit these regions. The size preset also packs WasmGC type indices subject to recursive group dependencies and measured encoded savings. Global index packing remains open.
 - **Constant expressions.** Immutable scalar and static reference globals can be propagated. Heap allocations keep their original identity. More extended constant expressions can be evaluated where the optimizer can preserve traps and identity.
@@ -311,5 +375,5 @@ Component parsing bounds nested component, type and value traversal at 64 levels
 ## Next work
 
 1. Extend branch and value optimization across blocks and compare the byte gains on both self-hosting fixtures.
-2. Measure private allocation removal on the high-gap pprof and TLA artifacts.
+2. Measure scalar replacement across control-flow joins and aliasing on the pprof and TLA artifacts.
 3. Expand the corpus to cover host reference identity and WasmGC heap mutation across exception paths.

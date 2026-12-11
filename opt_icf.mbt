@@ -1,72 +1,84 @@
 ///|
-fn normalize_self_calls(
-  instrs : Array[Instr],
-  self_idx : UInt32,
+// Copy only the region that actually contains a changed function operand.
+fn map_func_operands(
+  seq : Array[Instr],
+  map_func : (UInt32) -> UInt32,
 ) -> Array[Instr] {
-  let sentinel = 0xFFFF_FFFFU
-  let out : Array[Instr] = []
-  let mut changed = false
-  for ins in instrs {
-    let rw : Instr = match ins {
-      Call(f) =>
-        if f == self_idx {
-          changed = true
-          Call(sentinel)
+  let mut out : Array[Instr]? = None
+  for i, op in seq {
+    let changed = match op {
+      Call(f) => {
+        let next = map_func(f)
+        if next == f {
+          None
         } else {
-          ins
+          Some(Call(next))
         }
-      ReturnCall(f) =>
-        if f == self_idx {
-          changed = true
-          ReturnCall(sentinel)
+      }
+      ReturnCall(f) => {
+        let next = map_func(f)
+        if next == f {
+          None
         } else {
-          ins
+          Some(ReturnCall(next))
         }
-      RefFunc(f) =>
-        if f == self_idx {
-          changed = true
-          RefFunc(sentinel)
+      }
+      RefFunc(f) => {
+        let next = map_func(f)
+        if next == f {
+          None
         } else {
-          ins
+          Some(RefFunc(next))
         }
-      Block(bt, b) => {
-        let nb = normalize_self_calls(b, self_idx)
-        if !physical_equal(nb, b) {
-          changed = true
-        }
-        Block(bt, nb)
       }
-      Loop(bt, b) => {
-        let nb = normalize_self_calls(b, self_idx)
-        if !physical_equal(nb, b) {
-          changed = true
+      Block(bt, body) => {
+        let next = map_func_operands(body, map_func)
+        if physical_equal(body, next) {
+          None
+        } else {
+          Some(Block(bt, next))
         }
-        Loop(bt, nb)
       }
-      If(bt, t, e) => {
-        let nt = normalize_self_calls(t, self_idx)
-        let ne = normalize_self_calls(e, self_idx)
-        if !physical_equal(nt, t) || !physical_equal(ne, e) {
-          changed = true
+      Loop(bt, body) => {
+        let next = map_func_operands(body, map_func)
+        if physical_equal(body, next) {
+          None
+        } else {
+          Some(Loop(bt, next))
         }
-        If(bt, nt, ne)
       }
-      TryTable(bt, c, b) => {
-        let nb = normalize_self_calls(b, self_idx)
-        if !physical_equal(nb, b) {
-          changed = true
+      If(bt, yes, no) => {
+        let ny = map_func_operands(yes, map_func)
+        let nn = map_func_operands(no, map_func)
+        if physical_equal(yes, ny) && physical_equal(no, nn) {
+          None
+        } else {
+          Some(If(bt, ny, nn))
         }
-        TryTable(bt, c, nb)
       }
-      other => other
+      TryTable(bt, cs, body) => {
+        let next = map_func_operands(body, map_func)
+        if physical_equal(body, next) {
+          None
+        } else {
+          Some(TryTable(bt, cs, next))
+        }
+      }
+      _ => None
     }
-    out.push(rw)
+    if changed is Some(next) {
+      let edited = match out {
+        Some(edited) => edited
+        None => {
+          let edited = seq.copy()
+          out = Some(edited)
+          edited
+        }
+      }
+      edited[i] = next
+    }
   }
-  if !changed {
-    instrs
-  } else {
-    out
-  }
+  out.unwrap_or(seq)
 }
 
 ///|
@@ -82,65 +94,156 @@ fn bytes_hex_fingerprint(type_idx : UInt32, raw : Bytes) -> String {
 }
 
 ///|
+priv struct IcfBody {
+  source : FuncBody
+  self_idx : UInt32
+  bytes : Bytes
+  hash : UInt64
+}
+
+///|
+fn icf_body(fb : FuncBody, self_idx : UInt32) -> IcfBody {
+  let body = map_func_operands(fb.body, f => {
+    if f == self_idx {
+      0xFFFF_FFFFU
+    } else {
+      f
+    }
+  })
+  let bytes = encode_func_body({ ..fb, body, })
+  let mut hash = 0xcbf29ce484222325UL
+  for b in bytes {
+    hash = (hash ^ b.to_uint64()) * 0x100000001b3UL
+  }
+  { source: fb, self_idx, bytes, hash, }
+}
+
+///|
+fn icf_bucket_match(
+  buckets : Map[(UInt32, Int32, UInt64), Array[(Int32, Bytes)]],
+  key : (UInt32, Int32, UInt64),
+  def : Int32,
+  bytes : Bytes,
+) -> Int32? {
+  match buckets.get(key) {
+    Some(entries) => {
+      for entry in entries {
+        if entry.1 == bytes {
+          return Some(entry.0)
+        }
+      }
+      entries.push((def, bytes))
+    }
+    None => buckets[key] = [(def, bytes)]
+  }
+  None
+}
+
+///|
 /// Pass 6: Identical Code Folding (ICF) — merge structurally identical internal functions whose identity is unobservable.
 pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
+  let cache : Ref[Array[IcfBody?]] = { val: [], }
+  merge_funcs_cached(mod, cache).0
+}
+
+///|
+// The second result tracks redirects used by surviving function bodies.
+// Index compaction by itself is injective and cannot expose another merge.
+fn merge_funcs_cached(
+  mod : WasmModule,
+  cache : Ref[Array[IcfBody?]],
+) -> (WasmModule, Bool) {
   if mod.codes.length() < 2 {
-    return mod
+    return (mod, false)
   }
   let imp_funcs = mod.imported_func_count()
   // Function indices exposed as exports, ref.func values, or table entries have identity.
   let escaped = collect_escaped_funcs(mod)
-
-  // The exact encoded body is the key; the map handles hash collisions
-  // by comparing the signature index and the bytes.
-  let canonical : Map[(UInt32, Bytes), Int32] = Map([])
+  if cache.val.length() != mod.codes.length() {
+    cache.val = Array::make(mod.codes.length(), None)
+  }
+  let bodies = cache.val
+  let buckets : Map[(UInt32, Int32, UInt64), Array[(Int32, Bytes)]] = Map([])
   let redirect_def : Map[Int32, Int32] = Map([])
 
+  // Equal canonical bytes have equal signatures, local declaration counts
+  // and top-level instruction counts, even after normalizing self calls.
+  // Skip encoding shapes that only occur once.
+  let shapes : Map[(UInt32, Int32, Int32), Bool] = Map([])
+  let eligible : Array[(Int32, (UInt32, Int32, Int32))] = []
   for i, fb in mod.codes {
     let fidx = imp_funcs + i.reinterpret_as_uint()
-    if escaped.contains(fidx) {
+    if !escaped.contains(fidx) {
+      let shape = (mod.func_types[i], fb.locals.length(), fb.body.length())
+      shapes[shape] = shapes.contains(shape)
+      eligible.push((i, shape))
+    }
+  }
+  for (i, shape) in eligible {
+    if !shapes[shape] {
       continue
     }
-    let norm_fb : FuncBody = {
-      ..fb,
-      body: normalize_self_calls(fb.body, fidx),
+    let fb = mod.codes[i]
+    let fidx = imp_funcs + i.reinterpret_as_uint()
+    let entry = match bodies[i] {
+      Some(entry) if entry.self_idx == fidx && physical_equal(entry.source, fb) =>
+        entry
+      _ => {
+        let entry = icf_body(fb, fidx)
+        bodies[i] = Some(entry)
+        entry
+      }
     }
-    let key = (mod.func_types[i], encode_func_body(norm_fb))
-    match canonical.get(key) {
-      Some(first) => redirect_def[i] = first
-      None => canonical[key] = i
+    let key = (mod.func_types[i], entry.bytes.length(), entry.hash)
+    if icf_bucket_match(buckets, key, i, entry.bytes) is Some(first) {
+      redirect_def[i] = first
     }
   }
 
   if redirect_def.is_empty() {
-    return mod
+    return (mod, false)
   }
 
-  // Assign dense indices to surviving (non-merged) defined functions
   let func_map : Map[UInt32, UInt32] = Map([])
-  for i in 0U..<imp_funcs {
-    func_map[i] = i
-  }
-  let surviving_def_to_new : Map[Int32, UInt32] = Map([])
   let kept_defs : Array[Int32] = []
-  let mut next_func = imp_funcs
   for i in 0..<mod.codes.length() {
     if !redirect_def.contains(i) {
-      surviving_def_to_new[i] = next_func
-      func_map[imp_funcs + i.reinterpret_as_uint()] = next_func
-      next_func += 1U
+      let old = imp_funcs + i.reinterpret_as_uint()
+      let next = imp_funcs + kept_defs.length().reinterpret_as_uint()
+      func_map[old] = next
       kept_defs.push(i)
     }
   }
-  for dup_i, canon_i in redirect_def {
-    match surviving_def_to_new.get(canon_i) {
-      Some(target_fidx) =>
-        func_map[imp_funcs + dup_i.reinterpret_as_uint()] = target_fidx
-      None => ()
-    }
+  for dup, first in redirect_def {
+    func_map[imp_funcs + dup.reinterpret_as_uint()] = func_map[imp_funcs +
+      first.reinterpret_as_uint()]
   }
 
-  remap_defined_funcs(mod, kept_defs, func_map)
+  let mut can_expose_merge = false
+  let rewritten = remap_defined_funcs(mod, kept_defs, func_map, fb => {
+    let body = map_func_operands(fb.body, f => {
+      if f >= imp_funcs &&
+        redirect_def.contains((f - imp_funcs).reinterpret_as_int()) {
+        can_expose_merge = true
+      }
+      func_map.get(f).unwrap_or(f)
+    })
+    if physical_equal(body, fb.body) {
+      fb
+    } else {
+      { ..fb, body, }
+    }
+  })
+  cache.val = kept_defs.mapi((i, old) => {
+    if bodies[old] is Some(entry) &&
+      entry.self_idx == imp_funcs + old.reinterpret_as_uint() &&
+      physical_equal(entry.source, rewritten.codes[i]) {
+      Some({ ..entry, self_idx: imp_funcs + i.reinterpret_as_uint(), })
+    } else {
+      None
+    }
+  })
+  (rewritten, can_expose_merge)
 }
 
 ///|
@@ -148,6 +251,7 @@ fn remap_defined_funcs(
   mod : WasmModule,
   kept_defs : Array[Int32],
   func_map : Map[UInt32, UInt32],
+  rewrite_body : (FuncBody) -> FuncBody,
 ) -> WasmModule {
   let imp_funcs = mod.imported_func_count()
   let empty_map : Map[UInt32, UInt32] = Map([])
@@ -155,11 +259,7 @@ fn remap_defined_funcs(
   let new_codes : Array[FuncBody] = []
   for def_i in kept_defs {
     new_func_types.push(mod.func_types[def_i])
-    let fb = mod.codes[def_i]
-    new_codes.push({
-      locals: fb.locals,
-      body: remap_instrs(fb.body, func_map, empty_map, empty_map),
-    })
+    new_codes.push(rewrite_body(mod.codes[def_i]))
   }
 
   let new_tables = mod.tables.map(tt => {
@@ -354,5 +454,12 @@ fn pass_pack_func_indices(mod : WasmModule) -> WasmModule {
         i.reinterpret_as_uint()
     }
   }
-  remap_defined_funcs(mod, defs, func_map)
+  remap_defined_funcs(mod, defs, func_map, fb => {
+    let body = map_func_operands(fb.body, f => func_map.get(f).unwrap_or(f))
+    if physical_equal(body, fb.body) {
+      fb
+    } else {
+      { ..fb, body, }
+    }
+  })
 }

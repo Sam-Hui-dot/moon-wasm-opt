@@ -240,6 +240,7 @@ fn pass_inline_with_budget(
   max_single_instrs : Int32,
   signature_credit : Bool,
   cleanup_credit : Int32,
+  after_outline~ : Bool = false,
 ) -> WasmModule {
   if mod.codes.length() < 2 {
     return mod
@@ -361,7 +362,7 @@ fn pass_inline_with_budget(
     let writes : Map[UInt32, Int32] = Map([])
     count_local_rw_v2(fb.body, reads, writes)
     let mut stack_prefix = -1
-    if non_param_locals.is_empty() &&
+    if (non_param_locals.is_empty() || after_outline) &&
       !needs_wrap &&
       fb.body.length() >= params.length() {
       stack_prefix = 0
@@ -507,13 +508,15 @@ fn pass_inline_with_budget(
             match candidates.get(callee_fidx) {
               Some(cand) =>
                 if callee_fidx != caller_fidx &&
-                  added_instrs + cand.instr_count <= 2048 &&
+                  added_instrs + cand.instr_count <=
+                  (if after_outline { 4096 } else { 2048 }) &&
                   component[(callee_fidx - imp_funcs).reinterpret_as_int()] !=
                   component[i] {
                   let call_sz = 1 + uleb128_u32_len(callee_fidx)
                   // A prefix that pushes each parameter once, in order, is
                   // already on the caller stack.
-                  if cand.stack_prefix == cand.params.length() {
+                  if cand.non_param_locals.is_empty() &&
+                    cand.stack_prefix == cand.params.length() {
                     let rest : Array[Instr] = []
                     for idx in cand.stack_prefix..<cand.body.length() {
                       rest.push(cand.body[idx])
@@ -710,10 +713,15 @@ fn pass_inline_with_budget(
 fn pass_inline_gc_signatures(
   mod : WasmModule,
   config : OptConfig,
+  after_outline~ : Bool = false,
 ) -> WasmModule {
   // Allow bounded growth while bindings are still present. Require the
   // complete rewrite after local cleanup and DCE to save encoded bytes.
-  let inlined = pass_inline_with_budget(mod, false, 8, 600, true, 10)
+  let inlined = if after_outline {
+    pass_inline_with_budget(mod, false, 0, 1600, true, 36, after_outline=true)
+  } else {
+    pass_inline_with_budget(mod, false, 8, 600, true, 10)
+  }
   if physical_equal(mod, inlined) {
     return mod
   }
@@ -725,15 +733,25 @@ fn pass_inline_gc_signatures(
   } else {
     inlined
   }
-  let folded = if config.enable_peephole {
-    pass_peephole_dirty(cleaned, Some(dirty)).0
+  let coalesced = if after_outline && config.enable_coalesce {
+    pass_coalesce_locals_dirty(cleaned, Some(dirty)).0
   } else {
     cleaned
   }
-  let simplified = if config.enable_locals {
-    pass_local_opt_dirty(folded, Some(dirty)).0
+  let folded = if config.enable_peephole {
+    pass_peephole_dirty(coalesced, Some(dirty)).0
+  } else {
+    coalesced
+  }
+  let cfg = if after_outline && config.enable_simplify_cfg {
+    pass_simplify_cfg_dirty(folded, Some(dirty)).0
   } else {
     folded
+  }
+  let simplified = if config.enable_locals {
+    pass_local_opt_dirty(cfg, Some(dirty)).0
+  } else {
+    cfg
   }
   let candidate = pass_module_dce(
     if config.enable_dae {

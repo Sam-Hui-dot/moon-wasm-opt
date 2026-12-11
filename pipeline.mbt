@@ -269,6 +269,7 @@ pub fn optimize_bytes(
     Array::make(cur.codes.length(), true)
   })
   let mut icf_needed = true
+  let icf_cache : Ref[Array[IcfBody?]] = { val: [], }
 
   fn reset_all_dirty(n : Int32) -> Unit {
     for k in 0..<num_dirty_tracks {
@@ -572,24 +573,26 @@ pub fn optimize_bytes(
     }
     if config.enable_icf && icf_needed && (!prefer_speed || round == 1) {
       icf_needed = false
+      let mut can_expose_merge = false
       if run_module_pass("merge-funcs (ICF)", round, true, m => {
+          let (first, more) = merge_funcs_cached(m, icf_cache)
+          let mut merged = first
+          can_expose_merge = more
           // Let the first two rounds expose inlining and signature edits.
-          // Later, fold chains of newly identical callers in one module pass.
           if is_gc && config.level == Oz && round >= 3 {
-            let mut merged = m
-            for _ in round..<=limit {
-              let next = pass_merge_funcs(merged)
-              if physical_equal(next, merged) {
+            for _ in round..<limit {
+              if !can_expose_merge {
                 break
               }
+              let (next, more) = merge_funcs_cached(merged, icf_cache)
               merged = next
+              can_expose_merge = more
             }
-            merged
-          } else {
-            pass_merge_funcs(m)
           }
+          merged
         }) {
         any_change = true
+        icf_needed = can_expose_merge
       }
     }
     // Inline AFTER ICF so identical single-use helpers merge before being inlined, then immediately clean up dead callees
@@ -671,6 +674,11 @@ pub fn optimize_bytes(
         }),
       )
     }
+    ignore(
+      run_module_pass(
+        "wasmgc-local-struct-sra", rounds_run, true, pass_local_struct_sra,
+      ),
+    )
     if config.enable_inline {
       ignore(
         run_module_pass("wasmgc-inline-signatures", rounds_run, true, m => {
@@ -697,7 +705,11 @@ pub fn optimize_bytes(
       post_changed = true
     }
     if run_module_pass("outline-sequences", rounds_run, true, m => {
-        pass_outline_sequences(m, wide_gc=config.level == Oz)
+        pass_outline_sequences(
+          m,
+          wide_gc=config.level == Oz,
+          body_lens=Some(body_lens),
+        )
       }) {
       post_changed = true
     }
@@ -709,15 +721,27 @@ pub fn optimize_bytes(
       }
       if config.enable_icf {
         ignore(
-          run_module_pass(
-            "merge-funcs (ICF)", rounds_run, true, pass_merge_funcs,
-          ),
+          run_module_pass("merge-funcs (ICF)", rounds_run, true, m => {
+            merge_funcs_cached(m, icf_cache).0
+          }),
         )
       }
       if config.enable_module_dce {
         ignore(run_module_pass("module-dce", rounds_run, true, pass_module_dce))
       }
     }
+  }
+
+  if is_gc &&
+    config.level == Oz &&
+    config.enable_inline &&
+    config.enable_outline &&
+    config.enable_module_dce {
+    ignore(
+      run_module_pass("wasmgc-inline-after-outline", rounds_run, true, m => {
+        pass_inline_gc_signatures(m, config, after_outline=true)
+      }),
+    )
   }
 
   fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {

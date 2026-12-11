@@ -131,6 +131,11 @@ fn canon_rec_group_key(
 ///|
 /// Pass 13a: WasmGC iso-recursive canonical `RecGroup` deduplication (also deduplicates Linear Wasm Func signatures and strips redundant 1-element `rec` wrappers).
 pub fn pass_dedup_types(mod : WasmModule) -> WasmModule {
+  dedup_rec_groups(mod, simplify_headers=true)
+}
+
+///|
+fn dedup_rec_groups(mod : WasmModule, simplify_headers~ : Bool) -> WasmModule {
   if mod.type_groups.is_empty() {
     return mod
   }
@@ -163,7 +168,11 @@ pub fn pass_dedup_types(mod : WasmModule) -> WasmModule {
           }
         }
         // In WasmGC binary spec, a 1-subtype rec group is semantically identical without explicit `0x4E 0x01`
-        let simplified_rec = g.subtypes.length() > 1
+        let simplified_rec = if simplify_headers {
+          g.subtypes.length() > 1
+        } else {
+          g.explicit_rec
+        }
         if simplified_rec != g.explicit_rec {
           changed = true
         }

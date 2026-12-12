@@ -112,14 +112,17 @@ fn sink_and_forward_seq(
     }
   })
 
+  if !work.iter().any(op => op is (LocalSet(_) | LocalTee(_))) {
+    return if changed { work } else { instrs }
+  }
   // Phase A: Single-use pure local sinking (`A; LocalSet(x); ...; LocalGet(x)` -> `...; A`)
   let deleted = Array::make(n, false)
-  let replaced : Map[Int32, Instr] = Map([])
+  let replaced : FixedArray[Instr?] = FixedArray::make(n, None)
   let mut i = 0
   while i + 1 < n {
     // A prior sink may have replaced this producer. Its original LocalGet
     // can no longer be moved because its defining store may have been removed.
-    if !deleted[i] && !deleted[i + 1] && !replaced.contains(i) {
+    if !deleted[i] && !deleted[i + 1] && replaced[i] is None {
       match work[i + 1] {
         LocalSet(x) if x >= num_params &&
           reads.get(x).unwrap_or(0) == 1 &&
@@ -153,7 +156,7 @@ fn sink_and_forward_seq(
             if safe && found >= 0 {
               deleted[i] = true
               deleted[i + 1] = true
-              replaced[found] = work[i]
+              replaced[found] = Some(work[i])
               changed = true
               i += 2
               continue
@@ -166,22 +169,15 @@ fn sink_and_forward_seq(
     i += 1
   }
 
-  let mid : Array[Instr] = []
-  for idx in 0..<n {
-    if deleted[idx] {
-      continue
-    }
-    match replaced.get(idx) {
-      Some(r) => mid.push(r)
-      None => mid.push(work[idx])
-    }
-  }
-
   // Phase B: Intra-block small constant & local copy forwarding
   // Track `x -> (replacement_instr, dep_local_or_neg1)`
   let env : Map[UInt32, (Instr, Int32)] = Map([])
-  let out : Array[Instr] = []
-  for ins in mid {
+  let out : Array[Instr] = Array(capacity=n)
+  for idx, original in work {
+    if deleted[idx] {
+      continue
+    }
+    let ins = replaced[idx].unwrap_or(original)
     match ins {
       LocalGet(x) =>
         match env.get(x) {
@@ -399,7 +395,7 @@ fn hoist_repeated_exprs_seq(
   }
 
   // Split flat sequence into straight-line segments separated by control barriers
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=work.length())
   let mut seg_start = 0
   let total = work.length()
   while seg_start < total {

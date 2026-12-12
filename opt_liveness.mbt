@@ -171,9 +171,25 @@ fn collect_all_local_reads_bs(
 fn prop_copies_seq(
   instrs : Array[Instr],
   local_types : Array[ValType],
+  aliases~ : Map[UInt32, UInt32] = Map([]),
+  consts~ : Map[UInt32, Instr] = Map([]),
+  descend~ : Bool = false,
 ) -> Array[Instr] {
-  let aliases : Map[UInt32, UInt32] = Map([])
-  let consts : Map[UInt32, Instr] = Map([])
+  // A block and both arms have one entry. Never carry facts across a
+  // backedge, exception handler or join. Bound the cost of copying state.
+  fn child(body : Array[Instr]) -> Array[Instr] {
+    if descend && !body.is_empty() && aliases.length() + consts.length() <= 16 {
+      prop_copies_seq(
+        body,
+        local_types,
+        aliases=aliases.copy(),
+        consts=consts.copy(),
+        descend~,
+      )
+    } else {
+      prop_copies_seq(body, local_types, descend~)
+    }
+  }
 
   fn invalidate(x : UInt32) -> Unit {
     aliases.remove(x)
@@ -221,13 +237,13 @@ fn prop_copies_seq(
     }
   }
 
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let mut changed = false
   for raw_ins in instrs {
     match raw_ins {
       Block(bt, b) => {
+        let nb = child(b)
         clear_state()
-        let nb = prop_copies_seq(b, local_types)
         if !physical_equal(nb, b) {
           changed = true
         }
@@ -235,16 +251,16 @@ fn prop_copies_seq(
       }
       Loop(bt, b) => {
         clear_state()
-        let nb = prop_copies_seq(b, local_types)
+        let nb = prop_copies_seq(b, local_types, descend~)
         if !physical_equal(nb, b) {
           changed = true
         }
         out.push(Loop(bt, nb))
       }
       If(bt, t, e) => {
+        let nt = child(t)
+        let ne = child(e)
         clear_state()
-        let nt = prop_copies_seq(t, local_types)
-        let ne = prop_copies_seq(e, local_types)
         if !physical_equal(nt, t) || !physical_equal(ne, e) {
           changed = true
         }
@@ -252,7 +268,7 @@ fn prop_copies_seq(
       }
       TryTable(bt, cs, b) => {
         clear_state()
-        let nb = prop_copies_seq(b, local_types)
+        let nb = prop_copies_seq(b, local_types, descend~)
         if !physical_equal(nb, b) {
           changed = true
         }
@@ -349,7 +365,7 @@ fn backward_liveness_dse(
 ) -> (LocalBitSet, Array[Instr]) {
   let n = instrs.length()
   let num_words = live_after_exit.words.length()
-  let rev_out : Array[Instr] = []
+  let rev_out : Array[Instr] = Array(capacity=if rewrite { n } else { 0 })
   let mut body_changed = false
   let live = live_after_exit.clone()
   if catch_active {
@@ -625,6 +641,15 @@ fn pass_local_dse_dirty(
   mod : WasmModule,
   dirty : Array[Bool]?,
 ) -> (WasmModule, Array[Bool]) {
+  local_dse_impl(mod, dirty, false)
+}
+
+///|
+fn local_dse_impl(
+  mod : WasmModule,
+  dirty : Array[Bool]?,
+  late : Bool,
+) -> (WasmModule, Array[Bool]) {
   let out_changed : Array[Bool] = Array::make(mod.codes.length(), false)
   if mod.codes.is_empty() {
     return (mod, out_changed)
@@ -648,7 +673,7 @@ fn pass_local_dse_dirty(
             continue
           }
           let num_words = (total + 63) / 64
-          let body1 = prop_copies_seq(fb.body, local_types)
+          let body1 = prop_copies_seq(fb.body, local_types, descend=late)
           let all_reads = LocalBitSet::new(num_words)
           if local_types.any(is_non_null_valtype) {
             collect_all_local_reads_bs(body1, all_reads)
@@ -962,6 +987,7 @@ fn coalesce_func_locals(
   fb : FuncBody,
   param_count : UInt32,
   local_types : Array[ValType],
+  reuse_entry~ : Bool = false,
 ) -> FuncBody {
   let total = local_types.length()
   let p_len = param_count.reinterpret_as_int()
@@ -971,7 +997,6 @@ fn coalesce_func_locals(
 
   let uses : Map[UInt32, Int32] = Map([])
   count_local_uses(fb.body, uses)
-
   let num_words = (total + 63) / 64
   let interf = FixedArray::makei(total, _ => LocalBitSet::new(num_words))
   let aff : Map[UInt32, Map[UInt32, Int32]] = Map([])
@@ -1023,7 +1048,8 @@ fn coalesce_func_locals(
     assigned[pu] = p
   }
 
-  // Pin non-param locals that rely on zero-initialization (`entry_live`) to dedicated non-param colors first
+  // Reserve distinct colors for locals live on entry. Later definitions can
+  // share those colors once the zero-initialized value is dead.
   let candidates : Array[(UInt32, Int32)] = []
   for idx in p_len..<total {
     let l = idx.reinterpret_as_uint()
@@ -1071,7 +1097,8 @@ fn coalesce_func_locals(
       if color_type[c] != vt {
         continue
       }
-      if c >= p_len &&
+      if !reuse_entry &&
+        c >= p_len &&
         !color_members[c].is_empty() &&
         entry_live.contains(color_members[c][0]) {
         continue
@@ -1152,6 +1179,15 @@ fn pass_coalesce_locals_dirty(
   mod : WasmModule,
   dirty : Array[Bool]?,
 ) -> (WasmModule, Array[Bool]) {
+  coalesce_locals_impl(mod, dirty, false)
+}
+
+///|
+fn coalesce_locals_impl(
+  mod : WasmModule,
+  dirty : Array[Bool]?,
+  late : Bool,
+) -> (WasmModule, Array[Bool]) {
   let out_changed : Array[Bool] = Array::make(mod.codes.length(), false)
   if mod.codes.is_empty() {
     return (mod, out_changed)
@@ -1169,7 +1205,12 @@ fn pass_coalesce_locals_dirty(
       match build_func_local_types(mod, i, flat_types) {
         None => new_codes.push(fb)
         Some((pcnt, local_types)) => {
-          let opt_fb = coalesce_func_locals(fb, pcnt, local_types)
+          let opt_fb = coalesce_func_locals(
+            fb,
+            pcnt,
+            local_types,
+            reuse_entry=late,
+          )
           if !physical_equal(opt_fb, fb) && opt_fb != fb {
             changed = true
             out_changed[i] = true

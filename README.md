@@ -31,7 +31,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
     - `wasmgc-struct-inference`（`opt_gc_struct_inference.mbt`）汇总私有结构体的构造点，收紧不可变引用字段。具有单一目标的闭包可改为直接调用，包括无写入的私有可变字段和封闭递归组。改写保留接收者求值和空引用 trap。
     - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按精确 LEB128 字节收益门禁的多出现纯表达式/不可变 `struct.get`/大常数自动提炼（`Cost-Gated Hoisting`）；
     - `merge-similar` 与 `merge-similar-calls` 共享结构相同的函数体。数值与 SIMD 字面量、同型不可变全局读取、同签名直接调用和同型 `ref.func` 可作为差异槽位。共享同一实参向量的槽位复用形参。导出与表项保留原函数身份，可消除的单次直接调用绕过 thunk。
-    - `outline-sequences` 对直线指令区域滚动扫描，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，保留类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
+    - `outline-sequences` 对直线指令区域滚动扫描，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，先用编码收益上界排除不可能回本的短序列，再复用类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
   - **结构体、局部表达式与控制流**
     - `wasmgc-gufa`（`opt_wasmgc_gufa.mbt`）：全程序 WasmGC 结构体写后不读尾部字段裁剪与只读可变字段 `mut -> imm` 收紧；
     - `wasmgc-local-subtyping`（`opt_local_subtyping.mbt`）验证结构化控制流中的局部变量初始化和全部写入，收紧非空引用槽位，消除随后的冗余空检查与转换。
@@ -60,34 +60,47 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   20. `pack-type-indices` 在尺寸档按使用频度前移 WasmGC 类型，保持递归组完整和类型依赖顺序，只接受实际编码更小的模块。
   21. `wasmgc-private-types` 在 `-Oz` 下拆分私有递归组的最小强连通分量，缩短无继承关系的私有类型头，再结合去重与 DCE 删除冗余类型。模块边界和动态类型检查涉及的组保留原有身份。发现类型碰撞时仅回退受影响的组和依赖。
   22. `wasmgc-closed-fields` 汇总私有封闭继承树的字段读写，收紧只读字段并裁剪未读尾部字段。`wasmgc-inline-signatures` 将可回收的函数体、Function 条目和独有签名纳入内联预算，并在清理后按实际编码体积验收。
-  23. `wasmgc-local-struct-sra` 将支配所有字段读取的非逃逸不可变局部结构体拆成标量，保留字段表达式的执行顺序。外提后再清理一次剩余单用私有函数和内联产生的局部变量。
+  23. `wasmgc-local-struct-sra` 将非逃逸的不可变局部结构体拆成标量，允许通过单写局部别名读取字段。分配和每次拷贝都必须支配各自的读取。
+  24. `wasmgc-array-literals` 将新建数值数组的连续常量写入编码为私有被动数据段和 `array.new_data`。只有把数据段及段头也计入后全模块仍更小时才接受。
+  25. `wasmgc-inline-after-outline` 清理剩余单用私有函数，把拷贝和小常量传播到单入口块及分支，并允许入口零值已失活的同型槽位参与合并。
+  26. `wasmgc-compact` 将临时值留在栈上，提取分支公共语句和尾指令，合并布尔条件。只有条件和两臂都可安全重排时才将结果分支改写为 `select`。
 
 ## 实测验证结果
 
 ### 1. 十份真实语料的 -Oz 体积与耗时
 
-W8（`8097bb6`）、W9 与 Binaryen v133 在同一台 Windows x64 主机上使用十份 SHA-256 一致的输入。每项预热一次，轮换优化器顺序测量五次，取 CLI 端到端耗时的中位数。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
+W9（`c260f4d`）、W10 与 Binaryen v133 在同一台 Windows x64 主机上处理十份 SHA-256 一致的输入。每份输入各预热一次，再轮换优化器顺序测量五次，取 CLI 端到端耗时中位数。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
 
-| 样本 | 原始 B | W8 B / ms | W9 B / ms | Binaryen v133 B / ms |
+| 样本 | 原始 B | W9 B / ms | W10 B / ms | Binaryen v133 B / ms |
 |---|---:|---:|---:|---:|
-| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 29.43 | 7,967 / 29.12 | 6,928 / 55.19 |
-| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,504 / 21.68 | 4,462 / 22.74 | 4,180 / 40.84 |
-| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 863.76 | 294,459 / 841.90 | 287,204 / 706.24 |
-| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 150,240 / 602.68 | 149,692 / 630.87 | 150,256 / 568.63 |
-| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 1908.76 | 584,537 / 1919.57 | 593,526 / 1754.42 |
-| `moon-tla-wasm-gc.wasm` | 353,022 | 267,574 / 997.92 | 266,937 / 991.08 | 267,744 / 1295.01 |
-| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1017.60 | 374,116 / 1002.86 | 381,247 / 839.37 |
-| `moon-zk-wasm-gc.wasm` | 19,909 | 15,133 / 55.12 | 15,060 / 56.65 | 14,814 / 124.44 |
-| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1217.92 | 453,945 / 1186.26 | 443,862 / 1123.08 |
-| `moon-pprof-wasm-gc.wasm` | 183,640 | 148,602 / 449.96 | 147,901 / 469.97 | 144,477 / 1158.99 |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 33.19 | 7,967 / 29.67 | 6,928 / 61.58 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,462 / 25.03 | 4,403 / 25.12 | 4,180 / 43.85 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1130.98 | 294,459 / 1021.42 | 287,204 / 810.90 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 149,692 / 716.79 | 148,298 / 632.60 | 150,256 / 581.41 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 2460.80 | 584,537 / 2192.91 | 593,526 / 1987.81 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 266,937 / 1219.78 | 263,133 / 1072.16 | 267,744 / 1466.89 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1170.50 | 374,116 / 1129.97 | 381,247 / 896.91 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,060 / 63.15 | 14,873 / 59.23 | 14,814 / 130.41 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1637.37 | 453,945 / 1532.84 | 443,862 / 1252.93 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 147,901 / 551.26 | 130,212 / 471.66 | 144,477 / 1320.63 |
 
-W9 较 W8 共减少 2,001 B，十份均持平或缩小。TLA WasmGC 与自举 WasmGC 库分别比 v133 小 807 B 和 564 B。pprof WasmGC 的差距由 4,125 B 收窄至 3,424 B。线性 TLA 与 zk 分别领先 8,989 B 和 7,131 B。 [W9 分段账单](docs/known-gaps.md#w9-wasmgc-size-accounting)
+W10 较 W9 共减少 23,133 B，五份 WasmGC 缩小，五份线性 Wasm 持平。三份大型 WasmGC 均小于 v133，pprof、TLA 和自举库分别领先 14,265 B、4,611 B 和 1,958 B。线性 TLA 和 zk 分别领先 8,989 B 和 7,131 B。其余五份仍大于 v133。
 
-十项耗时中位数之和从同批 W8 的 7.165 s 变为 W9 的 7.151 s（-0.19%），v133 为 7.666 s。历史 W8 轮换顺序记录为 12.645 s。 [W9 逐 Pass 耗时](docs/known-gaps.md#w9-pass-timings)
+pprof 的两张常量数表改用被动数据段初始化。计入新增数据段，单这一步就节省了 16,013 B。后期栈转发与分支规约又在索引重排前节省 1,564 B。局部声明和 `if` 的编码仍分别比 v133 多 902 B 和 848 B。 [W10 分段与指令账单](docs/known-gaps.md#w10-wasmgc-size-accounting)
+
+十项中位数之和为 W10 **8.168 s**、同批 W9 9.009 s、v133 8.553 s。W10 比同批 W9 低 9.34%，比 v133 低 4.51%。本轮未低于 W9 历史记录 7.151 s。
+
+| `outline-sequences` | W9 ms | W10 ms | W10 节省字节 |
+|---|---:|---:|---:|
+| 自举库 WasmGC | 71.57 | 29.42 | 7,307 |
+| TLA WasmGC | 175.35 | 63.48 | 13,160 |
+| pprof WasmGC | 73.04 | 25.66 | 5,557 |
+
+九种窗口在三份样本中各有收益，因此全部保留。对出现次数不超过六次的候选组，先估算最多能省多少字节，排除无法覆盖调用与辅助函数成本的候选，再做类型推导。三份大型样本在该 Pass 的节省字节数均与 W9 一致。 [W10 逐 Pass 与窗口计时](docs/known-gaps.md#w10-pass-timings)
 
 ### 2. 真实语料的运行校验
 
-四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W9 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py)
+四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W10 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py)
 
 ### 3. 官方 WebAssembly 规范对拍
 
@@ -103,7 +116,7 @@ W9 较 W8 共减少 2,001 B，十份均持平或缩小。TLA WasmGC 与自举 Wa
 
 另有 1,287 条畸形引用 WAT 在转换阶段被拒，无法交给二进制验证器。四条畸形文本被 `wasm-tools` 转成了有效二进制，分别是 `core/imports.wast` 第 744、748、752 行的 tag 后置 import 和 `core/utf8-invalid-encoding.wast` 第 211 行的 Unicode 转义连续下划线。旧式异常的 12 个用例无法转换，包括 5 个正例和 7 个 `assert_invalid`。源文件里的 2,771 条 `assert_invalid` 和 2,003 条 `assert_malformed` 均有记录。所有结果、源码行号和跳过原因写入 `demo/out/validate-spec-results.json`。CI 对未列入已核对例外的转换失败、验证器崩溃和结果差异报错。
 
-优化器运行回归覆盖其中 **114/114 套**。`wasm-tools 1.264.0` 验证了 1,422 个模块的回编和 `-Oz --converge` 产物，纯 MoonBit 验证器也通过了这 1,422 个优化产物。Node.js 24.14.1 的 V8 验证了其中 1,421 个。优化前后对拍有 **17,093 条返回、709 条 trap、150 条链接失败**一致，另有 9 项模块或动作检查受 JS 宿主限制跳过。总大小由 219,924 B 降至 177,049 B（减小 19.50%）。运行回归按 JS 可观察类别比较引用结果，官方脚本的覆盖范围之外还有栈耗尽和通用异常载荷断言。 [验证脚本](demo/verify_spec.py)
+优化器运行回归覆盖其中 **114/114 套**。`wasm-tools 1.264.0` 验证了 1,422 个模块的回编和 `-Oz --converge` 产物，纯 MoonBit 验证器也通过了这 1,422 个优化产物。Node.js 24.14.1 的 V8 验证了其中 1,421 个。优化前后对拍有 **17,093 条返回、709 条 trap、150 条链接失败**一致，另有 9 项模块或动作检查受 JS 宿主限制跳过。总大小由 219,924 B 降至 177,045 B（减小 19.50%）。运行回归按 JS 可观察类别比较引用结果，官方脚本的覆盖范围之外还有栈耗尽和通用异常载荷断言。 [验证脚本](demo/verify_spec.py)
 
 ### 4. 官方 WAT 双向对拍
 
@@ -130,7 +143,7 @@ W9 较 W8 共减少 2,001 B，十份均持平或缩小。TLA WasmGC 与自举 Wa
 
 使用 `wasm-tools 1.264.0` 和 Node.js 24.14.1，三重校验通过 **25,500** 份二进制，包括 5,000 份原始模块、20,000 份优化产物和 500 份 WAT 往返产物。四档优化共 **320,000** 次调用比较（299,768 次返回、20,232 次 trap），WAT 往返另有 **8,000** 次比较（7,435 次返回、565 次 trap）。两条路径的运行差异均为 0，优化 Pass、WAT 打印与解析、二进制验证器的修复记录和复现种子均为空。
 
-Playwright 通过本地 HTTP 服务验收工作台。W9 复跑了无头 Edge 158.0.4370.61。此前该版本的 Edge 和 Chrome 158.0.8127.89 均通过四个内置 Wasm/WasmGC 示例的双验证、体积账单、Treemap 和瀑布图检查。编辑合法 WAT 自动更新优化结果，畸形 WAT 显示第 2 行第 9 列。页面声明内联 favicon，修正了初次巡检发现的 `/favicon.ico` 404。两种浏览器也通过了组件上传、内嵌模块账单、WIT 摘要和截断组件诊断。输入模块由 MoonBit 解释器执行、优化产物由浏览器引擎执行，两次都得到 42。两者均记录 0 console error、0 warning 和 0 page error。 [浏览器巡检脚本](demo/playground_browser.js)
+Playwright 通过本地 HTTP 服务验收工作台。W10 复跑了无头 Edge 158.0.4370.61。此前该版本的 Edge 和 Chrome 158.0.8127.89 均通过四个内置 Wasm/WasmGC 示例的双验证、体积账单、Treemap 和瀑布图检查。编辑合法 WAT 自动更新优化结果，畸形 WAT 显示第 2 行第 9 列。页面声明内联 favicon，修正了初次巡检发现的 `/favicon.ico` 404。两种浏览器也通过了组件上传、内嵌模块账单、WIT 摘要和截断组件诊断。输入模块由 MoonBit 解释器执行、优化产物由浏览器引擎执行，两次都得到 42。两者均记录 0 console error、0 warning 和 0 page error。 [浏览器巡检脚本](demo/playground_browser.js)
 
 ### 6. Component Model 对拍
 

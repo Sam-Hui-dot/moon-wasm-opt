@@ -85,15 +85,47 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
   let counts : Map[UInt32, Int32] = Map([])
   count_local_uses(fb.body, counts)
 
-  // Expand non-param locals into (old_idx, val_type, use_count)
-  let used : Array[(UInt32, ValType, Int32)] = []
+  // Below the first index LEB boundary, reordering fully used locals
+  // cannot save bytes if every type already has a single declaration.
+  if fb.locals.length() <= 16 {
+    let mut next = param_count
+    let mut packed = true
+    for i, group in fb.locals {
+      if next + group.count > 128U || group.count == 0U {
+        packed = false
+        break
+      }
+      for j in 0..<i {
+        if fb.locals[j].val_type == group.val_type {
+          packed = false
+          break
+        }
+      }
+      for _ in 0U..<group.count {
+        if !counts.contains(next) {
+          packed = false
+          break
+        }
+        next += 1U
+      }
+      if !packed {
+        break
+      }
+    }
+    if packed {
+      return fb
+    }
+  }
+  // Format the sort key once per declaration group.
+  let used : Array[(UInt32, ValType, Int32, String)] = []
   let mut idx = param_count
   for lg in fb.locals {
     let n = lg.count.reinterpret_as_int()
+    let key = val_type_order_key(lg.val_type)
     for _ in 0..<n {
       let c = counts.get(idx).unwrap_or(0)
       if c > 0 {
-        used.push((idx, lg.val_type, c))
+        used.push((idx, lg.val_type, c, key))
       }
       idx += 1U
     }
@@ -120,8 +152,8 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
   } else {
     used.length()
   }
-  let hot : Array[(UInt32, ValType, Int32)] = []
-  let cold : Array[(UInt32, ValType, Int32)] = []
+  let hot : Array[(UInt32, ValType, Int32, String)] = []
+  let cold : Array[(UInt32, ValType, Int32, String)] = []
   for i, item in used {
     if i < hot_cut {
       hot.push(item)
@@ -131,7 +163,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
   }
   // Within hot and cold tiers, group identical ValTypes together for minimal LocalGroup encoding
   hot.sort_by((a, b) => {
-    let tc = lex_cmp_str(val_type_order_key(a.1), val_type_order_key(b.1))
+    let tc = lex_cmp_str(a.3, b.3)
     if tc != 0 {
       tc
     } else {
@@ -139,7 +171,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
     }
   })
   cold.sort_by((a, b) => {
-    let tc = lex_cmp_str(val_type_order_key(a.1), val_type_order_key(b.1))
+    let tc = lex_cmp_str(a.3, b.3)
     if tc != 0 {
       tc
     } else {
@@ -147,7 +179,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
     }
   })
 
-  let ordered : Array[(UInt32, ValType, Int32)] = []
+  let ordered : Array[(UInt32, ValType, Int32, String)] = []
   for x in hot {
     ordered.push(x)
   }
@@ -160,7 +192,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
   let mut next_idx = param_count
   let mut changed = false
   for item in ordered {
-    let (old_idx, vt, _) = item
+    let (old_idx, vt, _, _) = item
     remap[old_idx] = next_idx
     if old_idx != next_idx {
       changed = true

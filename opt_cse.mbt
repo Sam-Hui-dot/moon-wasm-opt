@@ -120,6 +120,17 @@ fn match_cse_expr2(
   mut_globals : Set[UInt32],
   flat_types : Array[SubType],
 ) -> (CseExprKey, Int32, Bool, Bool, Bool)? {
+  guard b
+    is (NumOp(_)
+    | MemOp(_, _)
+    | StructGet(_, _)
+    | StructGetS(_, _)
+    | StructGetU(_, _)
+    | ArrayLen
+    | I31GetS
+    | I31GetU) else {
+    return None
+  }
   match cse_atom_key(a, mut_globals) {
     Some((ak, dl, rmg)) =>
       match b {
@@ -186,6 +197,9 @@ fn invalidate_cse_local(
   avail : Map[CseExprKey, AvailExpr],
   loc : UInt32,
 ) -> Unit {
+  if avail.is_empty() {
+    return
+  }
   let li = loc.reinterpret_as_int()
   let dead : Array[CseExprKey] = []
   for k, v in avail {
@@ -227,7 +241,7 @@ fn local_cse_seq(
   mut_globals : Set[UInt32],
   flat_types : Array[SubType],
 ) -> Array[Instr] {
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let avail : Map[CseExprKey, AvailExpr] = Map([])
   let mut changed = false
 

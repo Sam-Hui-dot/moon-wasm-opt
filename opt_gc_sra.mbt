@@ -3,11 +3,13 @@ priv struct LocalStruct {
   type_idx : UInt32
   fields : Array[ValType]
   used : Array[Bool]
+  aliases : Array[UInt32]
   mut covered_reads : Int32
 }
 
 ///|
-// A local is eligible only if all its reads are immediate field accesses
+// A local is eligible only if all reads through its single-write aliases
+// are immediate field accesses
 // dominated by its sole write. A candidate lexically inside a block, loop
 // arm or handler is visible within that sequence and its descendants.
 fn local_structs(
@@ -41,6 +43,7 @@ fn local_structs(
                 type_idx: t,
                 fields,
                 used: Array::make(fields.length(), false),
+                aliases: [],
                 covered_reads: 0,
               }
               candidates[l] = item
@@ -57,6 +60,13 @@ fn local_structs(
             f < item.fields.length().reinterpret_as_uint() {
             item.covered_reads += 1
             item.used[f.reinterpret_as_int()] = true
+          } else if active.get(l) is Some(item) &&
+            seq.get(i + 1) is Some(LocalSet(dst)) &&
+            dst >= params {
+            item.aliases.push(dst)
+            item.covered_reads += 1
+            active[dst] = item
+            introduced.push(dst)
           }
         }
         Block(_, body) | Loop(_, body) | TryTable(_, _, body) => visit(body)
@@ -74,9 +84,15 @@ fn local_structs(
   visit(seq)
   let eligible : Map[UInt32, LocalStruct] = Map([])
   for l, item in candidates {
-    if writes[l] == 1 &&
-      item.covered_reads > 0 &&
-      item.covered_reads == reads[l] {
+    if writes[l] != 1 ||
+      item.covered_reads <= item.aliases.length() ||
+      !item.aliases.iter().all(dst => writes[dst] == 1) {
+      continue
+    }
+    let total = item.aliases.fold(init=reads.get(l).unwrap_or(0), (sum, dst) => {
+      sum + reads.get(dst).unwrap_or(0)
+    })
+    if item.covered_reads == total {
       eligible[l] = item
     }
   }
@@ -109,6 +125,8 @@ fn sra_rewrite(
         }
         skip = true
       }
+      (LocalGet(l), Some(LocalSet(dst))) if slots.contains(l) &&
+        slots.contains(dst) => skip = true
       (LocalGet(l), Some(StructGet(_, f))) if slots.get(l) is Some(fields) =>
         if fields[f.reinterpret_as_int()] is Some(slot) {
           out.push(LocalGet(slot))
@@ -196,6 +214,9 @@ fn pass_local_struct_sra(mod : WasmModule) -> WasmModule {
         Some(slot)
       })
       slots[l] = fields
+      for dst in item.aliases {
+        slots[dst] = fields
+      }
     }
     let body = sra_rewrite(fb.body, slots, trivial, array_defaults)
     if physical_equal(body, fb.body) {

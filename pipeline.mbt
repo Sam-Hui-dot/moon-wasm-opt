@@ -434,6 +434,11 @@ pub fn optimize_bytes(
     )
   }
 
+  if is_gc && config.level == Oz && config.enable_opt_data {
+    ignore(
+      run_module_pass("wasmgc-array-literals", 1, true, pass_gc_array_literals),
+    )
+  }
   let limit = if config.converge {
     if config.max_rounds < 1 {
       1
@@ -744,6 +749,13 @@ pub fn optimize_bytes(
     )
   }
 
+  if is_gc &&
+    config.level == Oz &&
+    config.enable_code_folding &&
+    config.enable_locals &&
+    config.enable_peephole {
+    ignore(run_module_pass("wasmgc-compact", rounds_run, true, pass_gc_compact))
+  }
   fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
     let packed = f(cur)
     if physical_equal(packed, cur) {

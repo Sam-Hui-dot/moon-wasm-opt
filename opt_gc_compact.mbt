@@ -1,0 +1,276 @@
+///|
+// Only flat instructions with known effects. A barrier or a pop below
+// the starting height would expose a value we are trying to leave stacked.
+fn compact_stack_effect(
+  op : Instr,
+  mod : WasmModule,
+  types : Array[SubType],
+) -> (Int32, Int32)? {
+  match op {
+    op if is_pure_single_push(op) => Some((0, 1))
+    LocalSet(_) | GlobalSet(_) | Drop => Some((1, 0))
+    LocalTee(_)
+    | RefAsNonNull
+    | RefIsNull
+    | RefCast(_)
+    | RefCastNull(_)
+    | StructGet(_, _)
+    | StructGetS(_, _)
+    | StructGetU(_, _)
+    | ArrayLen => Some((1, 1))
+    StructSet(_, _) => Some((2, 0))
+    ArraySet(_) => Some((3, 0))
+    ArrayGet(_) | ArrayGetS(_) | ArrayGetU(_) | RefEq => Some((2, 1))
+    NumOp(code) => Some((numeric_arity(code), 1))
+    Select | SelectTyped([_]) => Some((3, 1))
+    _ => outline_trap_instr_delta(op, mod, types)
+  }
+}
+
+///|
+// Keep the producer exactly where it was, including traps and calls.
+// With other reads (including exceptional exits) preserve the write too.
+fn stackify_local(
+  seq : Array[Instr],
+  i : Int32,
+  x : UInt32,
+  mod : WasmModule,
+  types : Array[SubType],
+) -> Int32 {
+  let mut height = 0
+  for j in (i + 1)..<seq.length().min(i + 33) {
+    match seq[j] {
+      LocalGet(l) if l == x => return if height == 0 { j } else { -1 }
+      LocalSet(l) | LocalTee(l) if l == x => return -1
+      op => {
+        guard compact_stack_effect(op, mod, types) is Some((take, give)) &&
+          take >= 0 &&
+          height >= take else {
+          return -1
+        }
+        height += give - take
+      }
+    }
+  }
+  -1
+}
+
+///|
+// A shared statement may run before a single local condition only if
+// it leaves that local alone. Calls cannot mutate their caller's locals.
+fn common_statement(
+  yes : Array[Instr],
+  no : Array[Instr],
+  cond : UInt32,
+  mod : WasmModule,
+  types : Array[SubType],
+) -> Int32 {
+  let mut height = 0
+  let mut cut = 0
+  for i in 0..<yes.length().min(no.length()).min(32) {
+    let op = yes[i]
+    if op != no[i] || (op is (LocalSet(l) | LocalTee(l)) && l == cond) {
+      break
+    }
+    guard compact_stack_effect(op, mod, types) is Some((take, give)) &&
+      take >= 0 &&
+      height >= take else {
+      break
+    }
+    height += give - take
+    if height == 0 {
+      cut = i + 1
+    }
+  }
+  cut
+}
+
+///|
+// A shared memory may grow concurrently. Its size is discardable, but
+// reading it at a different point is not a safe speculation.
+fn speculative_start(seq : Array[Instr], end : Int32) -> Int32 {
+  let pos = pure_stack_value_start(seq, end)
+  if pos >= 0 {
+    for i in pos..<end {
+      if seq[i] is (MemorySize(_) | TableSize(_)) {
+        return -1
+      }
+    }
+  }
+  pos
+}
+
+///|
+fn compact_if(
+  out : Array[Instr],
+  bt : BlockType,
+  yes : Array[Instr],
+  no : Array[Instr],
+  mod : WasmModule,
+  types : Array[SubType],
+  locals : Array[ValType],
+) -> Unit {
+  if bt is TypeIdx(_) {
+    out.push(If(bt, yes, no))
+    return
+  }
+  if bt == Empty &&
+    no.is_empty() &&
+    yes.last() is Some(If(Empty, body, [])) &&
+    out.last() is Some(a) &&
+    is_guaranteed_bool_producer(a) &&
+    yes.length() >= 2 &&
+    is_guaranteed_bool_producer(yes[yes.length() - 2]) &&
+    speculative_start(yes, yes.length() - 1) == 0 {
+    // Both operands are canonical 0/1. Branches to either of the
+    // original if labels now target the same continuation.
+    for i in 0..<(yes.length() - 1) {
+      out.push(yes[i])
+    }
+    out.push(NumOp(b'\x71'))
+    out.push(If(Empty, dec_branch_depths(body, 1U), []))
+    return
+  }
+  if yes.is_empty() || no.is_empty() {
+    out.push(If(bt, yes, no))
+    return
+  }
+  if out.last() is Some(LocalGet(cond)) && yes[0] == no[0] {
+    let cut = common_statement(yes, no, cond, mod, types)
+    if cut > 0 {
+      ignore(out.pop())
+      for i in 0..<cut {
+        out.push(yes[i])
+      }
+      out.push(LocalGet(cond))
+      out.push(If(bt, yes[cut:].to_owned(), no[cut:].to_owned()))
+      return
+    }
+  }
+  let t = yes[yes.length() - 1]
+  let e = no[no.length() - 1]
+  if (t == e || is_unconditional_terminator(t) || e is Br(_)) &&
+    !instrs_branch_to_depth(yes, 0U) &&
+    !instrs_branch_to_depth(no, 0U) {
+    // A bare branch from a parameterless arm cannot carry values.
+    if t is Br(d) && yes.length() == 1 {
+      out.push(BrIf(d - 1U))
+      out.append(dec_branch_depths(no, 1U))
+      return
+    }
+    if e is Br(d) && no.length() == 1 {
+      if out.last() is Some(NumOp(op)) && invert_int_cmp(op) is Some(inv) {
+        ignore(out.pop())
+        out.push(NumOp(inv))
+      } else {
+        out.push(NumOp(b'\x45'))
+      }
+      out.push(BrIf(d - 1U))
+      out.append(dec_branch_depths(yes, 1U))
+      return
+    }
+    if is_unconditional_terminator(t) {
+      out.push(If(Empty, yes, []))
+      out.append(dec_branch_depths(no, 1U))
+      return
+    }
+    if t == e {
+      let input = match t {
+        LocalSet(x) if bt == Empty => locals.get(x.reinterpret_as_int())
+        StructGet(idx, _) | StructGetS(idx, _) | StructGetU(idx, _) =>
+          Some(RefNull(Concrete(idx)))
+        Call(f) if mod.func_type_index(f) is Some(idx) &&
+          types[idx.reinterpret_as_int()].comp is Func([param], _) =>
+          Some(param)
+        _ => None
+      }
+      if input is Some(vt) {
+        out.push(If(Val(vt), pop_last_n(yes, 1), pop_last_n(no, 1)))
+        out.push(t)
+        return
+      }
+    }
+  }
+  if bt is Val(vt) &&
+    speculative_start(yes, yes.length()) == 0 &&
+    speculative_start(no, no.length()) == 0 {
+    let pos = speculative_start(out, out.length())
+    if pos >= 0 {
+      let condition = out[pos:].to_owned()
+      out.truncate(pos)
+      out.append(yes)
+      out.append(no)
+      out.append(condition)
+      out.push(
+        if is_scalar_select_valtype(vt) || vt == V128 {
+          Select
+        } else {
+          SelectTyped([vt])
+        },
+      )
+      return
+    }
+  }
+  out.push(If(bt, yes, no))
+}
+
+///|
+fn pass_gc_compact(mod : WasmModule) -> WasmModule {
+  let types = mod.flat_types()
+  let codes = mod.codes.copy()
+  let mut changed = false
+  for i, fb in mod.codes {
+    guard build_func_local_types(mod, i, types) is Some((params, locals)) else {
+      continue
+    }
+    let reads : Map[UInt32, Int32] = Map([])
+    count_local_rw_v2(fb.body, reads, Map([]))
+    fn rewrite(seq : Array[Instr]) -> Array[Instr] {
+      let out : Array[Instr] = []
+      for j = 0; j < seq.length(); {
+        match seq[j] {
+          Block(bt, b) => out.push(Block(bt, rewrite(b)))
+          Loop(bt, b) => out.push(Loop(bt, rewrite(b)))
+          TryTable(bt, cs, b) => out.push(TryTable(bt, cs, rewrite(b)))
+          If(bt, t, e) =>
+            compact_if(out, bt, rewrite(t), rewrite(e), mod, types, locals)
+          LocalSet(x) => {
+            let end = stackify_local(seq, j, x, mod, types)
+            if end >= 0 {
+              if reads.get(x) != Some(1) {
+                out.push(LocalTee(x))
+              }
+              for k in (j + 1)..<end {
+                out.push(seq[k])
+              }
+              continue end + 1
+            }
+            out.push(seq[j])
+          }
+          op => out.push(op)
+        }
+        continue j + 1
+      }
+      out
+    }
+    let body = rewrite(fb.body)
+    if body != fb.body {
+      let next = optimize_func_locals(
+        { ..fb, body: peephole_seq(body), },
+        params,
+      )
+      if func_body_len(next) < func_body_len(fb) {
+        codes[i] = next
+        changed = true
+      }
+    }
+  }
+  if !changed {
+    return mod
+  }
+  let candidate = { ..mod, codes, }
+  validate_module(candidate) catch {
+    _ => return mod
+  }
+  candidate
+}

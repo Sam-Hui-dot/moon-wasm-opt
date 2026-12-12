@@ -519,6 +519,47 @@ fn outline_has_pair(
 }
 
 ///|
+// Upper bound across the whole fingerprint bucket, even if it splits into
+// several signatures. Ignore overlaps, missing operands and new type costs.
+// Each distinct captured local must still be passed at every call site.
+fn outline_can_save(
+  regions : Array[OutlineRegion],
+  sites : Array[OutlineLocation],
+  call_bytes : Int32,
+) -> Bool {
+  let mut savings = 0
+  let mut cheapest = 0x7fffffff
+  let captures : Array[UInt32] = []
+  for site in sites {
+    let region = regions[site.region]
+    if !outline_is_free(region, site) {
+      continue
+    }
+    let size = BinWriter::sizer()
+    captures.clear()
+    let mut locals = 0
+    let mut gain = -call_bytes
+    for i in site.start..<(site.start + site.width) {
+      let op = region.seq[i]
+      if op is LocalGet(x) {
+        locals += 2
+        if captures.contains(x) {
+          gain += 1 + uleb128_u32_len(x)
+        } else {
+          captures.push(x)
+        }
+      } else {
+        write_instr(size, op)
+      }
+    }
+    savings += (gain + size.length()).max(0)
+    // Local vector, end, length, function type index and six bytes of slack.
+    cheapest = cheapest.min(size.length() + locals + 10)
+  }
+  savings > cheapest
+}
+
+///|
 fn pass_outline_sequences(
   mod : WasmModule,
   wide_gc~ : Bool = false,
@@ -575,7 +616,16 @@ fn pass_outline_sequences(
     let first = locations[0]
     let last = locations[locations.length() - 1]
     if (first.region == last.region && last.start - first.start < first.width) ||
-      !outline_has_pair(regions, locations) {
+      !outline_has_pair(regions, locations) ||
+      (
+        locations.length() <= 6 &&
+        !outline_can_save(
+          regions,
+          locations,
+          1 +
+          uleb128_u32_len(imported + func_types.length().reinterpret_as_uint()),
+        )
+      ) {
       continue
     }
     // The fingerprint may join sites with different reference types or
@@ -645,6 +695,11 @@ fn pass_outline_sequences(
         continue
       }
       let body_bytes = func_body_len(helper.body)
+      // Even a reused type needs an index and a body length prefix.
+      // Avoid scanning the type section for unprofitable short windows.
+      if saved <= body_bytes + 8 {
+        continue
+      }
       let before_types = groups.length()
       let tid = find_or_add_func_type(groups, helper.params, helper.results)
       let new_type = groups.length() != before_types

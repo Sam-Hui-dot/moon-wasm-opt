@@ -322,3 +322,122 @@ pub fn pass_opt_data(
     { ..mod, datas: new_datas, has_data_count: new_has_dc, }
   }
 }
+
+///|
+// Only literal elements have a representation independent of execution.
+// Packed array writes truncate to the low bits, just like the data decoder.
+fn append_array_literal(w : BinWriter, ty : StorageType, op : Instr) -> Bool {
+  match (ty, op) {
+    (I8, I32Const(x)) => w.write_byte(x.to_byte())
+    (I16, I32Const(x)) => {
+      w.write_byte(x.to_byte())
+      w.write_byte((x >> 8).to_byte())
+    }
+    (Val(I32), I32Const(x)) => w.write_fixed_u32(x.reinterpret_as_uint())
+    (Val(I64), I64Const(x)) => w.write_fixed_u64(x.reinterpret_as_uint64())
+    (Val(F32), F32Const(x)) => w.write_fixed_u32(x)
+    (Val(F64), F64Const(x)) => w.write_fixed_u64(x)
+    _ => return false
+  }
+  true
+}
+
+///|
+// Recognize a fresh array filled in order, with index zero supplied by
+// array.new. No operation can observe it until all in-bounds stores finish.
+// The appended passive segment is private: no original data.drop names it.
+fn pass_gc_array_literals(mod : WasmModule) -> WasmModule {
+  let types = mod.flat_types()
+  let datas = mod.datas.copy()
+  fn rewrite(seq : Array[Instr]) -> Array[Instr] {
+    let mut start = 0
+    let out : Array[Instr] = []
+    fn flush(end : Int32) -> Unit {
+      for j in start..<end {
+        out.push(seq[j])
+      }
+    }
+    for i = 0; i < seq.length(); {
+      let op = seq[i]
+      if op is ArrayNew(t) &&
+        i >= start + 2 &&
+        seq[i - 1] is I32Const(n) &&
+        n >= 4 &&
+        n - 1 <= (seq.length() - i - 1) / 4 &&
+        seq[i + 1] is LocalTee(slot) &&
+        types.get(t.reinterpret_as_int())
+        is Some({ comp: Array({ storage, mutable: true, }), .. }) {
+        let bytes = BinWriter::new()
+        let mut ok = append_array_literal(bytes, storage, seq[i - 2])
+        for k = 1; ok && k < n; k = k + 1 {
+          let j = i + 1 + (k - 1) * 4
+          ok = (k == 1 || seq[j] == LocalGet(slot)) &&
+            seq[j + 1] == I32Const(k) &&
+            seq[j + 3] == ArraySet(t) &&
+            append_array_literal(bytes, storage, seq[j + 2])
+        }
+        if ok {
+          let end = i + 1 + (n - 1) * 4
+          let data : DataSegment = {
+            flags: 1U,
+            mem_idx: 0U,
+            offset: None,
+            data: bytes.to_bytes(),
+          }
+          let replacement : Array[Instr] = [
+            I32Const(0),
+            I32Const(n),
+            ArrayNewData(t, datas.length().reinterpret_as_uint()),
+            LocalSet(slot),
+          ]
+          let original = BinWriter::sizer()
+          for k in (i - 2)..<end {
+            write_instr(original, seq[k])
+          }
+          if instrs_encoded_size(replacement) + encode_data_segment_size(data) <
+            original.length() {
+            flush(i - 2)
+            out.append(replacement)
+            datas.push(data)
+            start = end
+            continue end
+          }
+        }
+      }
+      let before = datas.length()
+      let next = match op {
+        Block(bt, b) => Block(bt, rewrite(b))
+        Loop(bt, b) => Loop(bt, rewrite(b))
+        If(bt, a, b) => {
+          let yes = rewrite(a)
+          If(bt, yes, rewrite(b))
+        }
+        TryTable(bt, cs, b) => TryTable(bt, cs, rewrite(b))
+        _ => op
+      }
+      if before != datas.length() {
+        flush(i)
+        out.push(next)
+        start = i + 1
+      }
+      continue i + 1
+    }
+    if start == 0 {
+      return seq
+    }
+    flush(seq.length())
+    out
+  }
+  let codes = mod.codes.map(fb => { ..fb, body: rewrite(fb.body), })
+  if datas.length() == mod.datas.length() {
+    return mod
+  }
+  let candidate = { ..mod, codes, datas, has_data_count: true, }
+  if encoded_module_size(candidate) >= encoded_module_size(mod) {
+    return mod
+  }
+  validate_module(candidate) catch {
+    _ => return mod
+  }
+  candidate
+}

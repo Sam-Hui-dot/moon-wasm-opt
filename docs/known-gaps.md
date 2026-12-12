@@ -2,6 +2,137 @@
 
 The working tree uses package version `0.6.1`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W10 same-host measurements
+
+The Windows x64 run used MoonBit CLI 0.1.20261126, Node.js 24.14.1 and wasm-tools 1.264.0. W9 (`c260f4d`), W10 and Binaryen v133 processed the same ten SHA-256-checked inputs, including six pinned sibling artifacts. Binaryen used `--all-features --disable-custom-descriptors --disable-compact-imports`. After verification, the native CLIs ran sequentially with one warm-up per input in W9, W10, v133 order. Five measured runs rotated the first optimizer by one position each time. Each cell gives output bytes and median wall time for `-Oz`.
+
+| Fixture | Input B | W9 B / ms | W10 B / ms | Binaryen v133 B / ms |
+|---|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 33.19 | 7,967 / 29.67 | 6,928 / 61.58 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,462 / 25.03 | 4,403 / 25.12 | 4,180 / 43.85 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1130.98 | 294,459 / 1021.42 | 287,204 / 810.90 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 149,692 / 716.79 | 148,298 / 632.60 | 150,256 / 581.41 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 2460.80 | 584,537 / 2192.91 | 593,526 / 1987.81 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 266,937 / 1219.78 | 263,133 / 1072.16 | 267,744 / 1466.89 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1170.50 | 374,116 / 1129.97 | 381,247 / 896.91 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,060 / 63.15 | 14,873 / 59.23 | 14,814 / 130.41 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1637.37 | 453,945 / 1532.84 | 443,862 / 1252.93 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 147,901 / 551.26 | 130,212 / 471.66 | 144,477 / 1320.63 |
+
+The summed medians were **8.168 s** for W10, 9.009 s for W9 and 8.553 s for v133. W10 was 9.34% below same-batch W9 and 4.51% below v133. The historical W9 sum was 7.151 s. Five GC outputs shrank by 23,133 B combined and all five linear outputs retained their W9 size. The three large GC fixtures and linear TLA and zk beat v133. The two kernels, linear self CLI, linear pprof and GC zk remain larger.
+
+All 90 outputs across three presets and three optimizers passed MoonBit, V8 and wasm-tools validation. W10 matched the original on 30/30 runtime comparisons. Binaryen reproduced its six kernel export-identity differences. The correctness run and separate rotating timings are recorded locally in `demo/out/corpus/results.json` and `demo/out/corpus/w10-rotating-order.json`.
+
+### W10 pass timings
+
+The instrumented native builds used monotonic timers, one warm-up and five alternating measurements. Each cell gives **W9 → W10 ms / W10 bytes saved**. Timings sum all rounds of a pass per run before taking the median. Savings are signed differences between consecutive encoded module sizes, including any change to LEB prefixes. A zero can include unsuccessful attempts. A dash indicates no timer for that build.
+
+| Pass | Self library WasmGC | TLA WasmGC | pprof WasmGC |
+|---|---:|---:|---:|
+| `strip-custom` | 0.58 → 0.57 / 4,546 | 1.10 → 1.38 / 6,108 | 0.52 → 0.51 / 2,526 |
+| `wasmgc-array-literals` | — → 1.11 / 0 | — → 2.10 / 0 | — → 9.25 / 16,013 |
+| `wasmgc-struct-inference` | 6.17 → 6.40 / 0 | 8.56 → 7.64 / 0 | 3.91 → 3.69 / 0 |
+| `wasmgc-gufa` | 5.77 → 6.00 / 0 | 7.42 → 7.05 / 0 | 3.69 → 3.56 / 0 |
+| `dedup-types` | 13.45 → 13.25 / 5,690 | 22.32 → 22.54 / 7,562 | 9.73 → 9.24 / 2,459 |
+| `wasmgc-type-refine` | 28.22 → 27.79 / 0 | 35.44 → 37.35 / 0 | 14.12 → 14.35 / 0 |
+| `wasmgc-local-subtyping` | 2.70 → 2.67 / 0 | 6.44 → 6.87 / 6 | 1.71 → 1.72 / 0 |
+| `const-globals` | 1.99 → 1.87 / 0 | 3.98 → 4.01 / 1 | 1.65 → 1.61 / 0 |
+| `write-only-globals` | 1.48 → 1.45 / 0 | 2.08 → 1.87 / 0 | 0.78 → 0.77 / 0 |
+| `dae` | 30.54 → 30.90 / -162 | 49.41 → 52.34 / -478 | 18.33 → 18.40 / -549 |
+| `simd-opt` | 9.01 → 9.23 / 0 | 15.81 → 17.32 / 0 | 7.73 → 7.56 / 0 |
+| `const-fold+peephole` | 21.52 → 22.77 / 3,096 | 41.48 → 42.04 / 4,168 | 18.53 → 18.24 / 3,129 |
+| `wasmgc-opt` | 15.94 → 16.26 / 1 | 31.13 → 31.57 / 1 | 12.40 → 11.44 / 3 |
+| `local-cse` | 23.74 → 17.21 / 38 | 41.32 → 31.16 / 81 | 18.76 → 13.08 / 46 |
+| `cse-v2` | 44.32 → 35.64 / 422 | 78.85 → 61.73 / 634 | 40.69 → 30.20 / 303 |
+| `code-folding` | 13.17 → 13.25 / 525 | 27.36 → 26.65 / 1,058 | 10.56 → 10.33 / 75 |
+| `simplify-cfg` | 8.81 → 8.63 / 494 | 16.82 → 17.41 / 1,127 | 7.92 → 7.66 / 1,031 |
+| `cfg-merge` | 8.91 → 9.06 / 385 | 16.80 → 18.05 / 570 | 7.90 → 7.71 / 429 |
+| `dce-instr` | 9.34 → 9.23 / 37 | 20.13 → 17.32 / 137 | 7.88 → 7.39 / 326 |
+| `local-dse` | 49.04 → 47.88 / 3,466 | 93.59 → 91.89 / 5,683 | 39.18 → 36.58 / 1,968 |
+| `coalesce-locals` | 32.90 → 33.90 / 8,858 | 61.34 → 60.73 / 13,166 | 27.36 → 27.74 / 2,622 |
+| `local-opt` | 34.37 → 15.30 / 1,463 | 75.50 → 33.23 / 3,722 | 27.94 → 10.89 / 1,301 |
+| `module-dce` | 27.88 → 27.79 / 47,912 | 51.92 → 50.43 / 68,165 | 26.05 → 25.32 / 47,635 |
+| `merge-funcs (ICF)` | 12.86 → 12.91 / 5,636 | 21.13 → 21.30 / 7,110 | 8.89 → 8.76 / 1,608 |
+| `inline` | 34.46 → 33.09 / -40,314 | 34.64 → 35.27 / -57,791 | 22.28 → 19.85 / -40,815 |
+| `opt-data` | 0.00 → 0.00 / 0 | 0.00 → 0.00 / 0 | 0.00 → 0.00 / 0 |
+| `wasmgc-private-types` | 1.90 → 1.87 / 0 | 4.25 → 3.98 / 0 | 1.92 → 1.90 / 0 |
+| `wasmgc-closed-fields` | 1.22 → 1.22 / 0 | 2.92 → 2.74 / 0 | 11.59 → 10.79 / 23 |
+| `wasmgc-local-struct-sra` | 18.76 → 18.12 / 143 | 37.99 → 33.29 / 239 | 13.59 → 12.03 / 177 |
+| `wasmgc-inline-signatures` | 30.25 → 28.29 / 1,883 | 65.93 → 56.30 / 2,138 | 29.30 → 26.41 / 1,597 |
+| `merge-similar` | 5.16 → 5.11 / 310 | 13.07 → 9.47 / 2,112 | 5.46 → 5.30 / 956 |
+| `merge-similar-calls` | 3.75 → 3.63 / 209 | 10.97 → 9.41 / 283 | 5.36 → 5.15 / 198 |
+| `outline` | 0.22 → 0.21 / 0 | 5.89 → 5.06 / 18 | 2.55 → 2.43 / 78 |
+| `outline-sequences` | 71.57 → 29.42 / 7,307 | 175.35 → 63.48 / 13,160 | 73.04 → 25.66 / 5,557 |
+| `wasmgc-inline-after-outline` | 27.40 → 29.22 / 596 | 49.79 → 50.87 / 953 | 24.11 → 27.62 / 702 |
+| `wasmgc-compact` | — → 14.16 / 1,370 | — → 31.03 / 3,356 | — → 11.66 / 1,564 |
+| `pack-func-indices` | 2.22 → 2.24 / 1,525 | 3.86 → 4.35 / 2,982 | 1.81 → 1.70 / 975 |
+| `pack-type-indices` | 3.89 → 3.74 / 993 | 7.48 → 8.67 / 3,618 | 3.34 → 3.07 / 1,491 |
+
+The separate linear TLA profile showed a regression in `outline-sequences` from 87.03 to 103.49 ms. Its whole CLI still improved in both the instrumented and rotating runs. The GC results include timing probes inside the width loops, so comparisons with historical W7 runs are approximate.
+
+For each window width the next table gives **W9 → W10 ms / accepted helper savings in bytes**. Width time includes indexing and candidate work. Shared tokenization, sorting, module rewriting, final validation and accounting are charged only to the pass. Savings subtract captured arguments, calls, helper bodies, Function entries and any new signatures. Caller and section length changes appear only in the exact pass totals above. The byte credits reflect the greedy scan order. Removing one width can change which overlapping sites are claimed.
+
+| Width | Self library WasmGC | TLA WasmGC | pprof WasmGC |
+|---:|---:|---:|---:|
+| 5 | 16.01 → 2.61 / 961 | 42.09 → 7.55 / 3,999 | 18.06 → 2.88 / 2,292 |
+| 6 | 10.38 → 1.78 / 132 | 27.47 → 3.28 / 431 | 13.00 → 1.58 / 138 |
+| 7 | 8.47 → 1.48 / 73 | 20.12 → 2.83 / 662 | 9.96 → 1.28 / 160 |
+| 8 | 11.91 → 3.82 / 2,158 | 32.25 → 9.13 / 4,628 | 12.35 → 3.05 / 1,403 |
+| 12 | 3.33 → 1.29 / 247 | 9.00 → 3.75 / 376 | 3.32 → 1.33 / 544 |
+| 16 | 1.60 → 1.02 / 1,394 | 3.32 → 2.57 / 443 | 1.12 → 0.73 / 45 |
+| 24 | 0.23 → 0.19 / 13 | 0.23 → 0.19 / 0 | 0.18 → 0.14 / 0 |
+| 32 | 0.16 → 0.16 / 2,258 | 0.21 → 0.22 / 2,421 | 0.42 → 0.43 / 904 |
+| 48 | 1.19 → 1.13 / 66 | 2.00 → 1.69 / 176 | 0.63 → 0.61 / 61 |
+
+All widths contributed on at least one large GC input. Width 24 saved 13 B on the self library and cost little on the other two. W10 keeps the scan order. For buckets of at most six occurrences it first computes an optimistic saving across all free sites, charging each distinct capture once per site. If even that cannot pay for the cheapest helper, it skips stack inference and serialization. A second lower bound avoids type lookup when the body already costs too much. Surviving candidates still need exact typed rebinding or validation. All three pass savings match W9. Raw samples are in `demo/out/w10-pass-profile.json`.
+
+### W10 WasmGC size accounting
+
+Section sizes include headers. The three values in each cell are W9 → W10 / Binaryen v133. The final column counts private definitions called directly once. The opcode ledger uses disassembly offsets and reconciles each complete Code payload, including locals, body prefixes and the function count.
+
+| Fixture | Type B | Function B | Code B | Data B | Private single-use |
+|---|---:|---:|---:|---:|---:|
+| Self library | 5,269 → 5,244 / 4,207 | 826 → 818 / 627 | 130,427 → 129,066 / 132,251 | 12,013 → 12,013 / 12,013 | 7 → 3 / 0 |
+| TLA | 11,538 → 11,511 / 9,753 | 1,694 → 1,688 / 1,197 | 232,885 → 229,114 / 235,997 | 18,265 → 18,265 / 18,265 | 43 → 40 / 0 |
+| pprof | 5,506 → 5,462 / 4,458 | 830 → 824 / 634 | 130,082 → 100,276 / 127,898 | 10,003 → 22,170 / 10,003 | 15 → 12 / 0 |
+
+On pprof, Code shrank by 29,806 B, Type by 44 B and Function by 6 B. Data grew by 12,167 B. The net saving is 17,689 B. The early array pass alone saved 16,013 B before convergence. It replaced the initialization of a 1,392-element i64 array and a 256-element i32 array. The two new passive payloads matched all 11,136 and 1,024 little-endian bytes reconstructed from the input constants. Existing data indices and bytes stayed intact.
+
+The matcher requires a fresh numeric array, an initial literal, a constant length and exactly the consecutive in-bounds writes from index 1 through the last element on the same local. Each new execution still allocates a fresh array. Dynamic values, gaps, duplicated indices, early escapes and intervening effects stop this rewrite. A separate V8 check compared 192 reads across i8, i16, i32, i64, f32 and f64 arrays, including signed zero and NaN payloads via integer reinterpretation.
+
+| pprof encoded bytes | W9 | W10 | v133 | W10 − v133 |
+|---|---:|---:|---:|---:|
+| `local.get` | 27,576 | 23,911 | 25,592 | -1,681 |
+| `local.set` | 5,068 | 4,736 | 4,168 | +568 |
+| `local.tee` | 2,702 | 3,018 | 3,504 | -486 |
+| Local declarations | 3,584 | 3,562 | 2,660 | +902 |
+| `if` | 5,655 | 4,918 | 4,070 | +848 |
+| `else` | 1,537 | 1,104 | 1,171 | -67 |
+| `end` | 3,553 | 3,238 | 3,082 | +156 |
+| `br_if` | 260 | 360 | 642 | -282 |
+| `select` | 12 | 283 | 258 | +25 |
+| `call` | 5,725 | 5,712 | 5,234 | +478 |
+| `i64.const` | 15,705 | 1,272 | 15,672 | -14,400 |
+| `array.set` | 5,382 | 444 | 5,441 | -4,997 |
+
+The earlier +2,092 B for `local.get` and +1,068 B for declarations are W8 deltas. The W9 deltas were +1,984 B and +924 B. W10 has 2,061 non-parameter locals across 426 bodies, against 1,440 across 321 for v133. No W10 function has separate groups for the same encoded local type. Non-null reference groups account for 2,215 B against 1,533 B, or 682 B of the 902 B declaration gap. Each function also pays a vector count. Merging more slots within an existing group often leaves its count in the same LEB width. The larger opportunities involve removing whole typed groups, calls and signatures. Raw ledgers are in `demo/out/w10-sections.json`.
+
+### W10 late cleanup and remaining limits
+
+The after-outline trace counts distinct private single-use candidates at that stage. Each column shows W9 → W10. The callee cap rose from 1,600 to 3,200 instructions, the caller growth cap from 4,096 to 8,192 and temporary cleanup credit from 36 to 48 bytes. The inliner checks the actual encoded module after cleanup and DCE and validates the result.
+
+| Fixture | Candidates | Inlined | Cost rejected | Recursive component | Callee cap |
+|---|---:|---:|---:|---:|---:|
+| Self library | 33 | 26 → 30 | 6 → 3 | 0 → 0 | 1 → 0 |
+| TLA | 74 | 31 → 34 | 12 → 11 | 29 → 29 | 2 → 0 |
+| pprof | 42 | 27 → 30 | 12 → 10 | 2 → 2 | 1 → 0 |
+
+The remaining private single-use candidates failed the encoded cost check or belonged to a recursive component. Expanding the budget further cannot clear the 29 recursive TLA cases. The pprof Type and Function sections still exceed v133 by 1,004 B and 190 B. The aggregate `call` delta includes calls to shared helpers and changes in index width.
+
+Copy facts enter single-entry blocks and conditional arms in late inlined callers. Loops, exception regions and joins start with empty facts. Slot reuse requires identical types and noninterfering live ranges, including catch targets. Scalar replacement follows single-write copies only when every read is dominated and ends in a field access or another covered copy. Mutable and packed fields, escaping identity and conditional initialization across joins remain excluded.
+
+The final compactor looks ahead up to 32 instructions. It keeps the original producer in place, rejects an intervening stack underflow or target write and retains a tee when another read needs the slot. It can lift a shared stack-neutral prefix past a stable local condition, factor a common store, field read or unary call, and remove a result-bearing conditional around an unconditional exit. It adjusts nested branch and catch depths. Combining nested guards with `i32.and` requires normalized booleans and a safe inner condition. Select conversion requires three complete, nontrapping, reorderable expressions. It rejects loads, calls, writes, integer division and trapping conversions. Only smaller encoded bodies survive, followed by whole-module validation.
+
 ## Sprint W9 same-host measurements
 
 W8 (`8097bb6`), W9 and Binaryen v133 processed ten identical inputs on Windows x64 with Node.js 24.14.1 and wasm-tools 1.264.0. All ten SHA-256 hashes match the W8 manifest. The six sibling binaries are pinned release artifacts. Each pair of bytes and milliseconds uses one warm-up and five measured native CLI runs, with optimizer order rotated on every repetition. The validation scripts ran in parallel. Benchmark processes ran sequentially after those scripts exited, with ordinary Windows desktop processes still active. Raw timings are in `demo/out/corpus/w9-rotating-order.json`. Validation results and tool versions are in `demo/out/corpus/results.json`.

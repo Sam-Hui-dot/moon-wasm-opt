@@ -509,7 +509,7 @@ fn pass_inline_with_budget(
               Some(cand) =>
                 if callee_fidx != caller_fidx &&
                   added_instrs + cand.instr_count <=
-                  (if after_outline { 4096 } else { 2048 }) &&
+                  (if after_outline { 8192 } else { 2048 }) &&
                   component[(callee_fidx - imp_funcs).reinterpret_as_int()] !=
                   component[i] {
                   let call_sz = 1 + uleb128_u32_len(callee_fidx)
@@ -718,7 +718,7 @@ fn pass_inline_gc_signatures(
   // Allow bounded growth while bindings are still present. Require the
   // complete rewrite after local cleanup and DCE to save encoded bytes.
   let inlined = if after_outline {
-    pass_inline_with_budget(mod, false, 0, 1600, true, 36, after_outline=true)
+    pass_inline_with_budget(mod, false, 0, 3200, true, 48, after_outline=true)
   } else {
     pass_inline_with_budget(mod, false, 8, 600, true, 10)
   }
@@ -729,12 +729,12 @@ fn pass_inline_gc_signatures(
     !physical_equal(mod.codes[i], inlined.codes[i])
   })
   let cleaned = if config.enable_liveness {
-    pass_local_dse_dirty(inlined, Some(dirty)).0
+    local_dse_impl(inlined, Some(dirty), after_outline).0
   } else {
     inlined
   }
   let coalesced = if after_outline && config.enable_coalesce {
-    pass_coalesce_locals_dirty(cleaned, Some(dirty)).0
+    coalesce_locals_impl(cleaned, Some(dirty), true).0
   } else {
     cleaned
   }

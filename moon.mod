@@ -1,6 +1,6 @@
 name = "Sam-Hui-dot/moon-wasm-opt"
 
-version = "0.6.1"
+version = "0.7.0"
 
 license = "Apache-2.0"
 
@@ -8,9 +8,22 @@ readme = "README.md"
 
 repository = "https://github.com/Sam-Hui-dot/moon-wasm-opt"
 
-keywords = [ "wasm", "wasm-gc", "optimizer", "compiler", "webassembly", "cli" ]
+keywords = [
+  "wasm",
+  "webassembly",
+  "wasm-gc",
+  "optimizer",
+  "validator",
+  "interpreter",
+  "wat",
+  "assembler",
+  "disassembler",
+  "component-model",
+  "browser",
+  "zero-upload",
+]
 
-description = "Pure-MoonBit WebAssembly 2.0 and WasmGC binary optimizer, WAT disassembler, size Treemap analyzer, and zero-upload browser playground"
+description = "Pure-MoonBit WebAssembly 2.0 and WasmGC optimizer, static core validator, Core Wasm and WasmGC interpreter, WAT assembler and disassembler, Component Model inspector, and zero-upload browser workbench"
 
 preferred_target = "wasm"
 

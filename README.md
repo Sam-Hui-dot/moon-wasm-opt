@@ -2,7 +2,7 @@
 
 [![Live Browser Playground](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages%20(Zero%20Upload)-047857?style=for-the-badge)](https://sam-hui-dot.github.io/moon-wasm-opt/)
 [![CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml/badge.svg)](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml)
-[![Mooncakes](https://img.shields.io/badge/mooncakes-Sam--Hui--dot%2Fmoon--wasm--opt%400.6.1-orange)](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt%400.6.1)
+[![Mooncakes](https://img.shields.io/badge/mooncakes-Sam--Hui--dot%2Fmoon--wasm--opt%400.7.0-orange)](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt%400.7.0)
 
 纯 MoonBit 实现的 **WebAssembly Core 与 WasmGC 优化器、静态验证器、参考解释器、WAT 工具链、Component Model 二进制检查器和零上传浏览器工作台**。
 
@@ -16,7 +16,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 - **内置可观测性与零上传工作台**提供二进制体积账单、SVG Treemap、逐 Pass 减重瀑布图、WAT 编辑、即时汇编和完整模块反汇编，并列显示纯 MoonBit 与浏览器 `WebAssembly.validate()` 的结果。
 - **同机对照**涵盖端到端耗时、压缩率和运行行为。不同档位和模块的耗时各有优势，实测数据见下方。剩余压缩差距与演进路线见 [已知差距](docs/known-gaps.md)。
 
-## 核心能力（`0.6.1`）
+## 核心能力（`0.7.0`）
 
 - **完整的 Wasm 2.0 + WasmGC 无损二进制编解码器**（`types.mbt`, `leb128.mbt`, `decoder.mbt`, `encoder.mbt`）
   - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
@@ -158,7 +158,7 @@ Playwright 通过本地 HTTP 服务验收工作台。W10 复跑了无头 Edge 15
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
 ```powershell
-moon add Sam-Hui-dot/moon-wasm-opt@0.6.1
+moon add Sam-Hui-dot/moon-wasm-opt@0.7.0
 ```
 
 ```moonbit

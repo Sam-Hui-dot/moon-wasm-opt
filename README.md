@@ -96,11 +96,11 @@ pprof 的两张常量数表改用被动数据段初始化。计入新增数据�
 | TLA WasmGC | 175.35 | 63.48 | 13,160 |
 | pprof WasmGC | 73.04 | 25.66 | 5,557 |
 
-九种窗口在三份样本中各有收益，因此全部保留。对出现次数不超过六次的候选组，先估算最多能省多少字节，排除无法覆盖调用与辅助函数成本的候选，再做类型推导。三份大型样本在该 Pass 的节省字节数均与 W9 一致。 [W10 逐 Pass 与窗口计时](docs/known-gaps.md#w10-pass-timings)
+九种窗口都在至少一份样本上有收益，因此全部保留。宽度 24 只在自举库上节省了 13 B，在 TLA 和 pprof 上均为 0 B。对出现次数不超过六次的候选组，先估算最多能省多少字节，排除无法覆盖调用与辅助函数成本的候选，再做类型推导。三份大型样本在该 Pass 的节省字节数均与 W9 一致。 [W10 逐 Pass 与窗口计时](docs/known-gaps.md#w10-pass-timings)
 
 ### 2. 真实语料的运行校验
 
-四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W10 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py)
+四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W10 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py) · [第三方实测（moon-cel、MoonLean）](docs/external-corpus.md)
 
 ### 3. 官方 WebAssembly 规范对拍
 
@@ -275,13 +275,33 @@ python demo/verify_component.py
 # 复现本机三档基准，wasm-opt 在 PATH 中时加入 Binaryen
 python demo/benchmark.py --repeat 5
 
-# 构建三个同级项目的语料，要求 PATH 中有 wasm-opt v133、wasm-tools、Node 和 moonrun
-python demo/verify_corpus.py --repeat 5 --baseline-cli /path/to/22e7177/main
+# 当前源码构建与三档验证，默认写入 demo/out/corpus-current，另需 Git、moon 和三个同级项目源码
+python demo/verify_corpus.py --repeat 5
 
-# 提供从 7d244da 构建的 native release CLI，生成 W4 三方对照及 Binaryen 消融报告
-python demo/verify_corpus.py --reuse --repeat 5 --baseline-cli /path/to/7d244da/main
+# 历史复验需另备 W10 的六份同级项目二进制与 inputs.json，默认从 demo/out/corpus 读取
+python demo/verify_corpus.py --reuse --repeat 5 --baseline-cli /path/to/c260f4d/main
+
+# 验证完成后单独测 -Oz，两个参数分别指向内容不同的 W9 和 W10 native release CLI
+python demo/benchmark_rotating.py --baseline-cli /path/to/c260f4d/main --current-cli /path/to/258a1d0/main --out demo/out/rotation.json
+
+# V8 逐位对比六种数组字面量的 192 次读取
+python demo/verify_array_literals.py
+
+# 提供从 7d244da 构建的 native release CLI，生成 W4 消融报告
 python demo/profile_w4.py --baseline-cli /path/to/7d244da/main
 ```
+
+两种语料验证模式都需要本项目的 native release CLI、wasm-opt v133、wasm-tools、Node 和 moonrun。固定的自举 CLI 使用 MoonBit 文件系统和异步宿主接口，需要 moonrun。仅构建时可传 `--build-only`，无需验证工具和运行夹具。新构建请用 `--corpus-dir` 指向新目录或空目录。报告只写新文件，复跑请换一个 `--out` 路径，避免覆盖已有结果。
+
+`--reuse` 核对 [W10 清单](demo/w10-inputs.json)中的十份 Wasm 哈希和项目来源。运行对拍还要从 `--projects-dir`（默认为本仓库的上级目录）读取以下六份文件。复验时只需保留相对路径，无需三个完整仓库。
+
+- `moon-tla/demo/specs/` 下的 `MutexPeterson.tla`、`MutexPeterson.cfg`
+- `moon-zk/demo/fixtures/snarkjs_external/` 下的 `verification_key.json`、`public.json`、`proof.json`
+- `moon-pprof/demo/fixtures/baseline-cpu.pb.gz`
+
+报告的 `runtime_fixture_sha256` 记录本次对拍实际使用的六份文件的哈希。W10 未记录这些哈希，无法据此确认当时的运行夹具与本次完全相同。
+
+构建 W10 时 moon-zk 有未提交改动，仅检出该提交无法保证重建相同字节。新构建的报告标记为 `fresh-build`，历史输入标记为 `w10-reuse`。三档验证按优化器分组计时，表中数据来自单独的轮换脚本。
 
 浏览器巡检要求 Node.js 能解析本机的 `playwright` 包。可将 `NODE_PATH` 指向已有的 `node_modules`，也可设置 `PLAYGROUND_BROWSER=chrome` 改用本机 Chrome。
 

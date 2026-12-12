@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from corpus_utils import check_report, require_v133, write_report
 from benchmark import inspect, measure
 from verify_oracle import (
     FIXTURES, OUT, ROOT, binaryen_feature_flags, find_wasi_runner, run,
@@ -71,7 +72,7 @@ pub fn corpus_probe(seed : Int32) -> Int32 {
 }
 
 
-def build_project(project, tmp):
+def build_project(project, tmp, destination):
     mirror = tmp / project.name
     mirror.mkdir()
     files = run(["git", "-C", str(project), "ls-files", "-z", "--cached",
@@ -116,29 +117,40 @@ def build_project(project, tmp):
             cwd=mirror, env={**os.environ, "MOON_WORK": "off"}, check=True,
         )
         built = mirror / "_build" / target / "release" / "build" / package / f"{stem}.wasm"
-        output = CORPUS / f"{project.name}-{target}.wasm"
+        output = destination / f"{project.name}-{target}.wasm"
         shutil.copyfile(built, output)
         print(f"[BUILT] {output.name} {output.stat().st_size:,} B")
     return provenance
 
 
-def project_cli_cases(project, cwd):
+CLI_FIXTURES = {
+    "moon-tla": ("demo/specs", ("MutexPeterson.tla", "MutexPeterson.cfg")),
+    "moon-zk": ("demo/fixtures/snarkjs_external", ("verification_key.json", "public.json", "proof.json")),
+    "moon-pprof": ("demo/fixtures", ("baseline-cpu.pb.gz",)),
+}
+
+
+def read_cli_fixtures(projects):
+    return {
+        name: {filename: (projects[name] / folder / filename).read_bytes() for filename in filenames}
+        for name, (folder, filenames) in CLI_FIXTURES.items()
+    }
+
+
+def project_cli_cases(project, cwd, fixtures):
+    for name, data in fixtures[project.name].items():
+        (cwd / name).write_bytes(data)
     if project.name == "moon-tla":
-        for name in ("MutexPeterson.tla", "MutexPeterson.cfg"):
-            shutil.copyfile(project / "demo" / "specs" / name, cwd / name)
         return [
             ["eval", "{x * x : x \\in 1..8}"],
             ["check", "MutexPeterson.tla", "--cfg", "MutexPeterson.cfg", "--format", "json", "--exit-zero"],
         ]
     if project.name == "moon-zk":
-        for name in ("verification_key.json", "public.json", "proof.json"):
-            shutil.copyfile(project / "demo" / "fixtures" / "snarkjs_external" / name, cwd / name)
         return [
             ["inspect", "merkle_mimc", "--format", "json"],
             ["verify", "verification_key.json", "public.json", "proof.json"],
         ]
     name = "baseline-cpu.pb.gz"
-    shutil.copyfile(project / "demo" / "fixtures" / name, cwd / name)
     return [["top", name, "--format", "json"], ["folded", name]]
 
 
@@ -156,7 +168,7 @@ console.log(JSON.stringify(values[0]));
 """
 
 
-def verify_runtime(original, optimized, project, *, require_identity):
+def verify_runtime(original, optimized, project, fixtures, *, require_identity):
     if original.name.startswith("moonbit-kernel-"):
         return verify_kernel_equivalence(
             original, optimized, optimized.name, require_identity=require_identity,
@@ -177,7 +189,7 @@ def verify_runtime(original, optimized, project, *, require_identity):
         raise RuntimeError(f"{original.name}: {host}")
     with tempfile.TemporaryDirectory(prefix="corpus-run-") as tmp:
         cwd = Path(tmp)
-        cases = project_cli_cases(project, cwd)
+        cases = project_cli_cases(project, cwd, fixtures)
         for args in cases:
             before, after = [
                 subprocess.run([*runner(path), *args], cwd=cwd, capture_output=True, timeout=90)
@@ -193,50 +205,123 @@ def verify_runtime(original, optimized, project, *, require_identity):
     return f"{len(cases)} CLI cases via {host}"
 
 
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def checked_inputs(directory, projects, *, historical):
+    pinned = json.loads(Path(__file__).with_name("w10-inputs.json").read_text(encoding="utf-8"))
+    expected = pinned["inputs"]
+    siblings = {f"{name}-{target}.wasm": project for name, project in projects.items()
+                for target in ("wasm", "wasm-gc")}
+    inputs = []
+    for root, pattern, own in ((FIXTURES, "moonbit-*.wasm", True), (directory, "*.wasm", False)):
+        wanted = {name for name in expected if name.startswith("moonbit-") == own}
+        names = {p.name for p in root.glob(pattern) if p.is_file()}
+        if names != wanted:
+            raise ValueError(f"{root}: missing: {sorted(wanted - names)}, "
+                             f"unexpected: {sorted(names - wanted)}")
+    for name in expected:
+        if name.startswith("moonbit-"):
+            inputs.append((FIXTURES / name, None))
+        else:
+            inputs.append((directory / name, siblings[name]))
+    hashes = {p.name: sha256(p) for p, _ in inputs}
+    for path, project in inputs:
+        if (historical or project is None) and hashes[path.name] != expected[path.name]:
+            raise ValueError(f"{path.name}: SHA-256 mismatch, expected {expected[path.name]}, "
+                             f"got {hashes[path.name]}")
+    provenance = json.loads((directory / "inputs.json").read_text(encoding="utf-8"))
+    if historical and provenance != pinned["projects"]:
+        raise ValueError("inputs.json: project provenance differs from W10")
+    return inputs, hashes, provenance
+
+
+def optimizer_command(executable, original, preset, output, *, binaryen_flags=None):
+    if binaryen_flags is not None:
+        return [str(executable), preset, *binaryen_flags, str(original), "-o", str(output)]
+    return [str(executable), "opt", str(original), preset, "--out", str(output)]
+
+
+def load_fixtures(parser, projects):
+    try:
+        return read_cli_fixtures(projects)
+    except OSError as error:
+        parser.error(f"CLI fixture unavailable under --projects-dir: {error}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--projects-dir", type=Path, default=ROOT.parent)
+    parser.add_argument("--projects-dir", type=Path, default=ROOT.parent,
+                        help="Parent of moon-tla, moon-zk and moon-pprof (CLI fixtures required even for --reuse)")
     parser.add_argument("--baseline-cli", type=Path, help="Optional pre-change native CLI")
     parser.add_argument("--build-only", action="store_true")
-    parser.add_argument("--reuse", action="store_true", help="Use already built corpus inputs")
+    parser.add_argument("--reuse", action="store_true", help="Require exact W10 artifacts and provenance")
+    parser.add_argument("--corpus-dir", type=Path, help="Defaults to corpus for W10, corpus-current for builds")
     parser.add_argument("--repeat", type=int, default=5)
-    parser.add_argument("--out", type=Path, default=CORPUS / "results.json")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.repeat < 1 or (args.build_only and args.reuse):
         parser.error("repeat must be positive and build-only cannot be combined with reuse")
-    release = ROOT / "_build" / "native" / "release" / "build" / "cmd" / "main"
-    cli = next((str(release / n) for n in ("main.exe", "main") if (release / n).is_file()), None)
-    previous = args.baseline_cli.resolve() if args.baseline_cli else None
-    binaryen, wasm_tools = shutil.which("wasm-opt"), shutil.which("wasm-tools")
-    if not args.build_only and not (cli and binaryen and wasm_tools):
-        parser.error("native release CLI, Binaryen v133 (wasm-opt), and wasm-tools are required")
-    if previous and not previous.is_file():
-        parser.error(f"baseline CLI missing: {previous}")
-
     projects = {name: args.projects_dir.resolve() / name for name in PROBES}
-    CORPUS.mkdir(parents=True, exist_ok=True)
-    manifest = CORPUS / "inputs.json"
+    directory = (args.corpus_dir or (CORPUS if args.reuse else OUT / "corpus-current")).resolve()
+    if args.build_only and args.out:
+        parser.error("--build-only does not write a report")
+    if not args.build_only:
+        args.out = args.out or directory / ("replay.json" if args.reuse else "results.json")
+        check_report(parser, args.out)
+        report = args.out.resolve()
+        if report == directory or report in directory.parents or any(
+            path.parent == directory and (path == directory / "inputs.json" or path.suffix.lower() == ".wasm")
+            for path in (report, *report.parents)
+        ):
+            parser.error("report conflicts with the corpus directory, inputs.json or a Wasm file")
+    if args.reuse:
+        try:
+            inputs, hashes, provenance = checked_inputs(directory, projects, historical=True)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+    elif directory == CORPUS.resolve() or (directory.exists() and (
+        not directory.is_dir() or any(directory.iterdir())
+    )):
+        parser.error("use a new or empty --corpus-dir for builds to preserve existing artifacts")
+
+    if not args.build_only:
+        fixtures = load_fixtures(parser, projects)
+        release = ROOT / "_build" / "native" / "release" / "build" / "cmd" / "main"
+        cli = shutil.which("main", path=str(release))
+        previous = args.baseline_cli.resolve() if args.baseline_cli else None
+        binaryen, wasm_tools = shutil.which("wasm-opt"), shutil.which("wasm-tools")
+        if not (cli and binaryen and wasm_tools and all(shutil.which(n) for n in ("node", "moonrun"))):
+            parser.error("native release CLI, Binaryen v133 (wasm-opt), wasm-tools, Node and moonrun are required")
+        if previous and not previous.is_file():
+            parser.error(f"baseline CLI missing: {previous}")
+        if previous and sha256(previous) == sha256(Path(cli)):
+            parser.error("baseline and current CLI must be distinct binaries")
+        binaryen_version = run([binaryen, "--version"]).stdout.strip()
+        require_v133(parser, binaryen_version)
+        flags = binaryen_feature_flags(binaryen)
+
     if not args.reuse:
-        with tempfile.TemporaryDirectory(prefix="build-", dir=CORPUS) as tmp:
-            provenance = {name: build_project(project, Path(tmp)) for name, project in projects.items()}
-        manifest.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
-    if args.build_only:
-        return
-    provenance = json.loads(manifest.read_text(encoding="utf-8"))
-    binaryen_version = run([binaryen, "--version"]).stdout.strip()
-    if "version 133" not in binaryen_version.split(" (")[0]:
-        parser.error(f"expected Binaryen v133, found {binaryen_version}")
-    flags = binaryen_feature_flags(binaryen)
-    inputs = [(p, None) for p in sorted(FIXTURES.glob("moonbit-*.wasm"))]
-    inputs.extend(
-        (CORPUS / f"{name}-{target}.wasm", project)
-        for name, project in projects.items() for target in ("wasm", "wasm-gc")
-    )
-    if len(inputs) < 8 or not all(p.is_file() for p, _ in inputs):
-        parser.error("expected at least eight existing corpus binaries")
+        if not shutil.which("moon") or not shutil.which("git"):
+            parser.error("moon and git are required to build the corpus")
+        for project in projects.values():
+            if not project.is_dir():
+                parser.error(f"missing build project under --projects-dir: {project}")
+        directory.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="build-", dir=directory) as tmp:
+            provenance = {name: build_project(project, Path(tmp), directory)
+                          for name, project in projects.items()}
+        (directory / "inputs.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+        try:
+            inputs, hashes, provenance = checked_inputs(directory, projects, historical=False)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        if args.build_only:
+            return
 
     results, errors = [], []
-    with tempfile.TemporaryDirectory(prefix="measure-", dir=CORPUS) as tmp:
+    with tempfile.TemporaryDirectory(prefix="measure-") as tmp:
         for original, project in inputs:
             v8_validate(original)
             run([wasm_tools, "validate", str(original)])
@@ -247,9 +332,8 @@ def main():
                     if not executable:
                         continue
                     output = Path(tmp) / f"{original.stem}-{name}{preset}.wasm"
-                    cmd = ([binaryen, preset, *flags, str(original), "-o", str(output)]
-                           if name == "Binaryen" else
-                           [str(executable), "opt", str(original), preset, "--out", str(output)])
+                    cmd = optimizer_command(executable, original, preset, output,
+                                            binaryen_flags=flags if name == "Binaryen" else None)
                     row = {"fixture": original.name, "optimizer": name, "preset": preset,
                            "before_bytes": original.stat().st_size, "before_funcs": before["defined_func_count"]}
                     try:
@@ -265,7 +349,7 @@ def main():
                         run([cli, "validate", str(output)])
                         row["moonbit_validate"] = True
                         row["runtime"] = verify_runtime(
-                            original, output, project, require_identity=name != "Binaryen",
+                            original, output, project, fixtures, require_identity=name != "Binaryen",
                         )
                         row["runtime_equivalent"] = not row["runtime"].endswith("export identity changed")
                         status = "OK" if row["runtime_equivalent"] else "IDENTITY MISMATCH"
@@ -277,18 +361,22 @@ def main():
                         print(f"[FAIL] {original.name} {name} {preset}: {error}")
                     results.append(row)
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps({
+    write_report(args.out, {
         "environment": {"platform": platform.platform(), "python": platform.python_version(),
-                        "moon": run(["moon", "version"]).stdout.strip(),
+                        "moon": run(["moon", "version"]).stdout.strip() if not args.reuse else None,
                         "binaryen": binaryen_version, "binaryen_flags": flags,
                         "wasm_tools": run([wasm_tools, "--version"]).stdout.strip(),
                         "node": run(["node", "--version"]).stdout.strip(),
                         "repeat": args.repeat, "warmups": 1, "timing": "CLI wall time"},
         "projects": provenance,
-        "inputs": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p, _ in inputs},
+        "inputs": hashes,
+        "runtime_fixture_sha256": {
+            f"{project}/{CLI_FIXTURES[project][0]}/{name}": hashlib.sha256(data).hexdigest()
+            for project, files in fixtures.items() for name, data in files.items()
+        },
+        "input_mode": "w10-reuse" if args.reuse else "fresh-build",
         "results": results,
-    }, indent=2) + "\n", encoding="utf-8")
+    })
     validated = sum(
         all(row.get(validator, False) for validator in ("wasm_tools", "v8", "moonbit_validate"))
         for row in results

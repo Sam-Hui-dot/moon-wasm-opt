@@ -1,0 +1,31 @@
+{
+  "projects": {
+    "moon-tla": {
+      "revision": "ba405ef092f37856c56b56e3053e0694ce2998f4",
+      "dirty": false,
+      "build_source_sha256": "8b6ce354b930a1b4ce3cae0d30c2b5d4d1c34e8eb904171a47d996f849f7de88"
+    },
+    "moon-zk": {
+      "revision": "a316a29558caea86385b9fc1c295e983e9c21dbd",
+      "dirty": true,
+      "build_source_sha256": "b0b8ce897e91c4181f5eeaf52b73e968706e91a3d289f26631da4958bd4d60d3"
+    },
+    "moon-pprof": {
+      "revision": "f4761cfdc49a207b342c51d60d6bb6b3ad84c788",
+      "dirty": false,
+      "build_source_sha256": "188b6ed66b6247787f4bf2db67a99ad9b743bdae71dbe859345de563c5e657c9"
+    }
+  },
+  "inputs": {
+    "moonbit-kernel-wasm.wasm": "ca508d35817ddcd7dcbe776826472a06eaf3b0a51826ba9f27a13a810d192f27",
+    "moonbit-kernel-wasmgc.wasm": "ac729b86c1ef60a989ac20eb179d6e5099474ac03ef17fa640584db5b456d532",
+    "moonbit-self-cli-wasm.wasm": "fa913100de46397779a552a20fc2444c2bc25cdf1d8750d33b1ae3352863d783",
+    "moonbit-self-lib-wasmgc.wasm": "50cc07762550b7e7b8cddbf6898faa23e77c2e78a30fda3c8204a289f8dd0269",
+    "moon-tla-wasm.wasm": "ba45a428d35f5ba015c9b96f8d8dd412280a55bcda21493bc2c993f0d4fa7461",
+    "moon-tla-wasm-gc.wasm": "0c8a1384887269b9be99ec3488f062e7ca0320ed6215d77bca13963fb562a05a",
+    "moon-zk-wasm.wasm": "0f09641577901781377f90c1f3e4a7082ab056d3202385f1583e15f70d4ea7c9",
+    "moon-zk-wasm-gc.wasm": "acd0014b380dbab9c8977eccd590ad42f1533cb498ae8823abfcb9e5a196aee2",
+    "moon-pprof-wasm.wasm": "46a3753e8024b165c7238e5e753be1f9b16e755c99ff477bd57ac8884f20d0da",
+    "moon-pprof-wasm-gc.wasm": "c783d0bec1ee26e6655a4de1045ec726b14131537e8e973b6dd8ab0b59030417"
+  }
+}

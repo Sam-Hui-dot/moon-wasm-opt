@@ -137,6 +137,8 @@ jobs:
           python3 demo/build_web.py
       - name: Run V8 validation, wasm-tools validate, runtime equivalence oracle, and Binaryen comparison
         run: |
+          python3 -m unittest discover -s demo
+          python3 demo/verify_array_literals.py
           python3 demo/verify_oracle.py
           cat demo/out/oracle-summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Check out the official WebAssembly spec test snapshot

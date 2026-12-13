@@ -2,6 +2,37 @@
 
 The working tree uses package version `0.7.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W12 same-host measurements
+
+On 2026-12-13 the native release CLIs for `dd710bc`, W12 and Binaryen v133 ran sequentially on Windows x64 with one warm-up and five rotations per SHA-256-pinned W10 input. The table gives full file bytes and median CLI wall time for `-Oz`. Binaryen flags were `--all-features --disable-custom-descriptors --disable-compact-imports`.
+
+| Fixture | Input B | dd710bc B / ms | W12 B / ms | v133 B / ms |
+|---|---:|---:|---:|---:|
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 30.19 | 7,789 / 32.76 | 6,928 / 61.37 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,403 / 25.24 | 4,403 / 24.40 | 4,180 / 41.61 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 893.30 | 289,638 / 977.57 | 287,204 / 740.58 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 148,298 / 537.47 | 148,298 / 558.14 | 150,256 / 536.75 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 1822.10 | 576,476 / 1955.76 | 593,526 / 1795.21 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 263,133 / 895.78 | 263,099 / 902.30 | 267,744 / 1300.69 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 918.90 | 366,788 / 970.90 | 381,247 / 822.74 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 14,873 / 56.57 | 14,872 / 54.19 | 14,814 / 126.46 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1117.20 | 446,236 / 1157.82 | 443,862 / 1094.29 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 130,212 / 429.23 | 130,131 / 431.95 | 144,477 / 1214.34 |
+
+W12 saved 28,213 B overall. Linear inputs accounted for 28,097 B. The signed-index ordering saved 81 B on GC pprof, 34 B on GC TLA and 1 B on GC zk. The GC kernel and self library retained their sizes. Summed medians were 6.726 s, 7.066 s (+5.05% against baseline) and 7.734 s respectively. These are end-to-end measurements. The W10 pass timings and ledgers below describe earlier builds.
+
+The sum across the ten files hides differences between presets and projects. W12 beats v133 on 5 of ten `-Oz` outputs. Both lower presets retain the baseline sizes.
+
+| Preset | dd710bc B | W12 B | v133 B | W12 minus v133 B |
+|---|---:|---:|---:|---:|
+| -O1 | 2,932,204 | 2,932,204 | 2,667,937 | +264,267 |
+| -O2 | 2,573,070 | 2,573,070 | 2,449,135 | +123,935 |
+| -Oz | 2,275,943 | 2,247,730 | 2,294,238 | −46,508 |
+
+All 90 outputs for `-O1`, `-O2` and `-Oz` passed the built-in validator, V8 and wasm-tools 1.264.0. W12 and baseline each matched 30/30 runtime probes. Binaryen matched 24/30, with the same six kernel export-identity differences. Local reports are `demo/out/w12/corpus.json` and `demo/out/w12/rotation.json`.
+
+A void call at the end of a value-producing arm may leave a result below its argument. Hoisting that call used to invalidate the rewritten arm and roll back unrelated compacted functions at module validation. Common tails now require matching result arity and type. Linear memory operations have bounded stack effects for forwarding, but remain barriers to speculative execution. [External results and controlled experiments](external-corpus.md) cover five other authors, including a held-out FLAC decoder.
+
 ## Sprint W10 same-host measurements
 
 The Windows x64 run used MoonBit CLI 0.1.20261126, Node.js 24.14.1 and wasm-tools 1.264.0. W9 (`c260f4d`), W10 and Binaryen v133 processed the same ten SHA-256-checked inputs, including six pinned sibling artifacts. Binaryen used `--all-features --disable-custom-descriptors --disable-compact-imports`. After verification, the native CLIs ran sequentially with one warm-up per input in W9, W10, v133 order. Five measured runs rotated the first optimizer by one position each time. Each cell gives output bytes and median wall time for `-Oz`.

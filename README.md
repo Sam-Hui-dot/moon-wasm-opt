@@ -31,7 +31,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
     - `wasmgc-struct-inference`（`opt_gc_struct_inference.mbt`）汇总私有结构体的构造点，收紧不可变引用字段。具有单一目标的闭包可改为直接调用，包括无写入的私有可变字段和封闭递归组。改写保留接收者求值和空引用 trap。
     - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按精确 LEB128 字节收益门禁的多出现纯表达式/不可变 `struct.get`/大常数自动提炼（`Cost-Gated Hoisting`）；
     - `merge-similar` 与 `merge-similar-calls` 共享结构相同的函数体。数值与 SIMD 字面量、同型不可变全局读取、同签名直接调用和同型 `ref.func` 可作为差异槽位。共享同一实参向量的槽位复用形参。导出与表项保留原函数身份，可消除的单次直接调用绕过 thunk。
-    - `outline-sequences` 对直线指令区域滚动扫描，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，先用编码收益上界排除不可能回本的短序列，再复用类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
+    - `outline-sequences` 对直线指令区域滚动扫描，`-Oz` 在两个后端均用 8、12、16、24、32、48 指令窗口，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，先用编码收益上界排除不可能回本的短序列，再复用类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
   - **结构体、局部表达式与控制流**
     - `wasmgc-gufa`（`opt_wasmgc_gufa.mbt`）：全程序 WasmGC 结构体写后不读尾部字段裁剪与只读可变字段 `mut -> imm` 收紧；
     - `wasmgc-local-subtyping`（`opt_local_subtyping.mbt`）验证结构化控制流中的局部变量初始化和全部写入，收紧非空引用槽位，消除随后的冗余空检查与转换。
@@ -57,50 +57,51 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   17. `inline` 按被调用方优先的顺序处理调用，使用调用图强连通分量排除递归边，再计算函数体长度前缀、局部声明、参数绑定和可回收函数条目的字节成本。支持多参数栈转发、多值栈展开与 `--no-inline`。
   18. `opt-data` 裁剪主动 Data 段首尾的零字节，并拆分较长的零区间。
   19. `pack-func-indices` 按引用频次分配较短的函数索引，重写调用和引用，按全模块字节收益接受变更。
-  20. `pack-type-indices` 在尺寸档按使用频度前移 WasmGC 类型，保持递归组完整和类型依赖顺序，只接受实际编码更小的模块。
+  20. `pack-type-indices` 在尺寸档按使用频度前移 WasmGC 类型，在前 128 项内优先让高频堆类型和块类型使用前 64 个有符号短索引，保持递归组完整和类型依赖顺序，只接受实际编码更小的模块。
   21. `wasmgc-private-types` 在 `-Oz` 下拆分私有递归组的最小强连通分量，缩短无继承关系的私有类型头，再结合去重与 DCE 删除冗余类型。模块边界和动态类型检查涉及的组保留原有身份。发现类型碰撞时仅回退受影响的组和依赖。
   22. `wasmgc-closed-fields` 汇总私有封闭继承树的字段读写，收紧只读字段并裁剪未读尾部字段。`wasmgc-inline-signatures` 将可回收的函数体、Function 条目和独有签名纳入内联预算，并在清理后按实际编码体积验收。
   23. `wasmgc-local-struct-sra` 将非逃逸的不可变局部结构体拆成标量，允许通过单写局部别名读取字段。分配和每次拷贝都必须支配各自的读取。
   24. `wasmgc-array-literals` 将新建数值数组的连续常量写入编码为私有被动数据段和 `array.new_data`。只有把数据段及段头也计入后全模块仍更小时才接受。
-  25. `wasmgc-inline-after-outline` 清理剩余单用私有函数，把拷贝和小常量传播到单入口块及分支，并允许入口零值已失活的同型槽位参与合并。
-  26. `wasmgc-compact` 将临时值留在栈上，提取分支公共语句和尾指令，合并布尔条件。只有条件和两臂都可安全重排时才将结果分支改写为 `select`。
+  25. `-Oz` 的 `inline-after-outline`（GC 为 `wasmgc-inline-after-outline`）清理剩余单用私有函数，把拷贝和小常量传播到单入口块及分支，并允许入口零值已失活的同型槽位参与合并。
+  26. `-Oz` 的 `compact`（GC 为 `wasmgc-compact`）将临时值留在栈上，提取分支公共语句和尾指令，合并布尔条件。标量内存读写保持原顺序和陷阱。只有条件和两臂都可安全重排时才将结果分支改写为 `select`。
 
 ## 实测验证结果
 
 ### 1. 十份真实语料的 -Oz 体积与耗时
 
-W9（`c260f4d`）、W10 与 Binaryen v133 在同一台 Windows x64 主机上处理十份 SHA-256 一致的输入。每份输入各预热一次，再轮换优化器顺序测量五次，取 CLI 端到端耗时中位数。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
+基线（`dd710bc`）、W12 与 Binaryen v133 在同一台 Windows x64 主机上处理十份 SHA-256 一致的输入。每份输入各预热一次，再轮换优化器顺序测量五次，取 CLI 端到端耗时中位数。Binaryen 使用 `--all-features --disable-custom-descriptors --disable-compact-imports`。
 
-| 样本 | 原始 B | W9 B / ms | W10 B / ms | Binaryen v133 B / ms |
+| 样本 | 原始 B | 基线 B / ms | W12 B / ms | Binaryen v133 B / ms |
 |---|---:|---:|---:|---:|
-| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 33.19 | 7,967 / 29.67 | 6,928 / 61.58 |
-| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,462 / 25.03 | 4,403 / 25.12 | 4,180 / 43.85 |
-| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 1130.98 | 294,459 / 1021.42 | 287,204 / 810.90 |
-| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 149,692 / 716.79 | 148,298 / 632.60 | 150,256 / 581.41 |
-| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 2460.80 | 584,537 / 2192.91 | 593,526 / 1987.81 |
-| `moon-tla-wasm-gc.wasm` | 353,022 | 266,937 / 1219.78 | 263,133 / 1072.16 | 267,744 / 1466.89 |
-| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 1170.50 | 374,116 / 1129.97 | 381,247 / 896.91 |
-| `moon-zk-wasm-gc.wasm` | 19,909 | 15,060 / 63.15 | 14,873 / 59.23 | 14,814 / 130.41 |
-| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1637.37 | 453,945 / 1532.84 | 443,862 / 1252.93 |
-| `moon-pprof-wasm-gc.wasm` | 183,640 | 147,901 / 551.26 | 130,212 / 471.66 | 144,477 / 1320.63 |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,967 / 30.19 | 7,789 / 32.76 | 6,928 / 61.37 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,403 / 25.24 | 4,403 / 24.40 | 4,180 / 41.61 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 294,459 / 893.30 | 289,638 / 977.57 | 287,204 / 740.58 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 148,298 / 537.47 | 148,298 / 558.14 | 150,256 / 536.75 |
+| `moon-tla-wasm.wasm` | 822,436 | 584,537 / 1822.10 | 576,476 / 1955.76 | 593,526 / 1795.21 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 263,133 / 895.78 | 263,099 / 902.30 | 267,744 / 1300.69 |
+| `moon-zk-wasm.wasm` | 536,404 | 374,116 / 918.90 | 366,788 / 970.90 | 381,247 / 822.74 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 14,873 / 56.57 | 14,872 / 54.19 | 14,814 / 126.46 |
+| `moon-pprof-wasm.wasm` | 639,246 | 453,945 / 1117.20 | 446,236 / 1157.82 | 443,862 / 1094.29 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 130,212 / 429.23 | 130,131 / 431.95 | 144,477 / 1214.34 |
 
-W10 较 W9 共减少 23,133 B，五份 WasmGC 缩小，五份线性 Wasm 持平。三份大型 WasmGC 均小于 v133，pprof、TLA 和自举库分别领先 14,265 B、4,611 B 和 1,958 B。线性 TLA 和 zk 分别领先 8,989 B 和 7,131 B。其余五份仍大于 v133。
-
-pprof 的两张常量数表改用被动数据段初始化。计入新增数据段，单这一步就节省了 16,013 B。后期栈转发与分支规约又在索引重排前节省 1,564 B。局部声明和 `if` 的编码仍分别比 v133 多 902 B 和 848 B。 [W10 分段与指令账单](docs/known-gaps.md#w10-wasmgc-size-accounting)
-
-十项中位数之和为 W10 **8.168 s**、同批 W9 9.009 s、v133 8.553 s。W10 比同批 W9 低 9.34%，比 v133 低 4.51%。本轮未低于 W9 历史记录 7.151 s。
-
-| `outline-sequences` | W9 ms | W10 ms | W10 节省字节 |
-|---|---:|---:|---:|
-| 自举库 WasmGC | 71.57 | 29.42 | 7,307 |
-| TLA WasmGC | 175.35 | 63.48 | 13,160 |
-| pprof WasmGC | 73.04 | 25.66 | 5,557 |
-
-九种窗口都在至少一份样本上有收益，因此全部保留。宽度 24 只在自举库上节省了 13 B，在 TLA 和 pprof 上均为 0 B。对出现次数不超过六次的候选组，先估算最多能省多少字节，排除无法覆盖调用与辅助函数成本的候选，再做类型推导。三份大型样本在该 Pass 的节省字节数均与 W9 一致。 [W10 逐 Pass 与窗口计时](docs/known-gaps.md#w10-pass-timings)
+W12 相对基线共减少 **28,213 B**，五份线性 Wasm 和三份 WasmGC 缩小，另两份持平。按完整文件计，W12 在 5 份上小于 v133。十项中位数之和为基线 6.726 s、W12 **7.066 s**、v133 7.734 s。W12 相对同批基线变化 +5.05%。[分段与历史计时](docs/known-gaps.md)
 
 ### 2. 真实语料的运行校验
 
-四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W10 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py) · [第三方实测（moon-cel、MoonLean）](docs/external-corpus.md)
+四份仓库样本与三个同级 MoonBit 项目的六份固定 release 产物均覆盖 `-O1`、`-O2`、`-Oz`。本轮 90/90 个产物通过 MoonBit、V8 和 wasm-tools 1.264.0 验证，W12 的 30/30 个运行对拍一致。Binaryen v133 在两份内核的三个档位各出现一次已知的导出函数身份差异。 [语料脚本](demo/verify_corpus.py)
+
+**五位独立开源作者、六份额外输入**。三档共 18 组，按完整文件计 W12 更小 3 组，v133 更小 15 组。W12 的 18 份输出都通过三方校验和应用探针。下表为 `-Oz`，差值是 W12 减 v133。moonflac 在优化定型后才接入。
+
+| 应用 | 基线 B | W12 B | v133 B | 差值 B |
+|---|---:|---:|---:|---:|
+| moon-cel GC | 354,254 | 354,254 | 369,173 | -14,919 |
+| moon-cel 线性 | 503,553 | 491,376 | 454,582 | +36,794 |
+| MoonLean GC | 207,480 | 207,416 | 204,029 | +3,387 |
+| a3dfm 线性 | 291,849 | 281,546 | 282,505 | -959 |
+| mooncalc GC | 578,207 | 578,064 | 580,829 | -2,765 |
+| moonflac GC（盲测） | 52,225 | 52,207 | 51,690 | +517 |
+
+moon-cel 线性 Code 差距从 47,528 B 缩至 35,419 B。MoonLean 原来 3,229 B 的非 Code/Data 差距中，Type 和 Import 占 2,701 B。a3dfm 保留 license，扣除双方全部自定义段后 W12 领先 1,008 B。[三档时间、分段、消融与运行结果](docs/external-corpus.md)
 
 ### 3. 官方 WebAssembly 规范对拍
 
@@ -279,10 +280,10 @@ python demo/benchmark.py --repeat 5
 python demo/verify_corpus.py --repeat 5
 
 # 历史复验需另备 W10 的六份同级项目二进制与 inputs.json，默认从 demo/out/corpus 读取
-python demo/verify_corpus.py --reuse --repeat 5 --baseline-cli /path/to/c260f4d/main
+python demo/verify_corpus.py --reuse --repeat 5 --baseline-cli /path/to/dd710bc/main
 
-# 验证完成后单独测 -Oz，两个参数分别指向内容不同的 W9 和 W10 native release CLI
-python demo/benchmark_rotating.py --baseline-cli /path/to/c260f4d/main --current-cli /path/to/258a1d0/main --out demo/out/rotation.json
+# 验证完成后单独测 -Oz，两个参数分别指向内容不同的基线和 W12 native release CLI
+python demo/benchmark_rotating.py --baseline-cli /path/to/dd710bc/main --current-cli /path/to/w12/main --out demo/out/rotation.json
 
 # V8 逐位对比六种数组字面量的 192 次读取
 python demo/verify_array_literals.py

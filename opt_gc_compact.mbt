@@ -21,6 +21,10 @@ fn compact_stack_effect(
     StructSet(_, _) => Some((2, 0))
     ArraySet(_) => Some((3, 0))
     ArrayGet(_) | ArrayGetS(_) | ArrayGetU(_) | RefEq => Some((2, 1))
+    // Only model the stack. Keep each access, its trap and its order
+    // relative to other effects. Neither opcode is safe to speculate.
+    MemOp(op, _) if op >= b'\x28' && op <= b'\x35' => Some((1, 1))
+    MemOp(op, _) if op >= b'\x36' && op <= b'\x3e' => Some((2, 0))
     NumOp(code) => Some((numeric_arity(code), 1))
     Select | SelectTyped([_]) => Some((3, 1))
     _ => outline_trap_instr_delta(op, mod, types)
@@ -177,11 +181,22 @@ fn compact_if(
     if t == e {
       let input = match t {
         LocalSet(x) if bt == Empty => locals.get(x.reinterpret_as_int())
-        StructGet(idx, _) | StructGetS(idx, _) | StructGetU(idx, _) =>
+        StructGet(idx, field)
+        | StructGetS(idx, field)
+        | StructGetU(idx, field) if bt is Val(result) &&
+          types.get(idx.reinterpret_as_int()) is Some(st) &&
+          st.comp is Struct(fields) &&
+          fields.get(field.reinterpret_as_int()) is Some(ft) &&
+          (t is StructGet(_, _)) == (ft.storage is Val(_)) &&
+          validation_unpack(ft.storage) == result =>
           Some(RefNull(Concrete(idx)))
         Call(f) if mod.func_type_index(f) is Some(idx) &&
-          types[idx.reinterpret_as_int()].comp is Func([param], _) =>
-          Some(param)
+          types.get(idx.reinterpret_as_int()) is Some(st) &&
+          st.comp is Func([param], results) &&
+          (
+            (bt == Empty && results.is_empty()) ||
+            (bt is Val(result) && results is [r] && r == result)
+          ) => Some(param)
         _ => None
       }
       if input is Some(vt) {

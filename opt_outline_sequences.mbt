@@ -562,7 +562,7 @@ fn outline_can_save(
 ///|
 fn pass_outline_sequences(
   mod : WasmModule,
-  wide_gc~ : Bool = false,
+  wide~ : Bool = false,
   body_lens~ : Array[Int32]? = None,
 ) -> WasmModule {
   guard mod.codes.length() >= 2 && outline_context(mod) is Some(ctx) else {
@@ -591,7 +591,7 @@ fn pass_outline_sequences(
   let is_gc = ctx.types.defs.any(ty => ty.comp is (Struct(_) | Array(_)))
   let minimum = if is_gc { 5 } else { 8 }
   let tokens = regions.map(region => outline_tokens(region.seq, minimum, is_gc))
-  let widths = if is_gc && wide_gc {
+  let widths = if wide {
     [8, 12, 16, 24, 32, 48]
   } else {
     [8, 16, 32]
@@ -601,7 +601,7 @@ fn pass_outline_sequences(
     for
       short in outline_windows(
         tokens,
-        if wide_gc {
+        if wide {
           [5, 6, 7]
         } else {
           [5]

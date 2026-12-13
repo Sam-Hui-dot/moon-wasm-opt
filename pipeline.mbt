@@ -712,7 +712,7 @@ pub fn optimize_bytes(
     if run_module_pass("outline-sequences", rounds_run, true, m => {
         pass_outline_sequences(
           m,
-          wide_gc=config.level == Oz,
+          wide=config.level == Oz,
           body_lens=Some(body_lens),
         )
       }) {
@@ -737,24 +737,28 @@ pub fn optimize_bytes(
     }
   }
 
-  if is_gc &&
-    config.level == Oz &&
+  if config.level == Oz &&
     config.enable_inline &&
     config.enable_outline &&
     config.enable_module_dce {
+    let name = if is_gc {
+      "wasmgc-inline-after-outline"
+    } else {
+      "inline-after-outline"
+    }
     ignore(
-      run_module_pass("wasmgc-inline-after-outline", rounds_run, true, m => {
+      run_module_pass(name, rounds_run, true, m => {
         pass_inline_gc_signatures(m, config, after_outline=true)
       }),
     )
   }
 
-  if is_gc &&
-    config.level == Oz &&
+  if config.level == Oz &&
     config.enable_code_folding &&
     config.enable_locals &&
     config.enable_peephole {
-    ignore(run_module_pass("wasmgc-compact", rounds_run, true, pass_gc_compact))
+    let name = if is_gc { "wasmgc-compact" } else { "compact" }
+    ignore(run_module_pass(name, rounds_run, true, pass_gc_compact))
   }
   fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
     let packed = f(cur)

@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,3 +60,26 @@ class ExternalInputsTest(unittest.TestCase):
                     with self.assertRaises(SystemExit):
                         external.main()
                     self.assertIn(message, err.getvalue())
+
+    def test_source_archives_are_checked_before_build(self):
+        with patch.object(external, "run", side_effect=AssertionError("started build")):
+            for name in external.BUILDS:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "archive SHA-256"):
+                    external.build_input(name, b"wrong source")
+
+    def test_section_totals_exclude_all_custom_sections(self):
+        info = {"defined_func_count": 1, "sections": [
+            {"name": "custom:license", "bytes": 15},
+            {"name": "custom:license", "bytes": 12},
+            {"name": "custom:producers", "bytes": 10},
+            {"name": "code", "bytes": 30},
+        ]}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(external, "run", return_value=json.dumps(info)):
+            path = Path(tmp) / "example.wasm"
+            path.write_bytes(bytes(75))
+            result = external.breakdown("cli", path)
+            self.assertEqual(result["sections"]["custom:license"], 27)
+            self.assertEqual(result["core_bytes"], 38)
+            path.write_bytes(bytes(74))
+            with self.assertRaisesRegex(ValueError, "accounting mismatch"):
+                external.breakdown("cli", path)

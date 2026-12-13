@@ -348,13 +348,26 @@ fn pass_inline_with_budget(
       _ if params.is_empty() => TypeIdx(mod.func_types[i])
       _ => return
     }
-    let reclaimed_bytes = if is_single_internal {
+    // After outlining, several direct calls can jointly pay for removing a
+    // helper. Divide its body, function entry and unique signature across
+    // the sites, reserving one byte of net savings. No cleanup allowance
+    // for shared callees. DCE and the whole-module size check decide
+    // whether the credit was actually realized.
+    if after_outline && retained.contains(fidx) {
+      return
+    }
+    let shared = after_outline && calls > 1
+    let reclaimed_bytes = if is_single_internal || shared {
       let body_bytes = func_body_len(fb)
-      body_bytes +
-      uleb128_u32_len(body_bytes.reinterpret_as_uint()) +
-      uleb128_u32_len(mod.func_types[i]) +
-      type_credit.get(tidx).unwrap_or(0) +
-      cleanup_credit
+      let credit = body_bytes +
+        uleb128_u32_len(body_bytes.reinterpret_as_uint()) +
+        uleb128_u32_len(mod.func_types[i]) +
+        type_credit.get(tidx).unwrap_or(0)
+      if shared {
+        (credit - 1) / calls
+      } else {
+        credit + cleanup_credit
+      }
     } else {
       0
     }
@@ -552,9 +565,9 @@ fn pass_inline_with_budget(
                   let bound : Map[UInt32, Instr] = Map([])
                   let mut stack_params = p_len
                   let mut removed_bytes = 0
-                  // Capture the pure argument suffix of single-use helpers.
+                  // Capture stable arguments before substituting them in the callee.
                   // The inlined body writes only its own fresh local slots.
-                  while cand.is_single_internal &&
+                  while (cand.is_single_internal || after_outline) &&
                         stack_params > 0 &&
                         out.length() > p_len - stack_params {
                     let l = (stack_params - 1).reinterpret_as_uint()
@@ -718,7 +731,7 @@ fn pass_inline_gc_signatures(
   // Allow bounded growth while bindings are still present. Require the
   // complete rewrite after local cleanup and DCE to save encoded bytes.
   let inlined = if after_outline {
-    pass_inline_with_budget(mod, false, 0, 3200, true, 48, after_outline=true)
+    pass_inline_with_budget(mod, false, 12, 3200, true, 48, after_outline=true)
   } else {
     pass_inline_with_budget(mod, false, 8, 600, true, 10)
   }

@@ -22,6 +22,7 @@ def rotations(names, repeat):
 def measure_rotating(commands, output, orders):
     samples = {name: [] for name in commands}
     sizes = {}
+    hashes = {}
     for index, order in enumerate([list(commands), *orders]):
         for name in order:
             output.unlink(missing_ok=True)
@@ -31,10 +32,13 @@ def measure_rotating(commands, output, orders):
             size = output.stat().st_size
             if not size or sizes.setdefault(name, size) != size:
                 raise ValueError(f"{name}: empty or inconsistent output size")
+            digest = sha256(output)
+            if hashes.setdefault(name, digest) != digest:
+                raise ValueError(f"{name}: inconsistent output SHA-256")
             if index:
                 samples[name].append(elapsed)
     return {
-        name: {"bytes": sizes[name], "samples": {"wall_ms": values},
+        name: {"bytes": sizes[name], "sha256": hashes[name], "samples": {"wall_ms": values},
                "medians": {"wall_ms": statistics.median(values)}}
         for name, values in samples.items()
     }
@@ -45,6 +49,7 @@ def main():
     parser.add_argument("--baseline-cli", type=Path, required=True)
     parser.add_argument("--current-cli", type=Path, required=True)
     parser.add_argument("--corpus-dir", type=Path, default=CORPUS)
+    parser.add_argument("--preset", choices=("O1", "O2", "Oz"), default="Oz")
     parser.add_argument("--repeat", type=int, default=5)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -66,18 +71,19 @@ def main():
     tools = {"baseline": args.baseline_cli.resolve(), "current": args.current_cli.resolve(),
              "v133": Path(binaryen)}
     orders = list(rotations(list(tools), args.repeat))
+    preset = "-" + args.preset
     results = {}
     report = {
         "input_mode": "w10-reuse", "inputs": hashes, "projects": provenance,
         "environment": {"platform": platform.platform(), "binaryen": version, "binaryen_flags": flags,
                         "tools": {k: {"path": str(v), "sha256": sha256(v)} for k, v in tools.items()}},
-        "preset": "-Oz", "warmup_order": list(tools), "measured_orders": orders, "results": results,
+        "preset": preset, "warmup_order": list(tools), "measured_orders": orders, "results": results,
     }
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "optimized.wasm"
         for path, _ in inputs:
             commands = {
-                key: optimizer_command(exe, path, "-Oz", output,
+                key: optimizer_command(exe, path, preset, output,
                                        binaryen_flags=flags if key == "v133" else None)
                 for key, exe in tools.items()
             }

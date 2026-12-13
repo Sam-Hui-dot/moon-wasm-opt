@@ -2,6 +2,71 @@
 
 The working tree uses package version `0.7.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W13 same-host measurements
+
+On 2026-12-13 the native release CLIs for `d2d0d93`, W13 and Binaryen v133 ran sequentially on Windows x64. Each preset started from the same ten SHA-256-pinned W10 inputs. After one warm-up per tool, five runs rotated the first tool in baseline, W13, v133 order. Each output hash was stable across its six invocations. Times include process startup and file I/O, excluding validation. Binaryen used `--all-features --disable-custom-descriptors --disable-compact-imports`. Each total adds the complete file sizes and per-input median wall times. Win counts compare W13 with v133 by bytes. Time deltas use unrounded medians and vary with host load.
+
+| Preset | d2d0d93 B / ms | W13 B / ms | v133 B / ms | Δ B vs base | Time vs base | Δ B vs v133 | Smaller / larger |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 | 2,932,204 / 757.4 | 2,932,204 / 762.2 | 2,667,937 / 1608.7 | +0 | +0.63% | +264,267 | 0/10 |
+| -O2 | 2,573,070 / 3702.6 | 2,573,070 / 3325.9 | 2,449,135 / 5716.0 | +0 | -10.18% | +123,935 | 0/10 |
+| -Oz | 2,247,730 / 7874.4 | 2,198,156 / 8500.3 | 2,294,238 / 8134.3 | -49,574 | +7.95% | -96,082 | 8/2 |
+
+All ten `-Oz` outputs shrank versus the baseline. Both lower presets produced byte-identical files to the baseline. W13 and the baseline each matched 30/30 runtime comparisons, Binaryen matched 24/30. Both kernel modules showed the known export identity change under all three Binaryen presets. All 90 outputs passed the MoonBit, V8 and wasm-tools 1.264.0 validators. Correctness checks ran separately from timing. The ignored `demo/out/w13/` directory holds `O1.json`, `O2.json`, `Oz.json` and `corpus-gate.json`.
+
+Linear pprof accounted for 401.9 ms of the 625.8 ms increase in the five-run `-Oz` sum. A separate follow-up used one warm-up and eight measurements per variant, rotating four builds and reversing the order for the last four rounds. Wall-time medians were 1,886.3 ms (baseline), 1,868.7 ms (escape change), 1,781.7 ms (forwarding added) and 1,993.1 ms (both optimizations). W13 took 5.66% longer than the baseline in this follow-up and was slower than forwarding alone in all eight rounds. The shared inlining change saved 262 B on this input and 1,517 B on the ten combined. In the earlier three-run ablation without a separate warm-up, summed medians were 7.037, 7.599 and 7.212 s for escape only, forwarding added and both changes. The aggregate timing did not show the same penalty for adding inlining as the isolated pprof run. Wall times overlap across runs. We retained both changes for the combined corpus size savings, with a measurable cost on linear pprof. These samples do not establish a stable speedup. The main table retains the original five rotations. Summing the two independently timed sets (ten fixed inputs with five rotations and six external inputs with three), W13 saves 98,922 B and adds 123.2 ms (+0.70%) to the sum of medians. The lower measured time on mooncalc offsets much of the pprof regression.
+
+### W13 byte accounting
+
+The escape fix separates function, aggregate and external references while following concrete dependencies. It changed no final bytes on the ten fixed `-Oz` inputs or the three GC diagnostics. On moon-cel GC, MoonLean and mooncalc, function signatures explained 2,069, 1,594 and 1,515 B of the 2,266, 1,773 and 1,619 B Type gaps. The final Type gaps are 2,175, 1,673 and 1,522 B. On linear moon-cel the largest excesses were `local.get` (+20,095 B), `local.set` (+9,580 B) and `local.tee` (+7,754 B). Other instructions and framing partly offset them. The Code gap fell from 35,419 to 18,848 B.
+
+In separate `-Oz` builds the fixed corpus went from 2,247,730 B after the escape fix to 2,199,673 B with operand forwarding and 2,198,156 B with shared private inlining credit. The two savings include downstream effects. The inliner preserves public signatures and requires a valid, smaller module after cleanup. On the six external inputs W13 saved 49,348 B versus baseline at `-Oz` with a -5.14% change in summed median time. The previously measured moonflac was held out of W13 tuning. [External measurements and instruction ledger](external-corpus.md)
+
+### W13 -O1
+
+| Input | Original B | d2d0d93 B / ms | W13 B / ms | v133 B / ms | Δ B vs v133 | Δ ms vs base |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 9,733 / 13.3 | 9,733 / 13.8 | 8,509 / 20.1 | +1,224 | +0.4 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 5,906 / 12.7 | 5,906 / 12.3 | 5,667 / 17.5 | +239 | -0.3 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 377,903 / 99.1 | 377,903 / 100.9 | 339,214 / 199.5 | +38,689 | +1.8 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 195,741 / 52.9 | 195,741 / 52.8 | 174,119 / 106.7 | +21,622 | -0.1 |
+| `moon-tla-wasm.wasm` | 822,436 | 746,004 / 188.5 | 746,004 / 182.5 | 688,606 / 434.3 | +57,398 | -6.0 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 339,300 / 86.0 | 339,300 / 90.0 | 302,058 / 176.5 | +37,242 | +4.0 |
+| `moon-zk-wasm.wasm` | 536,404 | 482,948 / 104.9 | 482,948 / 111.3 | 445,573 / 248.5 | +37,375 | +6.4 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 19,364 / 15.3 | 19,364 / 15.7 | 17,968 / 25.4 | +1,396 | +0.4 |
+| `moon-pprof-wasm.wasm` | 639,246 | 577,873 / 135.7 | 577,873 / 135.4 | 521,731 / 271.6 | +56,142 | -0.3 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 177,432 / 49.0 | 177,432 / 47.5 | 164,492 / 108.5 | +12,940 | -1.4 |
+
+### W13 -O2
+
+| Input | Original B | d2d0d93 B / ms | W13 B / ms | v133 B / ms | Δ B vs v133 | Δ ms vs base |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 8,176 / 24.7 | 8,176 / 24.9 | 7,106 / 50.4 | +1,070 | +0.1 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,665 / 16.7 | 4,665 / 16.6 | 4,282 / 36.2 | +383 | -0.0 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 334,121 / 412.1 | 334,121 / 400.8 | 314,985 / 536.1 | +19,136 | -11.3 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 164,819 / 238.7 | 164,819 / 236.8 | 154,365 / 405.6 | +10,454 | -1.8 |
+| `moon-tla-wasm.wasm` | 822,436 | 657,639 / 888.9 | 657,639 / 809.6 | 636,485 / 1218.2 | +21,154 | -79.3 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 294,215 / 428.6 | 294,215 / 423.9 | 274,549 / 854.5 | +19,666 | -4.7 |
+| `moon-zk-wasm.wasm` | 536,404 | 422,952 / 930.4 | 422,952 / 626.3 | 414,762 / 734.9 | +8,190 | -304.1 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,997 / 37.0 | 15,997 / 33.7 | 15,092 / 99.5 | +905 | -3.4 |
+| `moon-pprof-wasm.wasm` | 639,246 | 510,480 / 524.2 | 510,480 / 543.3 | 478,382 / 953.9 | +32,098 | +19.2 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 160,006 / 201.5 | 160,006 / 209.9 | 149,127 / 826.7 | +10,879 | +8.4 |
+
+### W13 -Oz
+
+| Input | Original B | d2d0d93 B / ms | W13 B / ms | v133 B / ms | Δ B vs v133 | Δ ms vs base |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,789 / 38.1 | 7,480 / 29.9 | 6,928 / 58.0 | +552 | -8.2 |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,403 / 25.9 | 4,388 / 23.1 | 4,180 / 41.5 | +208 | -2.8 |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 289,638 / 850.7 | 282,287 / 877.3 | 287,204 / 692.5 | -4,917 | +26.7 |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 148,298 / 514.5 | 146,752 / 533.4 | 150,256 / 512.0 | -3,504 | +18.9 |
+| `moon-tla-wasm.wasm` | 822,436 | 576,476 / 2251.6 | 561,561 / 2336.2 | 593,526 / 1841.9 | -31,965 | +84.6 |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 263,099 / 1063.7 | 260,395 / 1116.9 | 267,744 / 1385.0 | -7,349 | +53.2 |
+| `moon-zk-wasm.wasm` | 536,404 | 366,788 / 1316.8 | 358,724 / 1333.4 | 381,247 / 915.8 | -22,523 | +16.6 |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 14,872 / 73.7 | 14,731 / 66.9 | 14,814 / 136.7 | -83 | -6.7 |
+| `moon-pprof-wasm.wasm` | 639,246 | 446,236 / 1243.0 | 432,688 / 1644.8 | 443,862 / 1154.1 | -11,174 | +401.9 |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 130,131 / 496.5 | 129,150 / 538.4 | 144,477 / 1397.0 | -15,327 | +41.8 |
+
 ## Sprint W12 same-host measurements
 
 On 2026-12-13 the native release CLIs for `dd710bc`, W12 and Binaryen v133 ran sequentially on Windows x64 with one warm-up and five rotations per SHA-256-pinned W10 input. The table gives full file bytes and median CLI wall time for `-Oz`. Binaryen flags were `--all-features --disable-custom-descriptors --disable-compact-imports`.

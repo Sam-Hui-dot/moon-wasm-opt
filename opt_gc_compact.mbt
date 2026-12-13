@@ -289,3 +289,109 @@ fn pass_gc_compact(mod : WasmModule) -> WasmModule {
   }
   candidate
 }
+
+///|
+/// In "producer; set x; args; get x", put the independent arguments
+/// below the producer instead. Only move constants and caller-local reads.
+/// The producer itself can trap or call, but must leave exactly one value.
+fn forward_operand(
+  out : Array[Instr],
+  seq : Array[Instr],
+  pos : Int32,
+  x : UInt32,
+  mod : WasmModule,
+  types : Array[SubType],
+) -> Int32 {
+  for j in (pos + 1)..<seq.length().min(pos + 9) {
+    match seq[j] {
+      LocalGet(y) if y == x => {
+        if j > pos + 1 {
+          let start = stack_value_start(out, out.length(), mod, types)
+          if start < 0 {
+            return -1
+          }
+          // A tee in the producer could change a moved read. Calls cannot
+          // change caller locals, even when they reenter the module.
+          for k in start..<out.length() {
+            if out[k] is LocalTee(dst) {
+              for a in (pos + 1)..<j {
+                if seq[a] is LocalGet(src) && src == dst {
+                  return -1
+                }
+              }
+            }
+          }
+          let producer = out[start:].to_owned()
+          out.truncate(start)
+          for k in (pos + 1)..<j {
+            out.push(seq[k])
+          }
+          out.append(producer)
+        }
+        // Keep the write until liveness has checked all exits and backedges.
+        out.push(LocalTee(x))
+        return j
+      }
+      LocalGet(_)
+      | I32Const(_)
+      | I64Const(_)
+      | F32Const(_)
+      | F64Const(_)
+      | RefNull(_)
+      | RefFunc(_) => ()
+      _ => break
+    }
+  }
+  -1
+}
+
+///|
+fn pass_forward_operands(mod : WasmModule) -> WasmModule {
+  let types = mod.flat_types()
+  let codes = mod.codes.copy()
+  let mut changed = false
+  for i, fb in mod.codes {
+    let mut forwarded = false
+    fn rewrite(seq : Array[Instr]) -> Array[Instr] {
+      let out : Array[Instr] = []
+      for j = 0; j < seq.length(); {
+        match seq[j] {
+          Block(bt, b) => out.push(Block(bt, rewrite(b)))
+          Loop(bt, b) => out.push(Loop(bt, rewrite(b)))
+          TryTable(bt, cs, b) => out.push(TryTable(bt, cs, rewrite(b)))
+          If(bt, t, e) => out.push(If(bt, rewrite(t), rewrite(e)))
+          LocalSet(x) => {
+            let end = forward_operand(out, seq, j, x, mod, types)
+            if end >= 0 {
+              forwarded = true
+              continue end + 1
+            }
+            out.push(seq[j])
+          }
+          op => out.push(op)
+        }
+        continue j + 1
+      }
+      out
+    }
+    let body = rewrite(fb.body)
+    guard forwarded &&
+      build_func_local_types(mod, i, types) is Some((params, locals)) else {
+      continue
+    }
+    let live = eliminate_dead_local_writes(body, locals)
+    let next = optimize_func_locals({ ..fb, body: live, }, params)
+    if func_body_len(next) < func_body_len(fb) {
+      codes[i] = next
+      changed = true
+    }
+  }
+  if !changed {
+    return mod
+  }
+  let candidate = { ..mod, codes, }
+  validate_module(candidate) catch {
+    _ => return mod
+  }
+  candidate
+}

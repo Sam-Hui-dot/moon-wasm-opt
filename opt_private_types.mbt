@@ -149,30 +149,7 @@ fn pass_private_types(mod : WasmModule) -> WasmModule {
     protect_subtyping=false,
   )
   let observed : Set[UInt32] = Set([])
-  for fb in mod.codes {
-    collect_type_observations(fb.body, observed)
-  }
-  for gd in mod.globals {
-    collect_type_observations(gd.init, observed)
-  }
-  for table in mod.tables {
-    if table.init_expr is Some(init) {
-      collect_type_observations(init, observed)
-    }
-  }
-  for segment in mod.elements {
-    if segment.offset is Some(offset) {
-      collect_type_observations(offset, observed)
-    }
-    for init in segment.init_exprs {
-      collect_type_observations(init, observed)
-    }
-  }
-  for segment in mod.datas {
-    if segment.offset is Some(offset) {
-      collect_type_observations(offset, observed)
-    }
-  }
+  for_each_module_expr(mod, seq => collect_type_observations(seq, observed))
 
   // Each closed type includes its entire recursive group. Keep every alias
   // of an observable group, and recursively keep the groups it refers to.

@@ -1,28 +1,51 @@
 ///|
-/// Pass 18: WasmGC whole-program struct field pruning (write-only trailing fields),
-/// read-only mutable field tightening (`mut` -> `imm`), and immutable constant field propagation.
-fn collect_escaped_types_val(
-  vt : ValType,
-  escaped : Set[UInt32],
-  type_count : Int32,
+fn for_each_module_expr(
+  mod : WasmModule,
+  visit : (Array[Instr]) -> Unit,
 ) -> Unit {
-  if escaped.length() >= type_count {
-    return
+  for fb in mod.codes {
+    visit(fb.body)
   }
-  match vt {
-    Ref(Concrete(t)) | RefNull(Concrete(t)) => escaped.insert(t)
-    Ref(Abstract(kind)) | RefNull(Abstract(kind)) | ShortRef(kind) =>
-      match kind {
-        b'\x69' | b'\x6a' | b'\x6b' | b'\x6d' | b'\x6e' | b'\x6f' | b'\x70' =>
-          // Abstract array/struct/eq/any/extern/func references can hide
-          // concrete heap types directly, through fields, or via host calls.
-          for i in 0..<type_count {
-            escaped.insert(i.reinterpret_as_uint())
-          }
-        _ => ()
-      }
-    _ => ()
+  for gd in mod.globals {
+    visit(gd.init)
   }
+  for table in mod.tables {
+    if table.init_expr is Some(init) {
+      visit(init)
+    }
+  }
+  for segment in mod.elements {
+    if segment.offset is Some(offset) {
+      visit(offset)
+    }
+    for init in segment.init_exprs {
+      visit(init)
+    }
+  }
+  for segment in mod.datas {
+    if segment.offset is Some(offset) {
+      visit(offset)
+    }
+  }
+}
+
+///|
+fn contains_extern_conversion(seq : Array[Instr]) -> Bool {
+  for op in seq {
+    match op {
+      AnyConvertExtern | ExternConvertAny => return true
+      Block(_, body) | Loop(_, body) | TryTable(_, _, body) =>
+        if contains_extern_conversion(body) {
+          return true
+        }
+      If(_, yes, no) =>
+        if contains_extern_conversion(yes) || contains_extern_conversion(no) {
+          return true
+        }
+      _ => ()
+    }
+  }
+  false
 }
 
 ///|
@@ -34,12 +57,54 @@ fn collect_escaped_types(
 ) -> Set[UInt32] {
   let escaped : Set[UInt32] = Set([])
   let type_count = flat_types.length()
+  // Expand each abstract boundary kind once. Concrete signatures and fields
+  // reached this way still participate in the transitive closure below.
+  let expanded : Set[Byte] = Set([])
+  fn mark(vt : ValType) -> Unit {
+    if escaped.length() >= type_count {
+      return
+    }
+    match vt {
+      Ref(Concrete(t)) | RefNull(Concrete(t)) => escaped.insert(t)
+      Ref(Abstract(kind)) | RefNull(Abstract(kind)) | ShortRef(kind) => {
+        if expanded.contains(kind) {
+          return
+        }
+        expanded.insert(kind)
+        if kind == b'\x6f' {
+          // Opaque host values can cross the internal boundary only via
+          // an explicit conversion. Check initializer expressions as well.
+          let mut converts = false
+          for_each_module_expr(mod, seq => {
+            converts = converts || contains_extern_conversion(seq)
+          })
+          if !converts {
+            return
+          }
+        }
+        for i, st in flat_types {
+          let expose = match kind {
+            b'\x70' => st.comp is Func(_, _)
+            b'\x6a' => st.comp is Array(_)
+            b'\x6b' => st.comp is Struct(_)
+            b'\x6d' | b'\x6e' | b'\x6f' => st.comp is (Struct(_) | Array(_))
+            b'\x69' => true // Keep the existing conservative exception policy.
+            _ => false
+          }
+          if expose {
+            escaped.insert(i.reinterpret_as_uint())
+          }
+        }
+      }
+      _ => ()
+    }
+  }
   // Mark any type referenced by imports
   for imp in mod.imports {
     match imp.desc {
       Func(tid) => escaped.insert(tid)
-      Table(tt) => collect_escaped_types_val(tt.elem_type, escaped, type_count)
-      Global(gt) => collect_escaped_types_val(gt.val_type, escaped, type_count)
+      Table(tt) => mark(tt.elem_type)
+      Global(gt) => mark(gt.val_type)
       Tag(tg) => escaped.insert(tg.type_idx)
       Mem(_) => ()
     }
@@ -71,22 +136,14 @@ fn collect_escaped_types(
         if exp.idx >= num_imp_tables {
           let di = (exp.idx - num_imp_tables).reinterpret_as_int()
           if di >= 0 && di < mod.tables.length() {
-            collect_escaped_types_val(
-              mod.tables[di].elem_type,
-              escaped,
-              type_count,
-            )
+            mark(mod.tables[di].elem_type)
           }
         }
       Global =>
         if exp.idx >= num_imp_globals {
           let di = (exp.idx - num_imp_globals).reinterpret_as_int()
           if di >= 0 && di < mod.globals.length() {
-            collect_escaped_types_val(
-              mod.globals[di].global_type.val_type,
-              escaped,
-              type_count,
-            )
+            mark(mod.globals[di].global_type.val_type)
           }
         }
       Tag =>
@@ -170,22 +227,22 @@ fn collect_escaped_types(
       match st.comp {
         Func(ps, rs) => {
           for p in ps {
-            collect_escaped_types_val(p, escaped, type_count)
+            mark(p)
           }
           for r in rs {
-            collect_escaped_types_val(r, escaped, type_count)
+            mark(r)
           }
         }
         Struct(fs) =>
           for f in fs {
             match f.storage {
-              Val(vt) => collect_escaped_types_val(vt, escaped, type_count)
+              Val(vt) => mark(vt)
               _ => ()
             }
           }
         Array(f) =>
           match f.storage {
-            Val(vt) => collect_escaped_types_val(vt, escaped, type_count)
+            Val(vt) => mark(vt)
             _ => ()
           }
       }

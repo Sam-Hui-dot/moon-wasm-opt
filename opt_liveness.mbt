@@ -645,6 +645,30 @@ fn pass_local_dse_dirty(
 }
 
 ///|
+fn eliminate_dead_local_writes(
+  body : Array[Instr],
+  local_types : Array[ValType],
+) -> Array[Instr] {
+  let num_words = (local_types.length() + 63) / 64
+  let all_reads = LocalBitSet::new(num_words)
+  if local_types.any(is_non_null_valtype) {
+    collect_all_local_reads_bs(body, all_reads)
+  }
+  let empty = LocalBitSet::new(num_words)
+  backward_liveness_dse(
+    body,
+    empty,
+    [empty],
+    empty,
+    false,
+    empty,
+    local_types,
+    all_reads,
+    true,
+  ).1
+}
+
+///|
 fn local_dse_impl(
   mod : WasmModule,
   dirty : Array[Bool]?,
@@ -672,18 +696,8 @@ fn local_dse_impl(
             new_codes.push(fb)
             continue
           }
-          let num_words = (total + 63) / 64
           let body1 = prop_copies_seq(fb.body, local_types, descend=late)
-          let all_reads = LocalBitSet::new(num_words)
-          if local_types.any(is_non_null_valtype) {
-            collect_all_local_reads_bs(body1, all_reads)
-          }
-          let empty_bs = LocalBitSet::new(num_words)
-          let label_stack : Array[LocalBitSet] = [empty_bs]
-          let (_, body2) = backward_liveness_dse(
-            body1, empty_bs, label_stack, empty_bs, false, empty_bs, local_types,
-            all_reads, true,
-          )
+          let body2 = eliminate_dead_local_writes(body1, local_types)
           if physical_equal(body2, fb.body) {
             new_codes.push(fb)
           } else {

@@ -83,6 +83,16 @@ class CorpusTests(unittest.TestCase):
             self.assertEqual(results["a"]["samples"]["wall_ms"], [4000, 9000, 11000, 13000, 18000])
             self.assertEqual(results["a"]["medians"]["wall_ms"], 11000)
 
+    def test_rotation_rejects_same_size_different_bytes(self):
+        import benchmark_rotating as timing
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "out.wasm"
+            data = iter([b"a", b"b"])
+            with patch.object(timing, "run", side_effect=lambda _: output.write_bytes(next(data))):
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    timing.measure_rotating({"a": "a"}, output, [["a"]])
+
     def assert_rejected(self, entry, args, message):
         with patch.object(sys, "argv", ["demo", *map(str, args)]), contextlib.redirect_stderr(io.StringIO()) as err:
             with self.assertRaises(SystemExit) as stop:

@@ -760,6 +760,13 @@ pub fn optimize_bytes(
     let name = if is_gc { "wasmgc-compact" } else { "compact" }
     ignore(run_module_pass(name, rounds_run, true, pass_gc_compact))
   }
+  if config.level == Oz && config.enable_liveness && config.enable_locals {
+    ignore(
+      run_module_pass(
+        "forward-operands", rounds_run, true, pass_forward_operands,
+      ),
+    )
+  }
   fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
     let packed = f(cur)
     if physical_equal(packed, cur) {

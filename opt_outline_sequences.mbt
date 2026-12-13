@@ -591,23 +591,11 @@ fn pass_outline_sequences(
   let is_gc = ctx.types.defs.any(ty => ty.comp is (Struct(_) | Array(_)))
   let minimum = if is_gc { 5 } else { 8 }
   let tokens = regions.map(region => outline_tokens(region.seq, minimum, is_gc))
-  let widths = if wide {
-    [8, 12, 16, 24, 32, 48]
-  } else {
-    [8, 16, 32]
-  }
+  let widths = if wide { [8, 12, 16, 24, 32, 48] } else { [8, 16, 32] }
   let windows = outline_windows(tokens, widths, false)
   if is_gc {
     for
-      short in outline_windows(
-        tokens,
-        if wide {
-          [5, 6, 7]
-        } else {
-          [5]
-        },
-        true,
-      ) {
+      short in outline_windows(tokens, if wide { [5, 6, 7] } else { [5] }, true) {
       windows.push(short)
     }
   }

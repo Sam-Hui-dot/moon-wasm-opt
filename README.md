@@ -167,7 +167,7 @@ Playwright 通过本地 HTTP 服务验收工作台。W10 复跑了无头 Edge 15
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
-以下命令固定到当前源码版本，请在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 上架该版本后使用。
+从 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 安装 `Sam-Hui-dot/moon-wasm-opt@0.8.0`。包校验值、四目标测试和 Pages 检查结果见[发版回执](docs/release-verification.json)。
 
 ```powershell
 moon add Sam-Hui-dot/moon-wasm-opt@0.8.0

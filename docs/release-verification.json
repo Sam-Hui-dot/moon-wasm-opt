@@ -1,0 +1,77 @@
+{
+  "package": "Sam-Hui-dot/moon-wasm-opt",
+  "version": "0.8.0",
+  "published_commit": "23a3c885fd00bc498c388b0659dbd14726fb7f9b",
+  "published_at_utc": "2026-12-14T16:24:17.615728Z",
+  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-wasm-opt/0.8.0.zip",
+  "zip_bytes": 338509,
+  "zip_sha256": "608da6f67347a270a912f83214446dcf486981cc1446b89d99b6fd74f08ce819",
+  "zip_file_count": 107,
+  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-wasm-opt/0.8.0",
+  "manifest_checksum_matches": true,
+  "zip_contents_match_package_list": true,
+  "contains_demo": false,
+  "gitignored_files": [],
+  "required_compliance_files_present": true,
+  "consumer_targets_verified": [
+    "wasm",
+    "wasm-gc",
+    "js",
+    "native"
+  ],
+  "consumer_zip_sha256_matches": true,
+  "consumer_test": [
+    "let m = @lib.parse_wat_module(\"(module (func (result i32) i32.const 42))\")",
+    "let raw = @lib.encode_module(m)",
+    "@lib.validate_bytes(raw)",
+    "assert_true(@lib.encode_module(@lib.decode_module(raw)) == raw)"
+  ],
+  "pages_http_checks": [
+    {
+      "url": "https://sam-hui-dot.github.io/moon-wasm-opt/",
+      "status": 200
+    },
+    {
+      "url": "https://sam-hui-dot.github.io/moon-wasm-opt/LICENSE",
+      "status": 200,
+      "matches_repository_bytes": true,
+      "matches_docs_bytes": true,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "url": "https://sam-hui-dot.github.io/moon-wasm-opt/NOTICE",
+      "status": 200,
+      "matches_repository_bytes": true,
+      "matches_docs_bytes": true,
+      "sha256": "7d9354d20c6e30d1a9ccec664196a0252eb5246ea8da1148af2e5689f53185b6"
+    },
+    {
+      "url": "https://sam-hui-dot.github.io/moon-wasm-opt/moon-wasm-opt.js",
+      "status": 200
+    },
+    {
+      "url": "https://sam-hui-dot.github.io/moon-wasm-opt/samples.js",
+      "status": 200
+    },
+    {
+      "url": "https://sam-hui-dot.github.io/moon-wasm-opt/run-worker.js",
+      "status": 200
+    }
+  ],
+  "pre_publish_actions": {
+    "ci": {
+      "url": "https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/runs/49321023872",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "pages": {
+      "url": "https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/runs/49321027135",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  },
+  "consumer_command": "moon test --deny-warn --target <target>",
+  "consumer_import": "Sam-Hui-dot/moon-wasm-opt @lib",
+  "pages_comparison_basis": "HTTP response bytes after content decoding compared with root and docs/ Git blobs at published_commit, without newline conversion.",
+  "verified_at_utc": "2026-12-14T16:26:58Z"
+}

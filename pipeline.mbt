@@ -434,7 +434,9 @@ pub fn optimize_bytes(
     )
   }
 
-  if is_gc && config.level == Oz && config.enable_opt_data {
+  let prefer_speed = config.level == O2
+  let compact = prefer_speed || config.level == Oz
+  if is_gc && compact && config.enable_opt_data {
     ignore(
       run_module_pass("wasmgc-array-literals", 1, true, pass_gc_array_literals),
     )
@@ -450,16 +452,13 @@ pub fn optimize_bytes(
   }
 
   let mut rounds_run = 0
-  let prefer_speed = config.level == O2
-  let (multi_limit, single_limit) = match config.level {
-    O2 => (14, 120)
-    _ => (8, 600)
-  }
+  let multi_limit = if prefer_speed { 14 } else { 8 }
   for round in 1..<=limit {
     rounds_run = round
     let round_start_len = cur_len
     let mut any_change = false
-    if is_gc && config.enable_wasmgc_gufa {
+    let full = !prefer_speed || round == 1
+    if full && is_gc && config.enable_wasmgc_gufa {
       if run_module_pass(
           "wasmgc-struct-inference", round, true, pass_global_struct_inference,
         ) {
@@ -469,12 +468,12 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    if config.enable_dedup_types {
+    if full && config.enable_dedup_types {
       if run_module_pass("dedup-types", round, true, pass_dedup_types) {
         any_change = true
       }
     }
-    if config.enable_type_refine {
+    if full && config.enable_type_refine {
       if run_module_pass(
           "wasmgc-type-refine", round, true, pass_wasmgc_type_refine,
         ) {
@@ -484,14 +483,14 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    if config.enable_const_globals {
+    if full && config.enable_const_globals {
       if run_code_pass("const-globals", round, m => {
           pass_const_globals(m, prefer_speed~)
         }) {
         any_change = true
       }
     }
-    if config.enable_write_only_globals {
+    if full && config.enable_write_only_globals {
       if run_code_pass("write-only-globals", round, pass_write_only_globals) {
         any_change = true
       }
@@ -501,7 +500,7 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    if config.enable_simd {
+    if full && config.enable_simd {
       if run_dirty_pass("simd-opt", round, 0, pass_opt_simd_dirty) {
         any_change = true
       }
@@ -576,15 +575,16 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    if config.enable_icf && icf_needed && (!prefer_speed || round == 1) {
+    if config.enable_icf && icf_needed {
       icf_needed = false
       let mut can_expose_merge = false
       if run_module_pass("merge-funcs (ICF)", round, true, m => {
           let (first, more) = merge_funcs_cached(m, icf_cache)
           let mut merged = first
           can_expose_merge = more
-          // Let the first two rounds expose inlining and signature edits.
-          if is_gc && config.level == Oz && round >= 3 {
+          // Allow an inlining round before chasing transitive redirects.
+          if (is_gc && config.level == Oz && round >= 3) ||
+            (prefer_speed && round == 2) {
             for _ in round..<limit {
               if !can_expose_merge {
                 break
@@ -601,48 +601,55 @@ pub fn optimize_bytes(
       }
     }
     // Inline AFTER ICF so identical single-use helpers merge before being inlined, then immediately clean up dead callees
-    if config.enable_inline {
+    if config.enable_inline && full {
       if run_code_pass("inline", round, m => {
           pass_inline(
             m,
             prefer_speed~,
             max_multi_instrs=multi_limit,
-            max_single_instrs=single_limit,
+            max_single_instrs=600,
           )
         }) {
         any_change = true
-        if config.enable_peephole {
-          ignore(
-            run_dirty_pass("const-fold+peephole", round, 1, pass_peephole_dirty),
-          )
-        }
-        if config.enable_wasmgc {
-          ignore(run_dirty_pass("wasmgc-opt", round, 2, pass_wasmgc_opt_dirty))
-        }
-        if config.enable_local_cse {
-          ignore(run_dirty_pass("local-cse", round, 9, pass_local_cse_dirty))
-        }
-        if config.enable_code_folding {
-          ignore(
-            run_dirty_pass("code-folding", round, 3, pass_code_folding_dirty),
-          )
-        }
-        if config.enable_simplify_cfg {
-          ignore(
-            run_dirty_pass("simplify-cfg", round, 4, pass_simplify_cfg_dirty),
-          )
-        }
-        if config.enable_cfg_merge {
-          ignore(run_dirty_pass("cfg-merge", round, 10, pass_cfg_merge_dirty))
-        }
-        if config.enable_dce {
-          ignore(run_dirty_pass("dce-instr", round, 5, pass_dce_instr_dirty))
-        }
-        if config.enable_liveness {
-          ignore(run_dirty_pass("local-dse", round, 6, pass_local_dse_dirty))
-        }
-        if config.enable_locals {
-          ignore(run_dirty_pass("local-opt", round, 8, pass_local_opt_dirty))
+        // O2 cleans up surviving callers in round two after removing dead callees.
+        if !prefer_speed || limit == 1 {
+          if config.enable_peephole {
+            ignore(
+              run_dirty_pass(
+                "const-fold+peephole", round, 1, pass_peephole_dirty,
+              ),
+            )
+          }
+          if config.enable_wasmgc {
+            ignore(
+              run_dirty_pass("wasmgc-opt", round, 2, pass_wasmgc_opt_dirty),
+            )
+          }
+          if config.enable_local_cse {
+            ignore(run_dirty_pass("local-cse", round, 9, pass_local_cse_dirty))
+          }
+          if config.enable_code_folding {
+            ignore(
+              run_dirty_pass("code-folding", round, 3, pass_code_folding_dirty),
+            )
+          }
+          if config.enable_simplify_cfg {
+            ignore(
+              run_dirty_pass("simplify-cfg", round, 4, pass_simplify_cfg_dirty),
+            )
+          }
+          if config.enable_cfg_merge {
+            ignore(run_dirty_pass("cfg-merge", round, 10, pass_cfg_merge_dirty))
+          }
+          if config.enable_dce {
+            ignore(run_dirty_pass("dce-instr", round, 5, pass_dce_instr_dirty))
+          }
+          if config.enable_liveness {
+            ignore(run_dirty_pass("local-dse", round, 6, pass_local_dse_dirty))
+          }
+          if config.enable_locals {
+            ignore(run_dirty_pass("local-opt", round, 8, pass_local_opt_dirty))
+          }
         }
         if config.enable_module_dce {
           ignore(run_module_pass("module-dce", round, true, pass_module_dce))
@@ -656,17 +663,17 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
-    // The speed preset stops after a cleanup round saves less than 1%.
+    // O2 follows ICF redirects without repeating whole-module analysis.
     let savings = round_start_len - cur_len
     if !config.converge ||
       !any_change ||
       savings <= 0 ||
-      (prefer_speed && round > 1 && savings < round_start_len / 100) {
+      (prefer_speed && round >= 2) {
       break
     }
   }
 
-  if is_gc && config.level == Oz && config.enable_module_dce {
+  if is_gc && compact && config.enable_module_dce {
     ignore(
       run_module_pass(
         "wasmgc-private-types", rounds_run, true, pass_private_types,
@@ -753,18 +760,18 @@ pub fn optimize_bytes(
     )
   }
 
-  if config.level == Oz &&
+  if compact &&
     config.enable_code_folding &&
     config.enable_locals &&
     config.enable_peephole {
     let name = if is_gc { "wasmgc-compact" } else { "compact" }
     ignore(run_module_pass(name, rounds_run, true, pass_gc_compact))
   }
-  if config.level == Oz && config.enable_liveness && config.enable_locals {
+  if compact && config.enable_liveness && config.enable_locals {
     ignore(
-      run_module_pass(
-        "forward-operands", rounds_run, true, pass_forward_operands,
-      ),
+      run_module_pass("forward-operands", rounds_run, true, m => {
+        pass_forward_operands(m, structured=prefer_speed)
+      }),
     )
   }
   fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
@@ -790,7 +797,7 @@ pub fn optimize_bytes(
   if config.enable_module_dce {
     pack_indices("pack-func-indices", pass_pack_func_indices)
   }
-  if is_gc && config.enable_outline {
+  if is_gc && (prefer_speed || config.enable_outline) {
     pack_indices("pack-type-indices", pass_pack_type_indices)
   }
 

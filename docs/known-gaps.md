@@ -2,6 +2,134 @@
 
 The working tree uses package version `0.8.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W14 same-host measurements
+
+On 2026-12-15, the W13 release CLI (`ea1e09b`, also the pre-edit binary), W14 and Binaryen v133 processed the ten SHA-256-pinned W10 inputs on Windows x64. [The rotating benchmark](../demo/benchmark_rotating.py) warms each CLI once, then rotates the first tool over five serial runs per input and preset. Sizes include all sections. Times sum per-input medians including startup and file I/O, excluding validation. Percentages use unrounded times. Binaryen flags were `--all-features --disable-custom-descriptors --disable-compact-imports`.
+
+| Preset | W13 B / ms | W14 B / ms | v133 B / ms | Δ B vs W13 | Time vs W13 | Δ B vs v133 | Time vs v133 | Wins / losses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 | 2,932,204 / 1,832.7 | 2,932,204 / 1,824.9 | 2,667,937 / 2,111.1 | 0 | -0.42% | +264,267 | -13.56% | 0 / 10 |
+| -O2 | 2,573,070 / 5,320.3 | 2,409,741 / 4,571.0 | 2,449,135 / 6,564.5 | -163,329 | -14.08% | -39,394 | -30.37% | 7 / 3 |
+| -Oz | 2,198,156 / 13,288.0 | 2,198,156 / 13,174.1 | 2,294,238 / 9,843.4 | 0 | -0.86% | -96,082 | +33.84% | 8 / 2 |
+
+W14 cuts **163,329 B** at `-O2` relative to W13. All ten shrink. The five linear files go from +81,648 to −25,898 B against v133 and the five GC files from +42,287 to −13,496 B. The kernels and GC zk remain larger by 573, 189 and 190 B respectively. GC TLA wins by 46 B. The historical v133 timing was 5,716.0 ms. W13 had measured 3,325.9 ms on December 13. CPU utilization read 93% just after the first run. We repeated the full comparison after the other CLI benchmarks and again after the V8 measurements. Load was variable throughout. The tables use the final run for `-O2`. The three independent sets used identical binaries, orders and output hashes. Each set was faster than v133.
+
+| Run | W13 ms | W14 ms | v133 ms | vs v133 | W14 − 5,716 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 8,479.2 | 7,439.0 | 8,088.5 | -8.03% | +1,723.0 |
+| 2 | 7,856.2 | 6,781.0 | 8,002.2 | -15.26% | +1,065.0 |
+| 3 | 5,320.3 | 4,571.0 | 6,564.5 | -30.37% | -1,145.0 |
+
+Only the last run met the absolute time target. The ten `-O1` and ten `-Oz` files match the W13 hashes. The quick preset keeps its one-pass budget. Across the separately timed fixed and external groups, `-O2` saves 52,755 B against v133 (10 wins in 16), and `-Oz` saves 123,375 B (11 wins). Both groups took longer than v133 at `-Oz` in this run.
+
+[Corpus verification](../demo/verify_corpus.py) ran separately with `--reuse --repeat 1`. All 90 outputs passed MoonBit, V8 and wasm-tools 1.264.0. W13 and W14 each matched the original in 30/30 runtime comparisons. Binaryen matched 24/30. Both kernels returned matching values but lost distinct exported function identity under all three Binaryen presets. [External results](external-corpus.md) cover another 54 outputs including the held-out FLAC decoder. The ignored `demo/out/w14/` directory contains `corpus.json`, `O1.json`, `O2.json`, `O2-repeat.json`, `O2-final.json`, `Oz.json`, `external.json` and `kernels.json` through `kernels4.json`.
+
+### W14 pipeline and byte accounting
+
+The `-O2` preset keeps `enable_outline = false`. Neither similar-function merging nor function or sequence extraction runs. The first round retains GC inference, local subtyping and type refinement, and increases the single-use private inlining limit from 120 to 600 instructions. The general multi-site limit stays at 14. Module DCE removes dead callees before a second cleanup round. ICF can follow newly redirected calls within the remaining round limit without rerunning all analyses. Disabling convergence retains immediate caller cleanup. A two-round limit replaces the previous 1% early exit.
+
+The GC path also tries array literals, private recursive group splitting, closed-field propagation and local struct replacement. After ICF the private inliner can consider single-site bodies up to 3,200 instructions and small shared bodies up to 12. It excludes retained functions, shares deletion credit among callers and checks total size and validation after cleanup. GC type packing is independent of outlining. Both backends compact branches and forward operands. A trailing parameterless single-result block, loop or if can now leave its result on the stack while independent arguments move below it. Any write to a moved local in the producer or condition blocks the move. Liveness decides whether the original assignment must survive.
+
+The fixed `-O2` reports count 873,298 instructions, 5,883 defined functions and 2,723 types, down from 936,483, 7,017 and 3,241. A static count from `wasm-tools print` shows fewer direct `call` instructions on every input (115,572 → 113,181 overall). Counts of `local.get`, `local.set` and `local.tee` changed from 314,061 / 69,747 / 34,472 to 283,194 / 49,472 / 40,090. These are encoded occurrences, not dynamic execution counts. Literal conversion saved 16,013 B, closed fields 52 B, local struct replacement 569 B, private signature inlining 9,331 B, compaction 27,014 B, forwarding 50,811 B and type packing 7,137 B. Private type splitting had no separate recorded saving on these ten. These are changes at each stage and depend on earlier passes. Inlining temporarily grows Code until DCE. The GC pprof Code saving of 25,601 B versus v133 includes a shift to Data (+12,167 B). Its net saving is 13,191 B.
+
+### W14 section deltas at -O2
+
+Each cell is a signed byte count against v133, including section framing. Omitted sections and the eight-byte file header have zero delta. Custom combines all custom sections. First, the W13 baseline before tuning.
+
+| Input | Type | Import | Func | Mem | Global | Export | Elem | DataCount | Code | Data | Custom | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moonbit-kernel-wasm.wasm | +19 | 0 | +16 | 0 | 0 | 0 | 0 | -3 | +1,096 | +13 | -71 | +1,070 |
+| moonbit-kernel-wasmgc.wasm | +67 | 0 | +12 | +5 | 0 | 0 | 0 | 0 | +370 | 0 | -71 | +383 |
+| moonbit-self-cli-wasm.wasm | +163 | 0 | +306 | 0 | +201 | 0 | +447 | -4 | +17,722 | +372 | -71 | +19,136 |
+| moonbit-self-lib-wasmgc.wasm | +1,435 | 0 | +429 | +5 | +14 | +1 | +12 | 0 | +8,629 | 0 | -71 | +10,454 |
+| moon-tla-wasm.wasm | +156 | 0 | +410 | 0 | +355 | 0 | +599 | -4 | +18,938 | +773 | -73 | +21,154 |
+| moon-tla-wasm-gc.wasm | +2,069 | 0 | +587 | +5 | +199 | +1 | +52 | 0 | +16,826 | 0 | -73 | +19,666 |
+| moon-zk-wasm.wasm | +268 | 0 | +330 | 0 | +185 | 0 | +528 | -4 | +6,512 | +444 | -73 | +8,190 |
+| moon-zk-wasm-gc.wasm | +237 | 0 | +43 | +5 | 0 | 0 | 0 | 0 | +693 | 0 | -73 | +905 |
+| moon-pprof-wasm.wasm | +260 | 0 | +454 | 0 | +695 | 0 | +540 | -4 | +29,757 | +469 | -73 | +32,098 |
+| moon-pprof-wasm-gc.wasm | +1,664 | 0 | +382 | +5 | +181 | +1 | +5 | 0 | +8,714 | 0 | -73 | +10,879 |
+| Total | +6,338 | 0 | +2,969 | +25 | +1,830 | +3 | +2,183 | -19 | +109,257 | +2,071 | -722 | +123,935 |
+
+The same inputs after W14. [Five external diagnostics](external-corpus.md#调参前的分段差值) were available before freezing the pipeline.
+
+| Input | Type | Import | Func | Mem | Global | Export | Elem | DataCount | Code | Data | Custom | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moonbit-kernel-wasm.wasm | +10 | 0 | +11 | 0 | 0 | 0 | 0 | -3 | +613 | +13 | -71 | +573 |
+| moonbit-kernel-wasmgc.wasm | -6 | 0 | +2 | +5 | 0 | 0 | 0 | 0 | +259 | 0 | -71 | +189 |
+| moonbit-self-cli-wasm.wasm | +140 | 0 | +198 | 0 | +201 | 0 | +447 | -4 | -4,573 | +372 | -71 | -3,290 |
+| moonbit-self-lib-wasmgc.wasm | +209 | 0 | +5 | +5 | +10 | +1 | +12 | 0 | -809 | 0 | -71 | -638 |
+| moon-tla-wasm.wasm | +140 | 0 | +281 | 0 | +355 | 0 | +599 | -4 | -17,685 | +773 | -73 | -15,614 |
+| moon-tla-wasm-gc.wasm | +314 | 0 | +65 | +5 | +9 | +1 | +52 | 0 | -419 | 0 | -73 | -46 |
+| moon-zk-wasm.wasm | +257 | 0 | +263 | 0 | +185 | 0 | +528 | -4 | -7,664 | +444 | -73 | -6,064 |
+| moon-zk-wasm-gc.wasm | -30 | 0 | -3 | +5 | 0 | 0 | 0 | 0 | +291 | 0 | -73 | +190 |
+| moon-pprof-wasm.wasm | +205 | 0 | +303 | 0 | +695 | 0 | +540 | -4 | -3,638 | +469 | -73 | -1,503 |
+| moon-pprof-wasm-gc.wasm | +289 | 0 | +5 | +5 | +11 | +1 | +5 | 0 | -25,601 | +12,167 | -73 | -13,191 |
+| Total | +1,528 | 0 | +1,130 | +25 | +1,466 | +3 | +2,183 | -19 | -59,226 | +14,238 | -722 | -39,394 |
+
+### W14 V8 execution
+
+[Kernel benchmark](../demo/benchmark_kernels.mjs) on Node v24.14.1, V8 13.6.233.17-node.44. Each batch calls the same instance 1,024 times cycling through 4,096–4,127. Six warm-up batches per variant precede 18 timed batches covering all six orders three times. Medians include JS calls and result stores. Compilation, instantiation and checking every result against the original are outside the timer. The linear kernel computes a weighted array sum (`sum_weighted`). The GC kernel allocates points and sums their scores (`gc_point_score`). After the first run showed substantial batch variability we ran three more Node processes. The pooled rows use all 72 timed batches per variant, including the first run.
+
+| Target | Run | Original ms | W13 -O2 ms | W14 -O2 ms | vs original | vs W13 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| wasm | 1 | 7.987 | 8.863 | 8.324 | +4.23% | -6.08% |
+| wasm | 2 | 8.102 | 8.759 | 7.864 | -2.94% | -10.22% |
+| wasm | 3 | 7.958 | 8.305 | 8.673 | +8.98% | +4.43% |
+| wasm | 4 | 9.033 | 8.711 | 8.954 | -0.87% | +2.79% |
+| wasm | Pooled | 8.384 | 8.644 | 8.621 | +2.82% | -0.26% |
+| wasmgc | 1 | 86.461 | 86.645 | 90.897 | +5.13% | +4.91% |
+| wasmgc | 2 | 59.822 | 57.047 | 56.481 | -5.59% | -0.99% |
+| wasmgc | 3 | 45.951 | 46.286 | 49.290 | +7.27% | +6.49% |
+| wasmgc | 4 | 37.234 | 38.214 | 38.680 | +3.88% | +1.22% |
+| wasmgc | Pooled | 51.917 | 52.056 | 51.283 | -1.22% | -1.49% |
+
+All returned values matched. Against W13 the pooled medians fell 0.26% and 1.49%. Against the original, linear execution took 2.82% longer and GC took 1.22% less time. The GC result was slower than the original in three of four processes. Variation between processes is large. These two workloads cannot establish a general absence of runtime regressions.
+
+### W14 -O1
+
+| Input | Original B | W13 B / ms | W14 B / ms | v133 B / ms | Δ B vs v133 | Time vs v133 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 9,733 / 33.9 | 9,733 / 31.6 | 8,509 / 37.0 | +1,224 | -14.60% |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 5,906 / 30.4 | 5,906 / 31.0 | 5,667 / 32.2 | +239 | -3.86% |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 377,903 / 195.1 | 377,903 / 203.0 | 339,214 / 260.5 | +38,689 | -22.06% |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 195,741 / 85.7 | 195,741 / 78.8 | 174,119 / 139.9 | +21,622 | -43.68% |
+| `moon-tla-wasm.wasm` | 822,436 | 746,004 / 512.3 | 746,004 / 534.8 | 688,606 / 506.7 | +57,398 | +5.55% |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 339,300 / 239.4 | 339,300 / 253.2 | 302,058 / 286.3 | +37,242 | -11.57% |
+| `moon-zk-wasm.wasm` | 536,404 | 482,948 / 307.2 | 482,948 / 275.4 | 445,573 / 326.5 | +37,375 | -15.65% |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 19,364 / 28.0 | 19,364 / 28.0 | 17,968 / 38.2 | +1,396 | -26.77% |
+| `moon-pprof-wasm.wasm` | 639,246 | 577,873 / 329.0 | 577,873 / 315.2 | 521,731 / 347.8 | +56,142 | -9.37% |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 177,432 / 71.6 | 177,432 / 73.9 | 164,492 / 135.9 | +12,940 | -45.62% |
+
+### W14 -O2
+
+| Input | Original B | W13 B / ms | W14 B / ms | v133 B / ms | Δ B vs v133 | Time vs v133 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 8,176 / 29.2 | 7,679 / 24.9 | 7,106 / 56.6 | +573 | -55.95% |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,665 / 22.2 | 4,471 / 22.9 | 4,282 / 40.2 | +189 | -42.93% |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 334,121 / 692.0 | 311,695 / 502.2 | 314,985 / 639.9 | -3,290 | -21.52% |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 164,819 / 299.1 | 153,727 / 346.9 | 154,365 / 448.9 | -638 | -22.72% |
+| `moon-tla-wasm.wasm` | 822,436 | 657,639 / 1,579.5 | 620,871 / 1,365.5 | 636,485 / 1,547.4 | -15,614 | -11.76% |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 294,215 / 538.0 | 274,503 / 615.6 | 274,549 / 972.5 | -46 | -36.70% |
+| `moon-zk-wasm.wasm` | 536,404 | 422,952 / 1,083.4 | 408,698 / 667.8 | 414,762 / 782.9 | -6,064 | -14.71% |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 15,997 / 47.1 | 15,282 / 46.9 | 15,092 / 118.5 | +190 | -60.46% |
+| `moon-pprof-wasm.wasm` | 639,246 | 510,480 / 790.6 | 476,879 / 689.5 | 478,382 / 1,046.6 | -1,503 | -34.12% |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 160,006 / 239.2 | 135,936 / 288.9 | 149,127 / 911.1 | -13,191 | -68.29% |
+
+### W14 -Oz
+
+| Input | Original B | W13 B / ms | W14 B / ms | v133 B / ms | Δ B vs v133 | Time vs v133 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `moonbit-kernel-wasm.wasm` | 10,285 | 7,480 / 53.4 | 7,480 / 58.7 | 6,928 / 91.9 | +552 | -36.13% |
+| `moonbit-kernel-wasmgc.wasm` | 5,988 | 4,388 / 37.6 | 4,388 / 39.5 | 4,180 / 56.3 | +208 | -29.86% |
+| `moonbit-self-cli-wasm.wasm` | 419,023 | 282,287 / 2,086.1 | 282,287 / 2,153.2 | 287,204 / 974.3 | -4,917 | +121.01% |
+| `moonbit-self-lib-wasmgc.wasm` | 204,727 | 146,752 / 859.4 | 146,752 / 915.2 | 150,256 / 646.5 | -3,504 | +41.56% |
+| `moon-tla-wasm.wasm` | 822,436 | 561,561 / 3,902.6 | 561,561 / 4,005.4 | 593,526 / 2,262.5 | -31,965 | +77.03% |
+| `moon-tla-wasm-gc.wasm` | 353,022 | 260,395 / 1,273.3 | 260,395 / 1,482.3 | 267,744 / 1,585.7 | -7,349 | -6.52% |
+| `moon-zk-wasm.wasm` | 536,404 | 358,724 / 1,443.2 | 358,724 / 1,472.8 | 381,247 / 952.4 | -22,523 | +54.64% |
+| `moon-zk-wasm-gc.wasm` | 19,909 | 14,731 / 62.2 | 14,731 / 63.4 | 14,814 / 135.5 | -83 | -53.21% |
+| `moon-pprof-wasm.wasm` | 639,246 | 432,688 / 2,922.6 | 432,688 / 2,372.3 | 443,862 / 1,583.7 | -11,174 | +49.80% |
+| `moon-pprof-wasm-gc.wasm` | 183,640 | 129,150 / 647.7 | 129,150 / 611.3 | 144,477 / 1,554.7 | -15,327 | -60.68% |
+
 ## Sprint W13 same-host measurements
 
 On 2026-12-13 the native release CLIs for `d2d0d93`, W13 and Binaryen v133 ran sequentially on Windows x64. Each preset started from the same ten SHA-256-pinned W10 inputs. After one warm-up per tool, five runs rotated the first tool in baseline, W13, v133 order. Each output hash was stable across its six invocations. Times include process startup and file I/O, excluding validation. Binaryen used `--all-features --disable-custom-descriptors --disable-compact-imports`. Each total adds the complete file sizes and per-input median wall times. Win counts compare W13 with v133 by bytes. Time deltas use unrounded medians and vary with host load.
@@ -529,10 +657,10 @@ Struct inference has no direct byte entries on these ten inputs and is exercised
 ## Optimization scope
 
 - **Signatures.** The optimizer prunes interior arguments when it can isolate their producers at every call site. It can also fold uniform numeric arguments and prune discarded results, including multivalue results. It preserves effectful producers, indirect and exported signatures, and incoming tail-call signatures. Multi-value producers spanning argument positions and signatures shared with address-taken functions remain open.
-- **Inlining.** Single-use callees credit their encoded body and function-section entry after accounting for parameter bindings, local declarations and the caller body-length prefix. Processing callees before callers removes more of a call chain in one round. Stack-only sites retain the speed preset's one-byte allowance for multiply referenced callees. The size preset can consider larger callees. Try-table bodies, tail-calling callees and direct recursion cycles remain outside the inliner.
+- **Inlining.** Single-use callees credit their encoded body and function-section entry after accounting for parameter bindings, local declarations and the caller body-length prefix. Processing callees before callers removes more of a call chain in one round. Stack-only sites retain the speed preset's one-byte allowance for multiply referenced callees. Both the speed and size presets can consider larger private callees during late cleanup. Try-table bodies, tail-calling callees and direct recursion cycles remain outside the inliner.
 - **WasmGC.** Private immutable struct fields can narrow to construction-site reference types. Single-target closure calls can be directized through private recursive groups and through mutable fields with no stores. Local subtyping requires definite assignment and non-null writes. Reachability removes unused declarations while preserving live `ref.func` and heap object identity. Global flow analysis across aliases, escaped type families, arrays and fields with post-construction stores, and scalar replacement through aliases or across control-flow joins remain open.
 - **Scalar and control-flow.** Local CSE and CSE v2 reuse bounded expression patterns, sink single-use pure local producers and hoist selected repeated expressions in straight-line regions. W4 discards selected unused structured results and merges consecutive branches with the same destination. W6 removes bounded pure expressions whose results are dropped and lowers selected branch-only ifs to br_if. Value numbering across blocks and general multivalue control-flow reshaping remain open.
-- **Code layout.** Similar functions can share numeric and SIMD literals, immutable globals and two-way direct call dispatch with matching signatures. Identical argument vectors share a parameter. The optimizer preserves observable function identity and can bypass single-use private thunks. At `-Oz`, the outliner looks for repeated straight-line sequences, derives stack and local parameter types, and retains a rewrite after an exact size check and core binary validation. Control transfers and local writes delimit these regions. The size preset also packs WasmGC type indices subject to recursive group dependencies and measured encoded savings. Global index packing remains open.
+- **Code layout.** Similar functions can share numeric and SIMD literals, immutable globals and two-way direct call dispatch with matching signatures. Identical argument vectors share a parameter. The optimizer preserves observable function identity and can bypass single-use private thunks. At `-Oz`, the outliner looks for repeated straight-line sequences, derives stack and local parameter types, and retains a rewrite after an exact size check and core binary validation. Control transfers and local writes delimit these regions. The speed and size presets also pack WasmGC type indices subject to recursive group dependencies and measured encoded savings. Global index packing remains open.
 - **Constant expressions.** Immutable scalar and static reference globals can be propagated. Heap allocations keep their original identity. More extended constant expressions can be evaluated where the optimizer can preserve traps and identity.
 
 ## Static validation

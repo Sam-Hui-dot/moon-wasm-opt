@@ -240,7 +240,7 @@ fn pass_inline_with_budget(
   max_single_instrs : Int32,
   signature_credit : Bool,
   cleanup_credit : Int32,
-  after_outline~ : Bool = false,
+  private_only~ : Bool = false,
 ) -> WasmModule {
   if mod.codes.length() < 2 {
     return mod
@@ -348,15 +348,15 @@ fn pass_inline_with_budget(
       _ if params.is_empty() => TypeIdx(mod.func_types[i])
       _ => return
     }
-    // After outlining, several direct calls can jointly pay for removing a
+    // In the private pass, several direct calls can jointly pay for removing a
     // helper. Divide its body, function entry and unique signature across
     // the sites, reserving one byte of net savings. No cleanup allowance
     // for shared callees. DCE and the whole-module size check decide
     // whether the credit was actually realized.
-    if after_outline && retained.contains(fidx) {
+    if private_only && retained.contains(fidx) {
       return
     }
-    let shared = after_outline && calls > 1
+    let shared = private_only && calls > 1
     let reclaimed_bytes = if is_single_internal || shared {
       let body_bytes = func_body_len(fb)
       let credit = body_bytes +
@@ -375,7 +375,7 @@ fn pass_inline_with_budget(
     let writes : Map[UInt32, Int32] = Map([])
     count_local_rw_v2(fb.body, reads, writes)
     let mut stack_prefix = -1
-    if (non_param_locals.is_empty() || after_outline) &&
+    if (non_param_locals.is_empty() || private_only) &&
       !needs_wrap &&
       fb.body.length() >= params.length() {
       stack_prefix = 0
@@ -522,7 +522,7 @@ fn pass_inline_with_budget(
               Some(cand) =>
                 if callee_fidx != caller_fidx &&
                   added_instrs + cand.instr_count <=
-                  (if after_outline { 8192 } else { 2048 }) &&
+                  (if private_only { 8192 } else { 2048 }) &&
                   component[(callee_fidx - imp_funcs).reinterpret_as_int()] !=
                   component[i] {
                   let call_sz = 1 + uleb128_u32_len(callee_fidx)
@@ -567,7 +567,7 @@ fn pass_inline_with_budget(
                   let mut removed_bytes = 0
                   // Capture stable arguments before substituting them in the callee.
                   // The inlined body writes only its own fresh local slots.
-                  while (cand.is_single_internal || after_outline) &&
+                  while (cand.is_single_internal || private_only) &&
                         stack_params > 0 &&
                         out.length() > p_len - stack_params {
                     let l = (stack_params - 1).reinterpret_as_uint()
@@ -730,8 +730,9 @@ fn pass_inline_gc_signatures(
 ) -> WasmModule {
   // Allow bounded growth while bindings are still present. Require the
   // complete rewrite after local cleanup and DCE to save encoded bytes.
-  let inlined = if after_outline {
-    pass_inline_with_budget(mod, false, 12, 3200, true, 48, after_outline=true)
+  let private_only = after_outline || config.level == O2
+  let inlined = if private_only {
+    pass_inline_with_budget(mod, false, 12, 3200, true, 48, private_only=true)
   } else {
     pass_inline_with_budget(mod, false, 8, 600, true, 10)
   }
@@ -742,11 +743,11 @@ fn pass_inline_gc_signatures(
     !physical_equal(mod.codes[i], inlined.codes[i])
   })
   let cleaned = if config.enable_liveness {
-    local_dse_impl(inlined, Some(dirty), after_outline).0
+    local_dse_impl(inlined, Some(dirty), private_only).0
   } else {
     inlined
   }
-  let coalesced = if after_outline && config.enable_coalesce {
+  let coalesced = if private_only && config.enable_coalesce {
     coalesce_locals_impl(cleaned, Some(dirty), true).0
   } else {
     cleaned
@@ -756,7 +757,7 @@ fn pass_inline_gc_signatures(
   } else {
     coalesced
   }
-  let cfg = if after_outline && config.enable_simplify_cfg {
+  let cfg = if private_only && config.enable_simplify_cfg {
     pass_simplify_cfg_dirty(folded, Some(dirty)).0
   } else {
     folded

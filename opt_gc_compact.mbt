@@ -301,21 +301,30 @@ fn forward_operand(
   x : UInt32,
   mod : WasmModule,
   types : Array[SubType],
+  structured : Bool,
 ) -> Int32 {
   for j in (pos + 1)..<seq.length().min(pos + 9) {
     match seq[j] {
       LocalGet(y) if y == x => {
         if j > pos + 1 {
-          let start = stack_value_start(out, out.length(), mod, types)
+          // A single-result, parameterless block cannot consume an
+          // argument below it. Include the condition in an if producer.
+          let start = match out.last() {
+            Some(Block(Val(_), _) | Loop(Val(_), _)) if structured =>
+              out.length() - 1
+            Some(If(Val(_), _, _)) if structured =>
+              stack_value_start(out, out.length() - 1, mod, types)
+            _ => stack_value_start(out, out.length(), mod, types)
+          }
           if start < 0 {
             return -1
           }
-          // A tee in the producer could change a moved read. Calls cannot
+          // Check writes inside both arms as well as condition tees. Calls cannot
           // change caller locals, even when they reenter the module.
           for k in start..<out.length() {
-            if out[k] is LocalTee(dst) {
+            if out[k] is (LocalTee(_) | Block(_, _) | Loop(_, _) | If(_, _, _)) {
               for a in (pos + 1)..<j {
-                if seq[a] is LocalGet(src) && src == dst {
+                if seq[a] is LocalGet(src) && instr_writes_local(out[k], src) {
                   return -1
                 }
               }
@@ -346,7 +355,10 @@ fn forward_operand(
 }
 
 ///|
-fn pass_forward_operands(mod : WasmModule) -> WasmModule {
+fn pass_forward_operands(
+  mod : WasmModule,
+  structured~ : Bool = false,
+) -> WasmModule {
   let types = mod.flat_types()
   let codes = mod.codes.copy()
   let mut changed = false
@@ -361,7 +373,7 @@ fn pass_forward_operands(mod : WasmModule) -> WasmModule {
           TryTable(bt, cs, b) => out.push(TryTable(bt, cs, rewrite(b)))
           If(bt, t, e) => out.push(If(bt, rewrite(t), rewrite(e)))
           LocalSet(x) => {
-            let end = forward_operand(out, seq, j, x, mod, types)
+            let end = forward_operand(out, seq, j, x, mod, types, structured)
             if end >= 0 {
               forwarded = true
               continue end + 1

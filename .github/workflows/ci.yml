@@ -150,7 +150,8 @@ jobs:
           persist-credentials: false
       - name: Run Component Model oracle
         run: python3 demo/verify_component.py
-      - name: Run interpreter spec and runtime oracles
+      - name: Run interp-oracle (all spec suites, 10 seeds per profile)
+        id: interp-oracle
         run: python3 demo/verify_interp.py --spec-dir .spec-oracle --cases-per-profile 10 --jobs 4
       - name: Run deterministic property oracle
         run: python3 demo/verify_property.py --cases-per-profile 20 --jobs 4
@@ -171,6 +172,11 @@ jobs:
                     f"{len(component['rejected'])} rejected as expected.")
           if interp := report("interp"):
               spec = interp["spec"]
+              print(f"- Interpreter: {spec['examined_suites']} suites examined, "
+                    f"{spec['executed_suites']} executed, {spec['assertion_suites']} with assertions, "
+                    f"{spec['passed']} assertions passed.")
+              for reason, count in interp["skip_reasons"].items():
+                  print(f"  - {count} skipped because {reason}")
               print(f"- Interpreter spec: {spec.get('spec_and_node', 0)} matched Node.js and the spec, "
                     f"{spec.get('spec_only', 0)} matched the spec, "
                     f"{spec['skipped']} skipped, {spec['failed']} failed, "
@@ -203,6 +209,7 @@ jobs:
         with:
           name: spec-validation
           path: |
+            demo/out/interp-results.json
             demo/out/validate-spec-results.json
             demo/out/wat-spec-results.json
           if-no-files-found: ignore

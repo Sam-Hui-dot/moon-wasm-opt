@@ -24,7 +24,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
   - 覆盖核心控制流、变量、表、内存、数值、引用、`0xFC` bulk-memory / 饱和转换、`0xFB` WasmGC（`struct.*` / `array.*` / `ref.test` / `ref.cast` / `br_on_cast` / `i31`）、`try_table` 异常处理与 `0xFD` SIMD 指令。
 - **纯 MoonBit 静态规范验证器**检查段顺序与索引、常量表达式、iso-recursive 类型等价和子类型、多态操作数栈、非空局部变量初始化与多值控制流。支持 WasmGC、核心 SIMD 与 relaxed SIMD、`try_table`、tail call、bulk memory、memory64 和 multi-memory。函数体诊断带函数索引和二进制字节偏移。
-- **Core Wasm 与 WasmGC 参考解释器**复用二进制解码和规范验证。支持多值控制流、线性内存与表、GC 对象、引用与强转、`try_table` 和常用 SIMD。执行采用显式调用帧和控制帧，燃料、调用深度和 guest trap 通过结构化 `Trap` 返回。命令行和浏览器可运行同一个纯 MoonBit 核心。 [解释器边界](docs/known-gaps.md#reference-interpreter)
+- **Core Wasm 与 WasmGC 参考解释器**复用二进制解码和规范验证。支持多模块链接、32/64 位内存与表、多值控制流、尾调用、GC 对象、引用与强转、`try_table`、SIMD 与 relaxed SIMD。执行采用显式调用帧和控制帧，燃料、调用深度和 guest trap 通过结构化 `Trap` 返回。命令行和浏览器可运行同一个纯 MoonBit 核心。 [解释器边界](docs/known-gaps.md#reference-interpreter)
 - **双向 WAT 工具链**在 MoonBit 中解析文本、解析符号并构造同一套模块 AST。支持折叠与线性指令混写、内联导入导出及段缩写、WasmGC、批量内存、SIMD 和异常处理。浮点字面量按目标宽度精确舍入，打印保留 NaN 载荷、符号零和向量立即数。语法诊断返回 1 起始的行号和列号。
 - **Component Model 检查器**识别预标准 `0x0d` binary layer 1，递归读取组件段和内嵌 Core Wasm 或 WasmGC 模块，输出段和模块字节数、依赖关系、验证结果与 WIT 风格接口摘要。组件上传后外层检查由纯 MoonBit 完成。 [组件二进制格式](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md)
 - **可报告的 Pass 与 12 路按函数追踪的增量管线**支持 `-O1`、`-O2`、`-Os` 和 `-Oz`。
@@ -159,7 +159,22 @@ Playwright 通过本地 HTTP 服务验收工作台。W10 复跑了无头 Edge 15
 
 ### 7. 纯 MoonBit 执行对拍
 
-官方快照 `4be0857b2e017869ed4c1e7e834a08bdada5caf8` 的 78 个选定套件中，通过 19,716 条执行断言，跳过 1,448 条，零失败。19,319 条与 Node.js WebAssembly 同时一致，397 条只以 spec 断言为准。两份真实内核分别通过 32 次调用，WasmGC 自举库通过 5 个种子校验和。540 个合成模块的 8,640 次调用均在解释器和 Node.js 下保持优化前后结果一致，其中 575 次是 trap。 [跳过原因与执行边界](docs/known-gaps.md#reference-interpreter)
+W15 对官方快照 `4be0857b2e017869ed4c1e7e834a08bdada5caf8` 的 **266 套** WAST 逐套处理。256 套执行了模块或脚本指令，其中 231 套跑了执行断言。**58,007 条通过，70 条跳过，0 失败**。58,005 条同时符合规范和 Node.js V8，另 2 条按规范确认了数组和元素段同时越界时的陷阱优先级。模块定义、实例化成功、注册和普通调用单独计数。
+
+原 78 套从 19,716 条通过增至 21,172 条，原有 1,448 条跳过清零，并新增 8 条链接失败断言。全量剩余的 70 条都依赖 wasm-tools 1.264.0 无法转换的旧版异常模块，分布在 `rethrow.wast`（12）、`throw.wast`（7）、`try_catch.wast`（31）、`try_delegate.wast`（20）。
+
+`run --session FILE` 按顺序读取 JSON 数组，自动安装 `spectest`。下例先注册提供方，再实例化使用方。每条指令返回一个结果或陷阱，[对拍脚本](demo/verify_interp.py) 负责按 WAST 核对返回位型和陷阱类别。
+
+```json
+[
+  {"type":"module","path":"provider.wasm","name":"A"},
+  {"type":"register","module":"A","as":"lib"},
+  {"type":"module","path":"client.wasm"},
+  {"type":"assert_return","func":"read","args":[]}
+]
+```
+
+两份真实内核分别通过 32 次调用，WasmGC 自举库通过 5 个种子校验和。540 个合成模块的 8,640 次调用均在解释器和 Node.js 下保持优化前后结果一致，其中 575 次是 trap。 [跳过原因与执行边界](docs/known-gaps.md#reference-interpreter)
 
 ## 快速使用
 
@@ -273,8 +288,10 @@ python demo/verify_spec.py --spec-dir /path/to/WebAssembly/spec
 python demo/verify_validate.py --spec-dir /path/to/WebAssembly/spec
 python demo/verify_wat.py --spec-dir /path/to/WebAssembly/spec
 
-# 对照固定官方快照、Node.js、真实内核和 540 个确定性合成模块
+# 全量复现，覆盖 266 套 WAST、Node.js、真实内核和 540 个合成模块
 python -u demo/verify_interp.py --spec-dir /path/to/WebAssembly/spec
+# CI 保留全部官方套件，合成模块每类取 10 个
+python demo/verify_interp.py --spec-dir .spec-oracle --cases-per-profile 10 --jobs 4
 
 # 使用 PATH 中的 wasm-tools 和 Node.js，执行四档优化和 WAT 属性对拍
 python demo/verify_property.py

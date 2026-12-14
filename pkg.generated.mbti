@@ -538,6 +538,7 @@ pub(all) enum InterpImport {
 pub struct InterpInstance {
   // private fields
 }
+pub fn InterpInstance::any_reference(Self, String) -> InterpValue
 pub fn InterpInstance::execute_json(Self, @json.Json) -> @json.Json
 pub fn InterpInstance::extern_reference(Self, String) -> InterpValue
 pub fn InterpInstance::get_global(Self, String) -> InterpValue raise Trap
@@ -553,6 +554,14 @@ pub fn InterpLimits::default() -> Self
 pub struct InterpRef {
   // private fields
 }
+
+pub struct InterpStore {
+  // private fields
+}
+pub fn InterpStore::install_spectest(Self) -> Unit raise
+pub fn InterpStore::instantiate(Self, Bytes, limits? : InterpLimits) -> InterpInstance raise
+pub fn InterpStore::new() -> Self
+pub fn InterpStore::register(Self, String, InterpInstance) -> Unit raise Trap
 
 pub(all) enum InterpValue {
   Int32(Int32)

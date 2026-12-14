@@ -1,20 +1,27 @@
 ///|
 /// Mutable state of one instantiated module. Each host invocation receives fresh fuel.
 pub struct InterpInstance {
-  priv owner : Ref[Unit]
-  priv types : ValidationTypes
-  priv module_ : WasmModule
-  priv limits : InterpLimits
-  priv func_types : Array[UInt32]
-  priv func_refs : Array[InterpValue]
-  priv extern_refs : Map[String, InterpValue]
-  priv hosts : Array[(Array[InterpValue]) -> Array[InterpValue] raise Trap]
-  priv globals : Array[InterpValue]
-  priv tables : Array[InterpTable]
-  priv memories : Array[InterpMemory]
-  priv elems : Array[Array[InterpValue]]
-  priv data : Array[Bytes]
-  priv exports : Map[String, Export]
+  priv store : InterpStore
+  priv state : InterpModule
+}
+
+///|
+priv struct InterpModule {
+  owner : Ref[Unit]
+  types : ValidationTypes
+  module_ : WasmModule
+  limits : InterpLimits
+  func_types : Array[UInt32]
+  func_refs : Array[InterpValue]
+  extern_refs : Map[String, InterpValue]
+  hosts : Array[(Array[InterpValue]) -> Array[InterpValue] raise Trap]
+  globals : Array[InterpGlobal]
+  tags : Array[InterpTag]
+  tables : Array[InterpTable]
+  memories : Array[InterpMemory]
+  elems : Array[Array[InterpValue]]
+  data : Array[Bytes]
+  exports : Map[String, Export]
 }
 
 ///|
@@ -29,6 +36,7 @@ priv struct InterpControl {
 
 ///|
 priv struct InterpFrame {
+  instance : InterpModule
   locals : Array[InterpValue]
   stack : Array[InterpValue]
   controls : Array[InterpControl]
@@ -36,7 +44,8 @@ priv struct InterpFrame {
 
 ///|
 priv struct Interpreter {
-  instance : InterpInstance
+  store : InterpStore
+  mut instance : InterpModule
   frames : Array[InterpFrame]
   mut fuel : UInt64
 }
@@ -76,8 +85,8 @@ fn interp_push_all(
 }
 
 ///|
-fn InterpInstance::matches(
-  self : InterpInstance,
+fn InterpModule::matches(
+  self : InterpModule,
   value : InterpValue,
   ty : ValType,
 ) -> Bool {
@@ -96,8 +105,8 @@ fn InterpInstance::matches(
 }
 
 ///|
-fn InterpInstance::check_values(
-  self : InterpInstance,
+fn InterpModule::check_values(
+  self : InterpModule,
   values : Array[InterpValue],
   types : Array[ValType],
 ) -> Unit raise Trap {
@@ -114,8 +123,8 @@ fn InterpInstance::check_values(
 }
 
 ///|
-fn InterpInstance::signature(
-  self : InterpInstance,
+fn InterpModule::signature(
+  self : InterpModule,
   tid : UInt32,
 ) -> (Array[ValType], Array[ValType]) raise Trap {
   self.types.func(tid) catch {
@@ -124,8 +133,8 @@ fn InterpInstance::signature(
 }
 
 ///|
-fn InterpInstance::block_counts(
-  self : InterpInstance,
+fn InterpModule::block_counts(
+  self : InterpModule,
   bt : BlockType,
 ) -> (Int32, Int32) raise Trap {
   match bt {
@@ -140,11 +149,13 @@ fn InterpInstance::block_counts(
 
 ///|
 fn interp_frame(
+  instance : InterpModule,
   code : Array[Instr],
   results : Int32,
   locals : Array[InterpValue],
 ) -> InterpFrame {
   {
+    instance,
     locals,
     stack: [],
     controls: [
@@ -156,11 +167,11 @@ fn interp_frame(
 ///|
 fn Interpreter::enter(
   self : Interpreter,
-  idx : UInt32,
+  target : InterpFunction,
   args : Array[InterpValue],
 ) -> Array[InterpValue]? raise Trap {
-  let inst = self.instance
-  let i = idx.reinterpret_as_int()
+  let inst = self.store.modules[target.module_id]
+  let i = target.index
   let (_, results) = inst.signature(inst.func_types[i])
   if i < inst.hosts.length() {
     let returned = inst.hosts[i](args)
@@ -170,7 +181,8 @@ fn Interpreter::enter(
   guard self.frames.length() < inst.limits.call_depth else {
     raise StackExhausted
   }
-  let body = inst.module_.codes[i - inst.hosts.length()]
+  let body = inst.module_.codes[i -
+    (inst.func_types.length() - inst.module_.codes.length())]
   let locals = args.copy()
   for group in body.locals {
     let n = group.count.to_uint64()
@@ -184,7 +196,7 @@ fn Interpreter::enter(
       locals.push(value)
     }
   }
-  self.frames.push(interp_frame(body.body, results.length(), locals))
+  self.frames.push(interp_frame(inst, body.body, results.length(), locals))
   None
 }
 
@@ -210,7 +222,7 @@ fn interp_branch(frame : InterpFrame, depth : UInt32) -> Unit {
 fn Interpreter::dispatch_exception(
   self : Interpreter,
   exception : InterpRef,
-  tag : UInt32,
+  tag : InterpTag,
   values : Array[InterpValue],
 ) -> Unit raise Trap {
   for fi = self.frames.length() - 1; fi >= 0; fi = fi - 1 {
@@ -219,8 +231,14 @@ fn Interpreter::dispatch_exception(
     for ci = cs.length() - 1; ci >= 0; ci = ci - 1 {
       for clause in cs[ci].catches {
         let (target, has_values, has_ref) = match clause {
-          Catch(t, l) if t == tag => (l, true, false)
-          CatchRef(t, l) if t == tag => (l, true, true)
+          Catch(t, l) if physical_equal(
+              frame.instance.tags[t.reinterpret_as_int()],
+              tag,
+            ) => (l, true, false)
+          CatchRef(t, l) if physical_equal(
+              frame.instance.tags[t.reinterpret_as_int()],
+              tag,
+            ) => (l, true, true)
           CatchAll(l) => (l, false, false)
           CatchAllRef(l) => (l, false, true)
           _ => continue
@@ -243,12 +261,12 @@ fn Interpreter::dispatch_exception(
 }
 
 ///|
-fn InterpInstance::resolve_call(
-  self : InterpInstance,
+fn InterpModule::resolve_call(
+  self : InterpModule,
   expected : UInt32,
   target : InterpValue,
   table : Bool,
-) -> UInt32 raise Trap {
+) -> InterpFunction raise Trap {
   guard target is Reference({ kind: Func(i), .. }) else {
     if target is Null {
       if table {
@@ -258,8 +276,10 @@ fn InterpInstance::resolve_call(
     }
     raise IndirectCallTypeMismatch
   }
-  guard self.types.heap_matches(
-    Concrete(self.func_types[i.reinterpret_as_int()]),
+  guard interp_heap_matches(
+    i.types,
+    Concrete(i.tid),
+    self.types,
     Concrete(expected),
   ) else {
     raise IndirectCallTypeMismatch
@@ -269,9 +289,10 @@ fn InterpInstance::resolve_call(
 
 ///|
 fn Interpreter::execute(self : Interpreter) -> Array[InterpValue] raise Trap {
-  let inst = self.instance
   for ;; {
     let frame = self.frames[self.frames.length() - 1]
+    let inst = frame.instance
+    self.instance = inst
     let stack = frame.stack
     let controls = frame.controls
     let control = controls[controls.length() - 1]
@@ -340,7 +361,7 @@ fn Interpreter::execute(self : Interpreter) -> Array[InterpValue] raise Trap {
       | CallIndirect(_, _)
       | ReturnCallIndirect(_, _) => {
         let target = match ins {
-          Call(i) | ReturnCall(i) => i
+          Call(i) | ReturnCall(i) => inst.function(i)
           CallRef(t) | ReturnCallRef(t) =>
             inst.resolve_call(t, interp_pop(stack), false)
           CallIndirect(t, table) | ReturnCallIndirect(t, table) => {
@@ -355,8 +376,8 @@ fn Interpreter::execute(self : Interpreter) -> Array[InterpValue] raise Trap {
           }
           _ => raise Unsupported("call instruction")
         }
-        let (params, _) = inst.signature(
-          inst.func_types[target.reinterpret_as_int()],
+        let (params, _) = self.store.modules[target.module_id].signature(
+          target.tid,
         )
         let args = interp_take(stack, params.length())
         if ins is (ReturnCall(_) | ReturnCallRef(_) | ReturnCallIndirect(_, _)) {
@@ -370,11 +391,8 @@ fn Interpreter::execute(self : Interpreter) -> Array[InterpValue] raise Trap {
         }
       }
       Throw(tag) => {
-        let imports = inst.module_.tags
-        let (params, _) = inst.signature(
-          imports[tag.reinterpret_as_int()].type_idx,
-        )
-        let values = interp_take(stack, params.length())
+        let tag = inst.tags[tag.reinterpret_as_int()]
+        let values = interp_take(stack, tag.arity)
         self.dispatch_exception(
           { owner: inst.owner, kind: Exception(tag, values), },
           tag,
@@ -421,8 +439,9 @@ fn Interpreter::execute(self : Interpreter) -> Array[InterpValue] raise Trap {
       LocalSet(i) => frame.locals[i.reinterpret_as_int()] = interp_pop(stack)
       LocalTee(i) =>
         frame.locals[i.reinterpret_as_int()] = stack[stack.length() - 1]
-      GlobalGet(i) => stack.push(inst.globals[i.reinterpret_as_int()])
-      GlobalSet(i) => inst.globals[i.reinterpret_as_int()] = interp_pop(stack)
+      GlobalGet(i) => stack.push(inst.globals[i.reinterpret_as_int()].value)
+      GlobalSet(i) =>
+        inst.globals[i.reinterpret_as_int()].value = interp_pop(stack)
       I32Const(v) => stack.push(Int32(v))
       I64Const(v) => stack.push(Int64(v))
       F32Const(v) => stack.push(Float32(v))
@@ -468,7 +487,12 @@ fn Interpreter::execute(self : Interpreter) -> Array[InterpValue] raise Trap {
 
 ///|
 fn InterpInstance::vm(self : InterpInstance) -> Interpreter {
-  { instance: self, frames: [], fuel: self.limits.fuel, }
+  {
+    store: self.store,
+    instance: self.state,
+    frames: [],
+    fuel: self.state.limits.fuel,
+  }
 }
 
 ///|
@@ -476,12 +500,13 @@ fn Interpreter::const_expr(
   self : Interpreter,
   body : Array[Instr],
 ) -> InterpValue raise Trap {
-  self.frames.push(interp_frame(body, 1, []))
+  self.frames.push(interp_frame(self.instance, body, 1, []))
   self.execute()[0]
 }
 
 ///|
 fn instantiate_decoded(
+  store : InterpStore,
   mod : WasmModule,
   limits : InterpLimits,
   resolve : (String, String) -> InterpImport?,
@@ -493,15 +518,16 @@ fn instantiate_decoded(
     limits.max_elements > 0 else {
     raise Trap::InvalidArgument("invalid interpreter limits")
   }
-  let owner : Ref[Unit] = { val: (), }
-  let inst : InterpInstance = {
+  let owner = store.owner
+  let inst : InterpModule = {
     owner,
-    types: ValidationTypes::new(mod.type_groups),
+    types: ValidationTypes::new(mod.type_groups, pool=store.pool),
     module_: mod,
     limits,
     func_types: [],
     func_refs: [],
-    extern_refs: Map([]),
+    extern_refs: store.extern_refs,
+    tags: [],
     hosts: [],
     globals: [],
     tables: [],
@@ -510,45 +536,58 @@ fn instantiate_decoded(
     data: [],
     exports: Map([]),
   }
+  let module_id = store.modules.length()
   for imp in mod.imports {
-    let name = "\{imp.mod_name}.\{imp.field_name}"
+    if store.registered.get(imp.mod_name) is Some(source) {
+      inst.link(source, imp)
+      continue
+    }
     let value = resolve(imp.mod_name, imp.field_name)
     match (imp.desc, value) {
       (Func(t), Some(Function(f))) => {
-        inst.func_types.push(t)
+        inst.add_function(module_id, t)
         inst.hosts.push(f)
       }
       (Global(t), Some(Global(v))) if inst.matches(v, t.val_type) =>
-        inst.globals.push(v)
-      (Mem(_) | Table(_) | Tag(_), _) =>
-        raise Trap::Unsupported("import \{name}")
-      _ => raise Trap::LinkError("missing or incompatible import \{name}")
+        inst.globals.push({ types: inst.types, ty: t, value: v, })
+      _ =>
+        raise Trap::LinkError(
+          "unknown import \{imp.mod_name}.\{imp.field_name}",
+        )
     }
   }
   for ty in mod.func_types {
-    inst.func_types.push(ty)
+    inst.add_function(module_id, ty)
   }
-  for i in 0..<inst.func_types.length() {
-    inst.func_refs.push(
-      Reference({ owner, kind: Func(i.reinterpret_as_uint()), }),
-    )
+  for tag in mod.tags {
+    let (params, _) = inst.signature(tag.type_idx)
+    inst.tags.push({
+      types: inst.types,
+      tid: tag.type_idx,
+      arity: params.length(),
+    })
   }
+  let instance : InterpInstance = { store, state: inst, }
   for exp in mod.exports {
     inst.exports[exp.name] = exp
   }
-  let vm = inst.vm()
+  let vm = instance.vm()
   for mem in mod.memories {
     inst.memories.push(vm.new_memory(mem))
   }
   for global in mod.globals {
-    inst.globals.push(vm.const_expr(global.init))
+    inst.globals.push({
+      types: inst.types,
+      ty: global.global_type,
+      value: vm.const_expr(global.init),
+    })
   }
   for table in mod.tables {
     let initial = match table.init_expr {
       Some(code) => vm.const_expr(code)
       None => Null
     }
-    inst.tables.push(vm.new_table(table.limits, initial))
+    inst.tables.push(vm.new_table(table, initial))
   }
   for elem in mod.elements {
     let contents = if (elem.flags & 4U) != 0U {
@@ -556,13 +595,20 @@ fn instantiate_decoded(
     } else {
       elem.func_indices.map(i => inst.func_refs[i.reinterpret_as_int()])
     }
+    inst.elems.push(if (elem.flags & 3U) == 3U { [] } else { contents })
+  }
+  for data in mod.datas {
+    inst.data.push(data.data)
+  }
+  // An earlier active segment can publish a function before a later one
+  // traps. Its module must already own all segment slots, including passive
+  // segments following the trap. Drop active contents only after copying.
+  store.modules.push(inst)
+  for index, elem in mod.elements {
     match elem.offset {
       Some(expression) => {
-        let offset = vm
-          .const_expr(expression)
-          .i32()
-          .reinterpret_as_uint()
-          .to_uint64()
+        let contents = inst.elems[index]
+        let offset = interp_offset(vm.const_expr(expression))
         let table = inst.tables[elem.table_idx.reinterpret_as_int()]
         let start = interp_range(
           offset,
@@ -573,20 +619,15 @@ fn instantiate_decoded(
         for i, value in contents {
           table.values[start + i] = value
         }
-        inst.elems.push([])
+        inst.elems[index] = []
       }
-      None =>
-        inst.elems.push(if (elem.flags & 3U) == 3U { [] } else { contents })
+      None => ()
     }
   }
-  for data in mod.datas {
+  for index, data in mod.datas {
     match data.offset {
       Some(expression) => {
-        let offset = vm
-          .const_expr(expression)
-          .i32()
-          .reinterpret_as_uint()
-          .to_uint64()
+        let offset = interp_offset(vm.const_expr(expression))
         let mem = inst.memories[data.mem_idx.reinterpret_as_int()]
         let start = interp_range(
           offset,
@@ -597,17 +638,17 @@ fn instantiate_decoded(
         for i = 0; i < data.data.length(); i = i + 1 {
           mem.bytes[start + i] = data.data[i]
         }
-        inst.data.push(b"")
+        inst.data[index] = b""
       }
-      None => inst.data.push(data.data)
+      None => ()
     }
   }
   if mod.start_func is Some(i) {
-    if vm.enter(i, []) is None {
+    if vm.enter(inst.function(i), []) is None {
       ignore(vm.execute())
     }
   }
-  inst
+  instance
 }
 
 ///|
@@ -618,7 +659,12 @@ pub fn instantiate_module(
   resolve~ : (String, String) -> InterpImport? = (_, _) => None,
 ) -> InterpInstance raise {
   validate_module(mod)
-  instantiate_decoded(decode_module(encode_module(mod)), limits, resolve)
+  instantiate_decoded(
+    InterpStore::new(),
+    decode_module(encode_module(mod)),
+    limits,
+    resolve,
+  )
 }
 
 ///|
@@ -628,7 +674,7 @@ pub fn instantiate_wasm_bytes(
   limits~ : InterpLimits = InterpLimits::default(),
   resolve~ : (String, String) -> InterpImport? = (_, _) => None,
 ) -> InterpInstance raise {
-  instantiate_decoded(decode_module(bytes), limits, resolve)
+  instantiate_decoded(InterpStore::new(), decode_module(bytes), limits, resolve)
 }
 
 ///|
@@ -638,15 +684,14 @@ pub fn invoke_export(
   name : String,
   args : Array[InterpValue],
 ) -> Array[InterpValue] raise Trap {
-  guard instance.exports.get(name) is Some({ kind: Func, idx, .. }) else {
+  let inst = instance.state
+  guard inst.exports.get(name) is Some({ kind: Func, idx, .. }) else {
     raise InvalidArgument("unknown function export \{name}")
   }
-  let (params, _) = instance.signature(
-    instance.func_types[idx.reinterpret_as_int()],
-  )
-  instance.check_values(args, params)
+  let (params, _) = inst.signature(inst.func_types[idx.reinterpret_as_int()])
+  inst.check_values(args, params)
   let vm = instance.vm()
-  match vm.enter(idx, args.copy()) {
+  match vm.enter(inst.function(idx), args.copy()) {
     Some(result) => result
     None => vm.execute()
   }
@@ -658,10 +703,10 @@ pub fn InterpInstance::get_global(
   self : InterpInstance,
   name : String,
 ) -> InterpValue raise Trap {
-  guard self.exports.get(name) is Some({ kind: Global, idx, .. }) else {
+  guard self.state.exports.get(name) is Some({ kind: Global, idx, .. }) else {
     raise InvalidArgument("unknown global export \{name}")
   }
-  self.globals[idx.reinterpret_as_int()]
+  self.state.globals[idx.reinterpret_as_int()].value
 }
 
 ///|

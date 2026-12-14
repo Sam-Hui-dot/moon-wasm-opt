@@ -1,6 +1,6 @@
 ///|
-fn InterpInstance::ref_matches(
-  self : InterpInstance,
+fn InterpModule::ref_matches(
+  self : InterpModule,
   value : InterpValue,
   nullable : Bool,
   heap : HeapType,
@@ -13,8 +13,10 @@ fn InterpInstance::ref_matches(
       self.types.heap_matches(Abstract(b'\x6C'), heap)
     Reference(r) if physical_equal(r.owner, self.owner) => {
       let actual : HeapType = match r.kind {
-        Func(i) => Concrete(self.func_types[i.reinterpret_as_int()])
-        Object(t, _) => Concrete(t)
+        Func(f) =>
+          return interp_heap_matches(f.types, Concrete(f.tid), self.types, heap)
+        Object(types, t, _) =>
+          return interp_heap_matches(types, Concrete(t), self.types, heap)
         Exception(_, _) => Abstract(b'\x69')
         Extern(_) | HostExtern(_) => Abstract(b'\x6F')
         HostAny(_) => Abstract(b'\x6E')
@@ -26,11 +28,12 @@ fn InterpInstance::ref_matches(
 }
 
 ///|
-/// Create or retrieve an opaque host externref with an instance-local identity.
+/// Create or retrieve an opaque host externref with a store-local identity.
 pub fn InterpInstance::extern_reference(
   self : InterpInstance,
   id : String,
 ) -> InterpValue {
+  let self = self.state
   match self.extern_refs.get(id) {
     Some(value) => value
     None => {
@@ -46,19 +49,19 @@ pub fn InterpInstance::extern_reference(
 
 ///|
 fn interp_object(value : InterpValue) -> Array[InterpValue] raise Trap {
-  guard value is Reference({ kind: Object(_, values), .. }) else {
+  guard value is Reference({ kind: Object(_, _, values), .. }) else {
     raise NullReference
   }
   values
 }
 
 ///|
-fn InterpInstance::new_object(
-  self : InterpInstance,
+fn InterpModule::new_object(
+  self : InterpModule,
   t : UInt32,
   values : Array[InterpValue],
 ) -> InterpValue {
-  Reference({ owner: self.owner, kind: Object(t, values), })
+  Reference({ owner: self.owner, kind: Object(self.types, t, values), })
 }
 
 ///|
@@ -84,8 +87,8 @@ fn interp_unpack(
 }
 
 ///|
-fn InterpInstance::array_storage(
-  self : InterpInstance,
+fn InterpModule::array_storage(
+  self : InterpModule,
   t : UInt32,
 ) -> StorageType raise Trap {
   guard self.types.defs[t.reinterpret_as_int()].comp is Array(field) else {
@@ -95,8 +98,8 @@ fn InterpInstance::array_storage(
 }
 
 ///|
-fn InterpInstance::struct_fields(
-  self : InterpInstance,
+fn InterpModule::struct_fields(
+  self : InterpModule,
   t : UInt32,
 ) -> Array[FieldType] raise Trap {
   guard self.types.defs[t.reinterpret_as_int()].comp is Struct(fields) else {

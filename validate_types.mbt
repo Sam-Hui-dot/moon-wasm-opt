@@ -333,11 +333,18 @@ fn ValidationTypes::write_sub_key(
 }
 
 ///|
+priv struct TypeInterner {
+  groups : Map[Bytes, UInt32]
+  mut next : UInt32
+}
+
+///|
 fn ValidationTypes::new(
   groups : Array[RecGroup],
+  pool~ : TypeInterner = { groups: Map([]), next: 0U, },
 ) -> ValidationTypes raise WasmError {
   let self : ValidationTypes = { defs: [], canonical: [], }
-  let group_ids : Map[Bytes, UInt32] = Map([])
+  let group_ids = pool.groups
   let depths : Array[Int32] = []
   for group in groups {
     let start = self.defs.length().reinterpret_as_uint()
@@ -358,8 +365,10 @@ fn ValidationTypes::new(
     let id = match group_ids.get(key) {
       Some(id) => id
       None => {
-        group_ids[key] = start
-        start
+        let base = pool.next
+        pool.next += size
+        group_ids[key] = base
+        base
       }
     }
     for i in 0U..<size {

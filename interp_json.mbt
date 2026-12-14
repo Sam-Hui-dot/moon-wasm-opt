@@ -35,6 +35,7 @@ fn interp_json_value(
           "f32" => Float32(@string.parse_uint(raw))
           "f64" => Float64(@string.parse_uint64(raw))
           "null" if raw == "null" => Null
+          "anyref" => instance.any_reference(raw)
           "externref" => instance.extern_reference(raw)
           "v128" => {
             guard raw.split(":").collect() is [lo, hi] else {
@@ -67,7 +68,7 @@ pub fn InterpValue::to_execution_json(self : InterpValue) -> Json {
     Reference(r) =>
       match r.kind {
         Func(_) => ("funcref", "ref")
-        Object(_, _) => ("gcref", "ref")
+        Object(_, _, _) => ("gcref", "ref")
         Exception(_, _) => ("exnref", "ref")
         Extern(_) => ("externref", "ref")
         HostExtern(id) => ("externref", id)
@@ -127,17 +128,13 @@ pub fn execution_error_json(error : Error) -> Json {
 }
 
 ///|
-fn interp_json_result(
-  instance : InterpInstance,
-  values : Array[InterpValue],
-) -> Json {
+fn interp_json_result(values : Array[InterpValue]) -> Json {
   @json.Json::object({
     "ok": @json.to_json(true),
     "results": @json.Json::array(
       values.map(v => {
-        if v is Reference({ kind: Object(t, _), .. }) {
-          let kind = if instance.types.defs[t.reinterpret_as_int()].comp
-            is Struct(_) {
+        if v is Reference({ kind: Object(types, t, _), .. }) {
+          let kind = if types.defs[t.reinterpret_as_int()].comp is Struct(_) {
             "structref"
           } else {
             "arrayref"
@@ -166,14 +163,13 @@ pub fn InterpInstance::execute_json(
       raise Trap::InvalidArgument("expected an action object")
     }
     if fields.get("global") is Some(name) {
-      return interp_json_result(self, [self.get_global(interp_json_text(name))])
+      return interp_json_result([self.get_global(interp_json_text(name))])
     }
     let func = interp_json_text(fields.get("func").unwrap_or(@json.null))
     guard fields.get("args").unwrap_or(@json.Json::array([])) is Array(args) else {
       raise Trap::InvalidArgument("expected an array of arguments")
     }
     interp_json_result(
-      self,
       invoke_export(self, func, args.map(v => interp_json_value(self, v))),
     )
   } catch {

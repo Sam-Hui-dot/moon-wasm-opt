@@ -1,6 +1,6 @@
 # moon-wasm-opt · 12 月验收评审导览
 
-源码版本 **0.8.0**。W14 的优化实测见第 2 分钟，规范覆盖沿用 [W13 的记录](https://github.com/Sam-Hui-dot/moon-wasm-opt/commit/ea1e09ba4c268d5b1908af7901d0e2296beac421)。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+源码版本 **0.8.0**。W14 的优化实测见第 2 分钟，W15 的解释器与静态验证结果见第 1 分钟。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
 ## 第 1 分钟 · 核对实现与规范覆盖
 
@@ -15,7 +15,7 @@
 | [静态验证](../demo/verify_validate.py) 对照 wasm-tools 1.264.0 | **6,031 / 6,031 一致**。接受 2,555，拒绝 2,764 个 invalid 和 712 个二进制 malformed |
 | [WAT 往返](../demo/verify_wat.py) | 二进制 → WAT → 二进制通过 **2,555** 个，打印文本也通过 `wasm-tools parse` |
 | WAT 直解与负例 | 直接解析官方原文 **2,453** 个，跳过 5 个旧式异常正例。畸形文本 **1,291 / 1,291** 拒绝，均有行列号 |
-| [解释器](../demo/verify_interp.py) · 选定 78 套 | **19,716 通过，1,448 跳过，0 失败**。其中 19,319 同时符合 spec 和 Node.js，397 仅对照 spec |
+| [解释器](../demo/verify_interp.py) · 检查 266 套，执行 256 套，231 套含可执行断言 | **58,007 通过，70 跳过，0 失败**。其中 58,005 同时符合 spec 和 Node.js，2 条数组与元素段同时越界的断言仅按 spec 判定 |
 | [组件检查](../demo/verify_component.py) | 4 个正例与参考工具一致，10 个负例均返回结构化错误 |
 
 [静态计数边界](known-gaps.md#static-validation)排除转换阶段即被拒的 1,287 条文本、参考工具接受的 4 条畸形文本和 12 条无法转换的旧式异常用例。
@@ -41,9 +41,10 @@
 
 - 线性 kernel、GC kernel 和 GC zk 仍分别多 573、189、190 B。GC TLA 仅领先 46 B。 `-O1` 固定组仍多 264,267 B。
 - [外部组](external-corpus.md#同机结果)的 moonflac 在本轮定型后复测。外部 `-O2` 合计比 v133 小 13,361 B。moon-cel GC、a3dfm、mooncalc 获胜，线性 moon-cel、MoonLean、moonflac 分别多 3,680、4,060、1,383 B。moonflac 的 `-Oz` 仍多 170 B。线性 moon-cel 在 `-Oz` 下全文件多 20,197 B。
-- [解释器跳过项](known-gaps.md#reference-interpreter)中，1,439 条需宿主导入，8 条依赖已注册模块，1 条需传入 `anyref`。其中 WasmGC 涉及 `gc/i31.wast` 的 4 条宿主导入和 `gc/extern.wast` 的 1 条 `anyref`。组件检查[尚未覆盖](known-gaps.md#component-model)完整子类型、资源生命周期和组件执行。
+- 原 78 套的宿主导入、注册链接和 `anyref` 参数共 1,448 条跳过已清零。[剩余 70 条](known-gaps.md#reference-interpreter)均因 wasm-tools 无法转换旧版异常模块，分别是 `rethrow` 12 条、`throw` 7 条、`try_catch` 31 条、`try_delegate` 20 条。另有 4 条模块指令超出 V8 容量限制，单列在报告中，不计入断言。
+- 组件检查[尚未覆盖](known-gaps.md#component-model)完整子类型、资源生命周期和组件执行。
 
-W14 本地通过格式检查及四目标的 `check` 和 `test --deny-warn`，每目标 136/136。
+W15 本地通过格式检查及四目标的 `check` 和 `test --deny-warn`，每目标 156/156。固定组和外部组共 16 份输入的 `-O2`、`-Oz` 产物共 32 份，哈希均与 W14 相同，全部通过 MoonBit、V8、wasm-tools 验证。上表耗时沿用 W14 实测。
 
 ## 第 3 分钟 · 本地复现命令
 
@@ -64,6 +65,9 @@ moon build --target native --release --deny-warn cmd/main
 python demo/verify_validate.py --spec-dir .spec-oracle
 python demo/verify_wat.py --spec-dir .spec-oracle
 python demo/verify_interp.py --spec-dir .spec-oracle
+python demo/verify_component.py
+# CI 仍覆盖 266 套，合成样本缩至每类 10 个
+python demo/verify_interp.py --spec-dir .spec-oracle --cases-per-profile 10 --jobs 4
 python demo/verify_external.py --download --repeat 3 --out demo/out/judging-external.json
 ```
 

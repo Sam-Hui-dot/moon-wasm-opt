@@ -1,11 +1,14 @@
 ///|
 priv struct InterpMemory {
+  ty : Limits
   bytes : Array[Byte]
   max : UInt64
 }
 
 ///|
 priv struct InterpTable {
+  ty : TableType
+  types : ValidationTypes
   values : Array[InterpValue]
   max : UInt64
 }
@@ -24,7 +27,24 @@ fn interp_range(
 
 ///|
 fn interp_index(stack : Array[InterpValue]) -> UInt64 {
-  interp_pop(stack).i32().reinterpret_as_uint().to_uint64()
+  interp_offset(interp_pop(stack))
+}
+
+///|
+fn interp_offset(v : InterpValue) -> UInt64 {
+  match v {
+    Int64(n) => n.reinterpret_as_uint64()
+    _ => v.i32().reinterpret_as_uint().to_uint64()
+  }
+}
+
+///|
+fn interp_size(limits : Limits, size : Int32) -> InterpValue {
+  if (limits.flags.to_int() & 4) != 0 {
+    Int64(size.to_int64())
+  } else {
+    Int32(size)
+  }
 }
 
 ///|
@@ -32,27 +52,33 @@ fn Interpreter::new_memory(
   self : Interpreter,
   limits : Limits,
 ) -> InterpMemory raise Trap {
-  guard (limits.flags.to_int() & 6) == 0 else {
-    raise Unsupported("memory64 or shared memory")
+  guard (limits.flags.to_int() & 2) == 0 else {
+    raise Unsupported("shared memory")
   }
   let cap = self.instance.limits.max_memory_pages.to_uint64()
   guard limits.min <= cap else { raise ResourceLimit }
   // Allocation is bounded by the page budget. Bulk work uses one unit per byte.
   let n = limits.min.to_int() * 65536
-  { bytes: Array::make(n, b'\x00'), max: limits.max.unwrap_or(cap).min(cap), }
+  {
+    ty: limits,
+    bytes: Array::make(n, b'\x00'),
+    max: limits.max.unwrap_or(cap).min(cap),
+  }
 }
 
 ///|
 fn Interpreter::new_table(
   self : Interpreter,
-  limits : Limits,
+  ty : TableType,
   initial : InterpValue,
 ) -> InterpTable raise Trap {
-  guard (limits.flags.to_int() & 4) == 0 else { raise Unsupported("table64") }
+  let limits = ty.limits
   let cap = self.instance.limits.max_elements.to_uint64()
   guard limits.min <= cap else { raise ResourceLimit }
   self.charge(limits.min)
   {
+    ty,
+    types: self.instance.types,
     values: Array::make(limits.min.to_int(), initial),
     max: limits.max.unwrap_or(cap).min(cap),
   }
@@ -112,7 +138,10 @@ fn interp_address(
   width : Int32,
 ) -> Int32 raise Trap {
   let addr = interp_index(stack)
-  guard arg.offset <= 0xFFFFFFFFUL else { raise MemoryOutOfBounds }
+  guard arg.offset <= mem.bytes.length().to_uint64() &&
+    addr <= mem.bytes.length().to_uint64() else {
+    raise MemoryOutOfBounds
+  }
   interp_range(
     addr + arg.offset,
     width.to_uint64(),
@@ -177,21 +206,24 @@ fn Interpreter::memory_instruction(
       )
     MemorySize(i) =>
       stack.push(
-        Int32(inst.memories[i.reinterpret_as_int()].bytes.length() / 65536),
+        interp_size(
+          inst.memories[i.reinterpret_as_int()].ty,
+          inst.memories[i.reinterpret_as_int()].bytes.length() / 65536,
+        ),
       )
     MemoryGrow(i) => {
       let mem = inst.memories[i.reinterpret_as_int()]
       let n = interp_index(stack)
       let old = mem.bytes.length() / 65536
-      if n + old.to_uint64() > mem.max {
-        stack.push(Int32(-1))
+      if n > mem.max - old.to_uint64() {
+        stack.push(interp_size(mem.ty, -1))
       } else {
         self.charge(n)
         mem.bytes.reserve_capacity((old + n.to_int()) * 65536)
         for _ in 0..<(n.to_int() * 65536) {
           mem.bytes.push(b'\x00')
         }
-        stack.push(Int32(old))
+        stack.push(interp_size(mem.ty, old))
       }
     }
     DataDrop(i) => inst.data[i.reinterpret_as_int()] = b""
@@ -273,20 +305,25 @@ fn Interpreter::memory_instruction(
       values[idx] = value
     }
     TableSize(i) =>
-      stack.push(Int32(inst.tables[i.reinterpret_as_int()].values.length()))
+      stack.push(
+        interp_size(
+          inst.tables[i.reinterpret_as_int()].ty.limits,
+          inst.tables[i.reinterpret_as_int()].values.length(),
+        ),
+      )
     TableGrow(i) => {
       let tab = inst.tables[i.reinterpret_as_int()]
       let n = interp_index(stack)
       let value = interp_pop(stack)
       let old = tab.values.length()
-      if n + old.to_uint64() > tab.max {
-        stack.push(Int32(-1))
+      if n > tab.max - old.to_uint64() {
+        stack.push(interp_size(tab.ty.limits, -1))
       } else {
         self.charge(n)
         for _ in 0..<n.to_int() {
           tab.values.push(value)
         }
-        stack.push(Int32(old))
+        stack.push(interp_size(tab.ty.limits, old))
       }
     }
     TableFill(i) => {

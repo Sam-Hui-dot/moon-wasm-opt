@@ -11,9 +11,7 @@ import subprocess
 import tempfile
 
 from verify_oracle import FIXTURES, OUT, ROOT, find_cli_cmd
-from verify_spec import (
-    BASELINE_CORE_SUITES, BASELINE_GC_SUITES, compile_suite, discover_wast_files,
-)
+from verify_validate import convert, directive_kind, known_conversion_skip, top_level_directives
 
 PIN = "4be0857b2e017869ed4c1e7e834a08bdada5caf8"
 FUEL = "50000000"
@@ -40,95 +38,22 @@ TRAPS = {
     "call stack exhausted": "stack-exhausted",
 }
 
-NODE = r"""
-const fs = require("node:fs");
-const dv = new DataView(new ArrayBuffer(8));
-const externs = new Map();
-function argument(x) {
-  if (x === null) return null;
-  if (x.type === "externref") {
-    if (!externs.has(x.value)) externs.set(x.value, {externId: x.value});
-    return externs.get(x.value);
-  }
-  const bits = BigInt(x.value);
-  switch (x.type) {
-    case "i32": return Number(BigInt.asIntN(32, bits));
-    case "i64": return BigInt.asIntN(64, bits);
-    case "f32": dv.setUint32(0, Number(bits)); return dv.getFloat32(0);
-    case "f64": dv.setBigUint64(0, bits); return dv.getFloat64(0);
-  }
-  throw new Error("unsupported argument " + x.type);
-}
-function value(v, type) {
-  if (v === null) return {type: "null", value: "null"};
-  if (type === "externref")
-    return {type, value: v?.externId ?? "ref"};
-  if (type === "anyref" && typeof v === "object" && Object.hasOwn(v, "externId"))
-    return {type, value: v.externId};
-  if (typeof v === "function") return {type: "funcref", value: "ref"};
-  if (typeof v === "object") {
-    if (Object.hasOwn(v, "externId")) return {type: "externref", value: v.externId};
-    return {type: "gcref", value: "ref"};
-  }
-  if (typeof v === "bigint") return {type: "i64", value: BigInt.asUintN(64, v).toString()};
-  if (typeof v !== "number") throw new Error("unexpected JS result " + String(v));
-  if (type === "i31ref") return {type, value: String(v)};
-  if (type === "f32" || type === "f64") {
-    const f32 = type === "f32";
-    if (f32) dv.setFloat32(0, v); else dv.setFloat64(0, v);
-    return {type, value: String(f32 ? dv.getUint32(0) : dv.getBigUint64(0))};
-  }
-  return {type: "i32", value: String(v >>> 0)};
-}
-function failure(error) {
-  const msg = String(error.message || error);
-  if (error instanceof WebAssembly.Exception) return {trap: "uncaught-exception"};
-  if (error instanceof RangeError && /stack/i.test(msg)) return {trap: "stack-exhausted"};
-  if (!(error instanceof WebAssembly.RuntimeError)) return {error: msg, name: error.name};
-  const patterns = [
-    [/out of bounds memory|memory access out of bounds|data segment.*out of bounds/i, "memory-out-of-bounds"],
-    [/table index is out of bounds|table out of bounds|element segment.*out of bounds/i, "table-out-of-bounds"],
-    [/array element access out of bounds|array out of bounds/i, "array-out-of-bounds"],
-    [/null function or function signature mismatch/i, "indirect-call"],
-    [/null dereference|null reference|dereferencing a null pointer/i, "null-reference"],
-    [/illegal cast|cast failure/i, "cast-failure"],
-    [/divide by zero|remainder by zero/i, "integer-divide-by-zero"],
-    [/divide result unrepresentable/i, "integer-overflow"],
-    [/float unrepresentable|float-to-integer/i, "float-trunc"],
-    [/unreachable/i, "unreachable"],
-  ];
-  for (const [pattern, trap] of patterns) if (pattern.test(msg)) return {trap};
-  return {error: msg};
-}
-function evaluate(job) {
-  let instance;
-  try {
-    const module = new WebAssembly.Module(fs.readFileSync(job.path));
-    const imports = WebAssembly.Module.imports(module);
-    if (imports.length) return {skip: "host imports", modules: imports.map(entry => entry.module)};
-    if (!job.actions.length && !job.instantiate) return {};
-    instance = new WebAssembly.Instance(module);
-  } catch (error) { return failure(error); }
-  return {actions: job.actions.map((action, i) => {
-    if (action.skip) return {skip: action.skip};
-    if ((action.args || []).some(arg => arg?.type === "v128"))
-      return {skip: "V8 value embedding"};
-    const types = job.types[i];
-    try {
-      const result = action.global !== undefined
-        ? instance.exports[action.global].value
-        : instance.exports[action.func](...(action.args || []).map(argument));
-      const results = result === undefined ? [] : Array.isArray(result) ? result : [result];
-      return {results: results.map((v, j) => value(v, types[j]))};
-    } catch (error) {
-      // V8 rejects the JS boundary of SIMD-typed exports.
-      if (error instanceof TypeError && /incompatible.*type|type incompatibility/i.test(error.message))
-        return {skip: "V8 value embedding"};
-      return failure(error);
-    }
-  })};
-}
-console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, "utf8")).map(evaluate)));
+SPECTEST = """
+(module
+ (func (export "print"))
+ (func (export "print_i32") (param i32))
+ (func (export "print_i64") (param i64))
+ (func (export "print_f32") (param f32))
+ (func (export "print_f64") (param f64))
+ (func (export "print_i32_f32") (param i32 f32))
+ (func (export "print_f64_f64") (param f64 f64))
+ (global (export "global_i32") i32 (i32.const 666))
+ (global (export "global_i64") i64 (i64.const 666))
+ (global (export "global_f32") f32 (f32.const 666.6))
+ (global (export "global_f64") f64 (f64.const 666.6))
+ (table (export "table") 10 20 funcref)
+ (table (export "table64") i64 10 20 funcref)
+ (memory (export "memory") 1 2))
 """
 
 
@@ -165,7 +90,7 @@ def normalize_arg(arg):
         n = int(arg["lane_type"][1:])
         bits = sum((int(lane) % (1 << n)) << (i * n) for i, lane in enumerate(arg["value"]))
         return {"type": "v128", "value": f"{bits % (1 << 64)}:{bits >> 64}"}
-    if arg["type"] not in SCALARS | {"externref"}:
+    if arg["type"] not in SCALARS | {"externref", "anyref"}:
         raise ValueError(arg["type"])
     return arg
 
@@ -177,6 +102,10 @@ def expected_values(case):
 def expected_trap(case):
     if case["type"] == "assert_exception":
         return "uncaught-exception"
+    if case["type"] == "assert_unlinkable":
+        return "link-error"
+    if case["text"].startswith("uninitialized element "):
+        return "indirect-call-null"
     return TRAPS.get(case["text"])
 
 
@@ -200,12 +129,14 @@ def float_matches(actual, expected, size, *, js=False):
 def equal_value(actual, expected, *, js=False):
     if isinstance(expected, list):
         return any(equal_value(actual, variant, js=js) for variant in expected)
+    if expected["type"] == "either":
+        return equal_value(actual, expected["values"], js=js)
     kind, raw = expected["type"], expected.get("value")
     if raw == "null" or kind in ("refnull", "nullref", "nullfuncref", "nullexternref", "nullexnref"):
         return actual["type"] == "null"
     if kind in ("anyref", "eqref", "structref", "arrayref"):
         actual_type = actual["type"]
-        if js and actual_type == "gcref":
+        if js and raw is None and actual_type == "gcref":
             return True
         if kind in ("anyref", "eqref"):
             if raw is not None:
@@ -248,6 +179,8 @@ def allows_node_trap(interp, v8):
 
 
 def assert_result(case, actual, *, js=False):
+    if case["type"] == "assert_unlinkable" and not js:
+        return actual.get("trap") == "link-error" and actual["error"].startswith(case["text"] + " ")
     if case["type"] not in ("assert_return", "action"):
         expected = expected_trap(case)
         if expected is None:
@@ -265,140 +198,128 @@ def assert_result(case, actual, *, js=False):
 
 
 def type_hints(case):
-    return [(e[0] if isinstance(e, list) else e)["type"] for e in expected_values(case)]
+    return [(e["values"][0] if e["type"] == "either" else e)["type"] for e in expected_values(case)]
 
 
-def is_signaling_reinterpret(case):
-    action = case.get("action", {})
-    if action.get("field") not in {"i32.reinterpret_f32", "i64.reinterpret_f64"}:
-        return False
-    arg = action["args"][0]
-    n = 23 if arg["type"] == "f32" else 52
-    exponent = 0xFF if n == 23 else 0x7FF
-    bits = int(arg["value"])
-    return (bits >> n) & exponent == exponent and 0 < bits & ((1 << n) - 1) < 1 << (n - 1)
+STATIC = {"assert_invalid", "assert_malformed", "assert_invalid_custom", "assert_malformed_custom"}
+ASSERTIONS = {"assert_return", "assert_trap", "assert_exception", "assert_exhaustion",
+              "assert_unlinkable", "assert_uninstantiable"}
+
+
+def read_suite(tools, source, directory, suite):
+    commands, error = convert(tools, source, directory)
+    if commands is not None:
+        return commands, []
+    # Isolate unparseable legacy modules. Preserve every subsequent directive
+    # and its original source location, including registrations and assertions.
+    commands, notes = [], []
+    for index, (line, raw) in enumerate(top_level_directives(source.read_bytes())):
+        kind = directive_kind(raw)
+        if kind in STATIC:
+            continue
+        sub = directory / str(index)
+        sub.mkdir()
+        path = sub / source.name
+        path.write_bytes(raw)
+        items, reason = convert(tools, path, sub)
+        if items is None:
+            if not known_conversion_skip(suite, line, reason) or kind != "module":
+                raise RuntimeError(f"{suite}:{line}: {reason}\n{error}")
+            notes.append({"line": line, "reason": reason})
+            commands.append({"type": "unparsed_module", "line": line})
+            continue
+        for case in items:
+            case["line"] += line - 1
+            for key in ("binary_filename", "filename"):
+                if key in case:
+                    case[key] = str(sub / case[key])
+            commands.append(case)
+    return commands, notes
 
 
 def spec_suite(cli, tools, harness, root, suite_id, source):
     directory = root / suite_id.replace("/", "-")
-    directory.mkdir()
-    manifest = directory / "suite.json"
-    converted, omitted = compile_suite(tools, suite_id, source, directory, manifest)
-    if converted.returncode:
-        raise RuntimeError(f"{suite_id}: {converted.stderr}")
-    commands = json.loads(manifest.read_text(encoding="utf-8"))["commands"]
-    jobs, named, definitions = [], {}, {}
-    current = None
-    registered = {}
-    failures, skips = [], []
+    commands, notes = read_suite(tools, source, directory, suite_id)
+    cases, steps = [], []
+    assertions = Counter()
+    failures, skips, node_limits = [], [], []
     counts = Counter()
-    assertions = {"assert_return", "assert_trap", "assert_exception", "assert_exhaustion"}
-
-    def new_job(file, line, cases=()):
-        path = directory / file
-        if path.suffix == ".wat":
-            binary = path.with_suffix(".parsed.wasm")
-            checked_run([tools, "parse", str(path), "-o", str(binary)])
-            path = binary
-        job = {"path": str(path), "cases": list(cases), "actions": [], "types": [],
-               "line": line, "depends_on": dict(registered)}
-        jobs.append(job)
-        return len(jobs) - 1
-
+    blocked = None
     for case in commands:
         kind = case["type"]
-        if kind == "module_definition":
-            if "name" in case:
-                definitions[case["name"]] = case["filename"]
-        elif kind in ("module", "module_instance"):
-            file = case["filename"] if kind == "module" else definitions[case["module"]]
-            current = new_job(file, case["line"])
-            name = case.get("name", case.get("instance"))
-            if name:
-                named[name] = current
+        if kind in STATIC:
+            continue
+        if kind == "unparsed_module":
+            blocked = case["line"]
+            continue
+        if kind in {"module", "module_instance"}:
+            blocked = None
+        step = {"type": kind}
+        if kind == "module_instance":
+            step.update(module=case["module"], name=case.get("instance"))
+        elif kind in {"module", "module_definition", "assert_unlinkable", "assert_uninstantiable"}:
+            path = directory / case.get("binary_filename", case["filename"])
+            if path.suffix == ".wat":
+                binary = path.with_suffix(".parsed.wasm")
+                checked_run([tools, "parse", str(path), "-o", str(binary)])
+                path = binary
+            step.update(path=str(path), name=case.get("name"))
         elif kind == "register":
-            target = named.get(case["name"]) if case.get("name") else current
-            if target is not None:
-                registered[case["as"]] = target
-        elif kind == "assert_uninstantiable":
-            new_job(case["filename"], case["line"], [case])
-        elif kind in assertions | {"action"}:
+            step.update({"module": case.get("name"), "as": case["as"]})
+        elif kind in ASSERTIONS | {"action"}:
             action = case["action"]
-            job = named.get(action["module"]) if action.get("module") else current
-            if job is None:
-                if kind in assertions:
-                    skips.append({"line": case["line"], "reason": "no module instance"})
+            if blocked is not None and "module" not in action and kind in ASSERTIONS:
+                skips.append({"line": case["line"], "type": kind, "module_line": blocked,
+                              "reason": "wasm-tools cannot parse legacy exception module"})
                 continue
-            try:
-                call = {"global": action["field"]} if action["type"] == "get" else {
-                    "func": action["field"], "args": [normalize_arg(arg) for arg in action.get("args", [])],
-                }
-            except ValueError as error:
-                call = {"skip": f"unsupported host argument {error}"}
-            job = jobs[job]
-            job["cases"].append(case)
-            job["actions"].append(call)
-            job["types"].append(type_hints(case))
-
-    observed = node(harness, [
-        {**job, "instantiate": bool(job["cases"] and not job["actions"])}
-        for job in jobs
-    ])
-    tainted = {}
-    for job, v8 in zip(jobs, observed, strict=True):
-        if v8.get("skip") == "host imports":
-            for name in v8["modules"]:
-                if name in job["depends_on"]:
-                    tainted.setdefault(job["depends_on"][name], job["line"])
-    script = directory / "invoke.json"
-    for index, (job, v8) in enumerate(zip(jobs, observed, strict=True)):
-        cases = job["cases"]
-        if not cases:
-            continue
-        if "skip" in v8:
-            skips.extend({"line": c["line"], "reason": v8["skip"]} for c in cases if c["type"] != "action")
-            continue
-        calls = []
-        for call in job["actions"]:
-            # Keep sequence indices stable with skipped argument embeddings.
-            calls.append({"func": ""} if "skip" in call else call)
-        interpreted = moon(cli, job["path"], script, calls)
-        if cases[0]["type"] == "assert_uninstantiable":
-            outcomes = [(cases[0], {}, interpreted, v8)]
-        elif "actions" in interpreted and "actions" in v8:
-            outcomes = zip(cases, job["actions"], interpreted["actions"], v8["actions"], strict=True)
-        else:
-            outcomes = ((c, {}, interpreted, v8) for c in cases)
-        for case, call, result, external in outcomes:
-            line = case["line"]
-            if index in tainted and line > tainted[index]:
-                if case["type"] != "action":
-                    skips.append({"line": line, "reason": "depends on registered module linking"})
-                continue
-            if case["type"] == "action":
-                if "skip" not in call and not result.get("ok"):
-                    failures.append({"line": line, "actual": result, "node": external})
-                continue
-            reason = call.get("skip")
-            if result.get("trap") == "unsupported" and result.get("error", "").startswith("SIMD opcode "):
-                reason = result["error"]
-            if reason:
-                skips.append({"line": line, "reason": reason})
-                continue
-            if not assert_result(case, result):
-                failures.append({"line": line, "case": case, "actual": result, "node": external})
-            elif (suite_id == "gc/array_init_elem.wast" and line in (92, 93)
-                  and external.get("trap") == "table-out-of-bounds"):
-                counts["spec_only"] += 1
-                counts["V8 array/segment bounds precedence"] += 1
-            elif "skip" in external or is_signaling_reinterpret(case):
-                counts["spec_only"] += 1
-                counts[external.get("skip", "V8 signaling NaN embedding")] += 1
-            elif not assert_result(case, external, js=True):
-                failures.append({"line": line, "case": case, "actual": result, "node": external})
+            step.update(module=action.get("module"), types=type_hints(case))
+            if action["type"] == "get":
+                step["global"] = action["field"]
             else:
-                counts["spec_and_node"] += 1
-    return {"suite": suite_id, "counts": dict(counts), "skips": skips, "failures": failures, "parser_notes": omitted}
+                step.update(func=action["field"], args=[normalize_arg(a) for a in action["args"]])
+        else:
+            raise ValueError(f"{suite_id}: unexpected directive {case}")
+        cases.append(case)
+        steps.append(step)
+
+    if steps:
+        script = directory / "session.json"
+        script.write_text(json.dumps(steps), encoding="utf-8")
+        moon_rows = process_json([*cli, "run", "--session", str(script), "--fuel", FUEL])
+        js_rows = node(harness, {"commands": steps, "host": str(root / "spectest.wasm")})
+        if not isinstance(moon_rows, list):
+            raise RuntimeError(f"{suite_id}: {moon_rows}")
+        for case, result, external in zip(cases, moon_rows, js_rows, strict=True):
+            kind = case["type"]
+            if kind in ASSERTIONS:
+                assertions[kind] += 1
+            if kind not in ASSERTIONS:
+                if result.get("ok") and (external.get("ok") or "results" in external):
+                    counts[kind] += 1
+                    continue
+                if (kind in {"module", "module_definition"} and result.get("ok")
+                        and external.get("name") == "CompileError"
+                        and "larger than implementation limit" in external["error"]):
+                    counts[kind] += 1
+                    counts["V8 size limit"] += 1
+                    node_limits.append({"line": case["line"], "node": external})
+                    continue
+            elif assert_result(case, result):
+                if assert_result(case, external, js=True):
+                    counts["spec_and_node"] += 1
+                    continue
+                # array.init_elem can fail both the destination and source
+                # checks. Require the precise spec trap from MoonBit first.
+                if (result.get("trap") == "array-out-of-bounds"
+                        and external.get("message") == "element segment out of bounds"):
+                    counts["spec_only"] += 1
+                    counts["V8 array/segment bounds precedence"] += 1
+                    node_limits.append({"line": case["line"], "actual": result, "node": external})
+                    continue
+            failures.append({"line": case["line"], "case": case, "actual": result, "node": external})
+    return {"suite": suite_id, "counts": dict(counts), "skips": skips,
+            "failures": failures, "parser_notes": notes, "node_limits": node_limits,
+            "assertions": dict(assertions)}
 
 
 def action(func, *values):
@@ -469,7 +390,7 @@ def compare_differential(harness, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--spec-dir", type=Path, required=True, help=f"WebAssembly/spec checkout at {PIN}")
+    parser.add_argument("--spec-dir", type=Path, default=ROOT / ".spec-oracle", help=f"WebAssembly/spec checkout at {PIN}")
     parser.add_argument("--cases-per-profile", type=int, default=180)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--cli", type=Path, help="Path to a native release build")
@@ -490,35 +411,23 @@ def main():
     cli = [str(args.cli.resolve())] if args.cli else find_cli_cmd()
     if tools is None or not shutil.which("node") or len(cli) != 1:
         parser.error("wasm-tools, Node and a native release CLI are required")
-    selected = set(args.suite or (
-        {f"core/{name}" for name in BASELINE_CORE_SUITES
-         if not name.startswith(("memory_", "simd_"))}
-        | {f"core/{name}" for name in ("memory_grow.wast", "memory_trap.wast")}
-        | {"bulk-memory/memory_copy.wast", "bulk-memory/memory_fill.wast",
-           "bulk-memory/memory_init.wast", "bulk-memory/table_copy.wast",
-           "bulk-memory/table_fill.wast", "bulk-memory/table_init.wast",
-           "simd/simd_const.wast", "simd/simd_i32x4_arith.wast"}
-        | {f"gc/{name}" for name in BASELINE_GC_SUITES
-           if name not in {"rec.wast", "type-equivalence.wast", "br_on_null.wast", "br_on_non_null.wast",
-                           "call_ref.wast", "return_call_ref.wast", "ref_as_non_null.wast"}}
-        | {"core/call_ref.wast", "core/return_call_ref.wast", "core/ref_as_non_null.wast",
-           "core/br_on_null.wast", "core/br_on_non_null.wast", "core/ref.wast",
-           "core/type-equivalence.wast", "core/table_size.wast", "gc/extern.wast", "gc/array_fill.wast"}
-        | {"core/start.wast", "core/table_grow.wast",
-           "gc/array_new_elem.wast", "gc/array_init_data.wast", "gc/array_init_elem.wast",
-           "exceptions/try_table.wast", "exceptions/throw.wast", "exceptions/throw_ref.wast"}
-    ))
-    suites = discover_wast_files(spec)
-    for group in ("exceptions", "bulk-memory", "simd"):
-        suites.extend((group, p) for p in sorted((spec / "test/core" / group).glob("*.wast")))
-    suites = [(f"{group}/{p.name}", p) for group, p in suites if f"{group}/{p.name}" in selected]
+    test = spec / "test"
+    available = {p.relative_to(test).as_posix(): p for p in sorted(test.rglob("*.wast"))}
+    if not args.suite and len(available) != 266:
+        parser.error(f"expected 266 WAST files, found {len(available)}")
+    selected = set()
+    for name in args.suite or available:
+        selected.add(name if name in available else f"core/{name}")
+    suites = [(name, p) for name, p in available.items() if name in selected]
     if not suites:
         parser.error("no selected spec suites found")
 
     with tempfile.TemporaryDirectory(prefix="moon-interp-", dir=OUT) as tmp, ThreadPoolExecutor(args.jobs) as pool:
         directory = Path(tmp)
-        harness = directory / "node.js"
-        harness.write_text(NODE, encoding="utf-8")
+        harness = ROOT / "demo/interp_oracle.cjs"
+        host = directory / "spectest.wat"
+        host.write_text(SPECTEST, encoding="utf-8")
+        checked_run([tools, "parse", str(host), "-o", str(host.with_suffix(".wasm"))])
         spec_rows = []
         for row in pool.map(lambda suite: spec_suite(cli, tools, harness, directory, *suite), suites):
             spec_rows.append(row)
@@ -526,15 +435,24 @@ def main():
         counts = sum((Counter(row["counts"]) for row in spec_rows), Counter())
         counts["skipped"] = sum(len(row["skips"]) for row in spec_rows)
         counts["failed"] = sum(len(row["failures"]) for row in spec_rows)
+        counts["passed"] = counts["spec_and_node"] + counts["spec_only"]
+        counts["examined_suites"] = len(spec_rows)
+        counts["assertion_suites"] = sum(bool(row["counts"].get("spec_and_node") or
+                                                row["counts"].get("spec_only")) for row in spec_rows)
+        counts["executed_suites"] = sum(bool(row["counts"]) for row in spec_rows)
         report = {
+            "assertions": dict(sum((Counter(row["assertions"]) for row in spec_rows), Counter())),
+            "skip_reasons": dict(Counter(x["reason"] for row in spec_rows for x in row["skips"])),
             "spec_snapshot": PIN, "spec": dict(counts), "suites": spec_rows,
             "missing_suites": sorted(selected - {name for name, _ in suites}),
         }
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        print(f"[SPEC TOTAL] {dict(counts)}")
+        print(f"[SPEC TOTAL] {dict(counts)}; skip reasons: {report['skip_reasons']}")
         if counts["failed"] or report["missing_suites"]:
             raise SystemExit(f"Spec differences or missing suites; see {args.out}")
+        if not args.suite and (counts["assertion_suites"] < 180 or counts["passed"] < 35000):
+            raise SystemExit("Interpreter spec coverage below the required minimum")
         if not args.spec_only:
             real = [
                 (FIXTURES / f"moonbit-kernel-{suffix}.wasm", KERNEL_CASES)

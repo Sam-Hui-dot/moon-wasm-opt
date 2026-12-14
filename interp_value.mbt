@@ -12,7 +12,7 @@ pub(all) enum InterpValue {
 }
 
 ///|
-/// An opaque, identity-bearing reference. References belong to their instance.
+/// An opaque, identity-bearing reference. References belong to their store.
 pub struct InterpRef {
   priv owner : Ref[Unit]
   priv kind : InterpRefKind
@@ -20,9 +20,9 @@ pub struct InterpRef {
 
 ///|
 priv enum InterpRefKind {
-  Func(UInt32)
-  Object(UInt32, Array[InterpValue])
-  Exception(UInt32, Array[InterpValue])
+  Func(InterpFunction)
+  Object(ValidationTypes, UInt32, Array[InterpValue])
+  Exception(InterpTag, Array[InterpValue])
   Extern(InterpValue)
   HostExtern(String)
   HostAny(InterpRef)

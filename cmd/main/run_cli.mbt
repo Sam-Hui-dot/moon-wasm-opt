@@ -71,7 +71,8 @@ async fn cmd_run(args : Array[String]) -> Int32 {
   let mut script = ""
   let mut compare = ""
   let mut optimize = false
-  let mut i = 2
+  let session = args[1] == "--session"
+  let mut i = if session { 1 } else { 2 }
   while i < args.length() {
     let flag = args[i]
     if flag == "--optimize" {
@@ -83,7 +84,8 @@ async fn cmd_run(args : Array[String]) -> Int32 {
     match flag {
       "--func" => name = Some(value)
       "--args" => raw_args = value
-      "--script" => script = value
+      "--script" if !session => script = value
+      "--session" if i == 1 => script = value
       "--compare" => compare = value
       "--fuel" => fuel = interp_cli_uint(value, flag)
       "--max-depth" => depth = parse_int_arg(flag, value)
@@ -116,8 +118,16 @@ async fn cmd_run(args : Array[String]) -> Int32 {
     }
     actions
   }
-  let bytes = @fs.read_file(args[1]).binary()
   let limits = { ..defaults, fuel, call_depth: depth, }
+  if session {
+    guard !optimize && compare.is_empty() else {
+      raise @moon-wasm-opt.WasmError::InvalidInput(usage)
+    }
+    let outputs = interp_cli_session(actions, limits)
+    println(@json.Json::array(outputs).stringify())
+    return 0
+  }
+  let bytes = @fs.read_file(args[1]).binary()
   try {
     if !optimize && compare.is_empty() && script.is_empty() {
       let inst = @moon-wasm-opt.instantiate_wasm_bytes(bytes, limits~)
@@ -165,4 +175,97 @@ async fn cmd_run(args : Array[String]) -> Int32 {
       }
     }
   }
+}
+
+///|
+// Replay the normalized manifest in source order. Negative module assertions
+// execute all initialization effects but never replace the current instance.
+// The oracle checks each returned observation against the WAST expectation.
+async fn interp_cli_session(
+  commands : Array[Json],
+  limits : @moon-wasm-opt.InterpLimits,
+) -> Array[Json] {
+  let store = @moon-wasm-opt.InterpStore::new()
+  store.install_spectest()
+  let named : Map[String, @moon-wasm-opt.InterpInstance] = Map([])
+  let definitions : Map[String, Bytes] = Map([])
+  let mut current = None
+  let outputs = []
+  let success = @json.Json::object({ "ok": @json.to_json(true) })
+  for command in commands {
+    let result = try {
+      guard command is Object(fields) &&
+        fields.get("type") is Some(String(kind)) else {
+        raise @moon-wasm-opt.Trap::InvalidArgument("expected session command")
+      }
+      match kind {
+        "module"
+        | "module_definition"
+        | "module_instance"
+        | "assert_unlinkable"
+        | "assert_uninstantiable" => {
+          let bytes = if kind == "module_instance" {
+            guard fields.get("module") is Some(String(name)) &&
+              definitions.get(name) is Some(bytes) else {
+              raise @moon-wasm-opt.Trap::InvalidArgument(
+                "unknown module definition",
+              )
+            }
+            bytes
+          } else {
+            guard fields.get("path") is Some(String(path)) else {
+              raise @moon-wasm-opt.Trap::InvalidArgument("missing module path")
+            }
+            @fs.read_file(path).binary()
+          }
+          if kind == "module_definition" {
+            @moon-wasm-opt.validate_bytes(bytes)
+            if fields.get("name") is Some(String(name)) {
+              definitions[name] = bytes
+            }
+          } else {
+            let inst = store.instantiate(bytes, limits~)
+            if kind == "module" || kind == "module_instance" {
+              current = Some(inst)
+              if fields.get("name") is Some(String(name)) {
+                named[name] = inst
+              }
+            }
+          }
+          success
+        }
+        "register"
+        | "action"
+        | "assert_return"
+        | "assert_trap"
+        | "assert_exception"
+        | "assert_exhaustion" => {
+          let target = match fields.get("module") {
+            Some(String(name)) => named.get(name)
+            _ => current
+          }
+          guard target is Some(inst) else {
+            raise @moon-wasm-opt.Trap::InvalidArgument("unknown instance")
+          }
+          if kind == "register" {
+            guard fields.get("as") is Some(String(reg_name)) else {
+              raise @moon-wasm-opt.Trap::InvalidArgument(
+                "missing registration name",
+              )
+            }
+            store.register(reg_name, inst)
+            success
+          } else {
+            inst.execute_json(command)
+          }
+        }
+        _ =>
+          raise @moon-wasm-opt.Trap::InvalidArgument("unknown command \{kind}")
+      }
+    } catch {
+      e => @moon-wasm-opt.execution_error_json(e)
+    }
+    outputs.push(result)
+  }
+  outputs
 }

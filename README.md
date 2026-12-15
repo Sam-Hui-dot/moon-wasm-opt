@@ -180,7 +180,7 @@ W15 对官方快照 `4be0857b2e017869ed4c1e7e834a08bdada5caf8` 的 **266 套** W
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
-0.9.0 为当前源码版本，请在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 上架该版本后安装（上一发布版 0.8.0 回执见 [docs/release-verification.json](docs/release-verification.json)）。
+**0.9.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布。[0.9.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
 
 ```powershell
 moon add Sam-Hui-dot/moon-wasm-opt@0.9.0
@@ -196,13 +196,13 @@ let treemap_svg = @moon-wasm-opt.render_treemap_svg(@moon-wasm-opt.analyze_modul
 let waterfall_svg = @moon-wasm-opt.render_opt_waterfall_svg(report)
 ```
 
-两个验证 API 成功时返回 `Unit`，失败时抛出 `WasmError`。已有 `WasmModule` 时可调用 `validate_module(mod)`。这里的验证接口适用于本仓库当前源码。二进制编码与段顺序通过 `validate_bytes(bytes)` 检查。
+两个验证 API 成功时返回 `Unit`，失败时抛出 `WasmError`。已有 `WasmModule` 时可调用 `validate_module(mod)`。二进制编码与段顺序通过 `validate_bytes(bytes)` 检查。
 
 WAT API 提供 `parse_wat_module(source)`、`parse_wat_module_bytes(utf8)`、`wat_to_wasm(source)`、`print_wat_module(mod)` 和 `wasm_to_wat(bytes)`。解析失败抛出 `WatError::WatSyntax(line, column, message)`。可组合 `validate_module` 或 `validate_bytes` 做静态规范校验，再将模块交给优化器。
 
 测试模块构造器接受显式 `UInt64` 种子和 `smith_config`。相同配置和种子生成相同的模块与字节，调用 `generate_test_module(seed, config~)` 可直接取得 AST，调用 `generate_test_wasm_bytes(seed, config~)` 可取得编码后的二进制。支持 `Core`、`Multivalue`、`Gc`、`Simd`。函数数上限包含导出的 `run(i32)`（1–64），嵌套深度上限为 0–16。辅助函数按索引降序调用，循环使用 1–8 次的独立计数器，每次调用都会初始化计算用的私有全局变量。部分种子和输入会触发整数除零 trap。
 
-组件的 `decode_component(bytes)` 与 `inspect_component(bytes)` 返回 `ComponentReport`。调用 `render_component_wit_summary(report)` 或 `render_component_markdown(report)` 输出接口或账单。也可用 `validate_component(bytes)` 检查组件结构和内嵌 Core，错误中的 `offset()`、`section()`、`message()` 可分别读取。组件和解释器 API 对应本仓库源码。
+组件的 `decode_component(bytes)` 与 `inspect_component(bytes)` 返回 `ComponentReport`。调用 `render_component_wit_summary(report)` 或 `render_component_markdown(report)` 输出接口或账单。也可用 `validate_component(bytes)` 检查组件结构和内嵌 Core，错误中的 `offset()`、`section()`、`message()` 可分别读取。
 
 用 `instantiate_wasm_bytes(bytes)` 或 `instantiate_module(mod)` 实例化并执行 start，随后用 `invoke_export(instance, name, args)` 重用内存、表和全局状态。单次运行可调用 `run_wasm_bytes(bytes, name, args)`。参数和多值结果使用 `InterpValue`，浮点变体保存原始 IEEE-754 位。用 `resolve=` 提供函数回调或全局值，或用 `limits=` 调整燃料、调用深度和内存、表及数组预算。
 

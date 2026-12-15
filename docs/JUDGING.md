@@ -1,6 +1,6 @@
 # moon-wasm-opt · 12 月验收评审导览
 
-源码版本 **0.8.0**。W14 的优化实测见第 2 分钟，W15 的解释器与静态验证结果见第 1 分钟。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+源码版本 **0.9.0**。W14 的优化实测见第 2 分钟，W15 的解释器与静态验证结果见第 1 分钟。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
 ## 第 1 分钟 · 核对实现与规范覆盖
 

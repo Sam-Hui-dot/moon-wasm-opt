@@ -1,6 +1,6 @@
 # moon-wasm-opt
 
-**[12 月验收评审导览 · 3 分钟核验](docs/JUDGING.md)** · 官方规范对拍、16 份 `-Oz` 实测、复现命令与覆盖边界
+**[12 月验收评审导览 · 3 分钟核验](docs/JUDGING.md)** · 266 套官方规范对拍、16 份 `-O2` 与 `-Oz` 实测、复现命令与覆盖边界
 
 [![Live Browser Playground](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages%20(Zero%20Upload)-047857?style=for-the-badge)](https://sam-hui-dot.github.io/moon-wasm-opt/)
 [![CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml/badge.svg)](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml)
@@ -18,7 +18,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 - **内置可观测性与零上传工作台**提供二进制体积账单、SVG Treemap、逐 Pass 减重瀑布图、WAT 编辑、即时汇编和完整模块反汇编，并列显示纯 MoonBit 与浏览器 `WebAssembly.validate()` 的结果。
 - **同机对照**涵盖端到端耗时、压缩率和运行行为。不同档位和模块的耗时各有优势，实测数据见下方。剩余压缩差距与演进路线见 [已知差距](docs/known-gaps.md)。
 
-## 核心能力（`0.8.0`）
+## 核心能力（`0.9.0`）
 
 - **完整的 Wasm 2.0 + WasmGC 无损二进制编解码器**（`types.mbt`, `leb128.mbt`, `decoder.mbt`, `encoder.mbt`）
   - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
@@ -180,10 +180,10 @@ W15 对官方快照 `4be0857b2e017869ed4c1e7e834a08bdada5caf8` 的 **266 套** W
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
-从 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 安装 `Sam-Hui-dot/moon-wasm-opt@0.8.0`。包校验值、四目标测试和 Pages 检查结果见[发版回执](docs/release-verification.json)。
+0.9.0 为当前源码版本，请在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 上架该版本后安装（上一发布版 0.8.0 回执见 [docs/release-verification.json](docs/release-verification.json)）。
 
 ```powershell
-moon add Sam-Hui-dot/moon-wasm-opt@0.8.0
+moon add Sam-Hui-dot/moon-wasm-opt@0.9.0
 ```
 
 ```moonbit

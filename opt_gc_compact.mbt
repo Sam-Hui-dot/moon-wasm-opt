@@ -292,7 +292,8 @@ fn pass_gc_compact(mod : WasmModule) -> WasmModule {
 
 ///|
 /// In "producer; set x; args; get x", put the independent arguments
-/// below the producer instead. Only move constants and caller-local reads.
+/// below the producer instead. Move constants, caller-local reads and
+/// optionally non-trapping integer expressions built from those values.
 /// The producer itself can trap or call, but must leave exactly one value.
 fn forward_operand(
   out : Array[Instr],
@@ -302,7 +303,9 @@ fn forward_operand(
   mod : WasmModule,
   types : Array[SubType],
   structured : Bool,
+  arithmetic : Bool,
 ) -> Int32 {
+  let mut height = 0
   for j in (pos + 1)..<seq.length().min(pos + 9) {
     match seq[j] {
       LocalGet(y) if y == x => {
@@ -347,7 +350,15 @@ fn forward_operand(
       | F32Const(_)
       | F64Const(_)
       | RefNull(_)
-      | RefFunc(_) => ()
+      | RefFunc(_) => height += 1
+      NumOp(op) if arithmetic &&
+        height >= 2 &&
+        (
+          (op >= b'\x6a' && op <= b'\x6c') ||
+          (op >= b'\x71' && op <= b'\x78') ||
+          (op >= b'\x7c' && op <= b'\x7e') ||
+          (op >= b'\x83' && op <= b'\x8a')
+        ) => height -= 1
       _ => break
     }
   }
@@ -358,25 +369,52 @@ fn forward_operand(
 fn pass_forward_operands(
   mod : WasmModule,
   structured~ : Bool = false,
+  arithmetic~ : Bool = false,
+  before_dse~ : Bool = false,
 ) -> WasmModule {
   let types = mod.flat_types()
   let codes = mod.codes.copy()
   let mut changed = false
   for i, fb in mod.codes {
     let mut forwarded = false
+    let local_info = if before_dse {
+      build_func_local_types(mod, i, types)
+    } else {
+      None
+    }
     fn rewrite(seq : Array[Instr]) -> Array[Instr] {
-      let out : Array[Instr] = []
+      let out : Array[Instr] = Array(capacity=seq.length())
       for j = 0; j < seq.length(); {
         match seq[j] {
           Block(bt, b) => out.push(Block(bt, rewrite(b)))
           Loop(bt, b) => out.push(Loop(bt, rewrite(b)))
           TryTable(bt, cs, b) => out.push(TryTable(bt, cs, rewrite(b)))
-          If(bt, t, e) => out.push(If(bt, rewrite(t), rewrite(e)))
+          If(bt, t, e) => {
+            let yes = rewrite(t)
+            let no = rewrite(e)
+            if local_info is Some((_, locals)) {
+              compact_if(out, bt, yes, no, mod, types, locals)
+            } else {
+              out.push(If(bt, yes, no))
+            }
+          }
           LocalSet(x) => {
-            let end = forward_operand(out, seq, j, x, mod, types, structured)
+            let end = forward_operand(
+              out, seq, j, x, mod, types, structured, arithmetic,
+            )
             if end >= 0 {
               forwarded = true
               continue end + 1
+            }
+            if before_dse {
+              let next = stackify_local(seq, j, x, mod, types)
+              if next >= 0 {
+                out.push(LocalTee(x))
+                for k in (j + 1)..<next {
+                  out.push(seq[k])
+                }
+                continue next + 1
+              }
             }
             out.push(seq[j])
           }
@@ -387,6 +425,15 @@ fn pass_forward_operands(
       out
     }
     let body = rewrite(fb.body)
+    // O1 already runs liveness and local packing next. Leave the tees in
+    // place until that sweep can account for exceptional exits and loops.
+    if before_dse {
+      if body != fb.body {
+        codes[i] = { ..fb, body, }
+        changed = true
+      }
+      continue
+    }
     guard forwarded &&
       build_func_local_types(mod, i, types) is Some((params, locals)) else {
       continue

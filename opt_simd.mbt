@@ -337,6 +337,18 @@ fn opt_simd_seq(instrs : Array[Instr]) -> Array[Instr] {
 }
 
 ///|
+fn has_simd_target(seq : Array[Instr]) -> Bool {
+  seq.any(op => {
+    match op {
+      SimdLaneOp(_, _) | SimdSimpleOp(_) | SimdShuffle(_) => true
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) => has_simd_target(b)
+      If(_, t, e) => has_simd_target(t) || has_simd_target(e)
+      _ => false
+    }
+  })
+}
+
+///|
 fn pass_opt_simd_dirty(
   mod : WasmModule,
   dirty : Array[Bool]?,
@@ -352,7 +364,7 @@ fn pass_opt_simd_dirty(
       Some(d) => d[i]
       None => true
     }
-    if run {
+    if run && has_simd_target(fb.body) {
       let nb = opt_simd_seq(fb.body)
       if !physical_equal(nb, fb.body) && nb != fb.body {
         let cand : FuncBody = { locals: fb.locals, body: nb, }

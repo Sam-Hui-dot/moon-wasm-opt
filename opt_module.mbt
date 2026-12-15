@@ -179,7 +179,7 @@ fn remap_instrs(
   fn rt(t : UInt32) -> UInt32 {
     type_map.get(t).unwrap_or(t)
   }
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   for ins in instrs {
     let rw : Instr = match ins {
       Block(bt, b) =>
@@ -204,6 +204,8 @@ fn remap_instrs(
           cs,
           remap_instrs(b, func_map, global_map, type_map),
         )
+      Call(_) | ReturnCall(_) | RefFunc(_) if func_map.is_empty() => ins
+      GlobalGet(_) | GlobalSet(_) if global_map.is_empty() => ins
       Call(f) => Call(rf(f))
       ReturnCall(f) => ReturnCall(rf(f))
       RefFunc(f) => RefFunc(rf(f))

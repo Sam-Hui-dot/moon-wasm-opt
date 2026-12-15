@@ -80,7 +80,7 @@ pub fn opt_config(
         max_rounds: 1,
         strip_custom: false,
         keep_names: true,
-        enable_dedup_types: false,
+        enable_dedup_types: true,
         enable_const_globals: true,
         enable_dae: enable_dae.unwrap_or(false),
         enable_inline: enable_inline.unwrap_or(false),
@@ -90,16 +90,16 @@ pub fn opt_config(
         enable_simplify_cfg: true,
         enable_liveness: true,
         enable_coalesce: enable_coalesce.unwrap_or(false),
-        enable_locals: false,
-        enable_module_dce: false,
-        enable_icf: false,
-        enable_opt_data: false,
-        enable_code_folding: false,
+        enable_locals: true,
+        enable_module_dce: true,
+        enable_icf: true,
+        enable_opt_data: true,
+        enable_code_folding: true,
         enable_write_only_globals: true,
         enable_simd: true,
         enable_wasmgc_gufa: false,
-        enable_local_cse: true,
-        enable_cfg_merge: true,
+        enable_local_cse: false,
+        enable_cfg_merge: false,
         enable_type_refine: false,
         enable_cse_v2: false,
         enable_outline: false,
@@ -436,7 +436,7 @@ pub fn optimize_bytes(
 
   let prefer_speed = config.level == O2
   let compact = prefer_speed || config.level == Oz
-  if is_gc && compact && config.enable_opt_data {
+  if is_gc && (compact || config.level == O1) && config.enable_opt_data {
     ignore(
       run_module_pass("wasmgc-array-literals", 1, true, pass_gc_array_literals),
     )
@@ -542,6 +542,18 @@ pub fn optimize_bytes(
     }
     if config.enable_dce {
       if run_dirty_pass("dce-instr", round, 5, pass_dce_instr_dirty) {
+        any_change = true
+      }
+    }
+    if config.level == O1 && config.enable_locals && config.enable_liveness {
+      if run_code_pass("stack-locals", round, m => {
+          pass_forward_operands(
+            m,
+            structured=true,
+            arithmetic=true,
+            before_dse=true,
+          )
+        }) {
         any_change = true
       }
     }
@@ -774,7 +786,7 @@ pub fn optimize_bytes(
       }),
     )
   }
-  fn pack_indices(name : String, f : (WasmModule) -> WasmModule) -> Unit {
+  fn keep_smaller(name : String, f : (WasmModule) -> WasmModule) -> Unit {
     let packed = f(cur)
     if physical_equal(packed, cur) {
       return
@@ -795,12 +807,23 @@ pub fn optimize_bytes(
     }
   }
   if config.enable_module_dce {
-    pack_indices("pack-func-indices", pass_pack_func_indices)
+    keep_smaller("pack-func-indices", m => {
+      pack_func_indices(m, config.level == O1)
+    })
   }
-  if is_gc && (prefer_speed || config.enable_outline) {
-    pack_indices("pack-type-indices", pass_pack_type_indices)
+  if is_gc && (config.level == O1 || prefer_speed || config.enable_outline) {
+    keep_smaller("pack-type-indices", pass_pack_type_indices)
   }
 
+  // Final size guard keeps the original packed module when no gain remains.
+  if config.level == Oz &&
+    !is_gc &&
+    config.enable_liveness &&
+    config.enable_locals {
+    keep_smaller("forward-integer-operands", m => {
+      pass_forward_operands(m, structured=true, arithmetic=true)
+    })
+  }
   let final_bytes = if passes.is_empty() { bytes } else { encode_module(cur) }
   let after_bytes = final_bytes.length()
   let saved_bytes = before_bytes - after_bytes

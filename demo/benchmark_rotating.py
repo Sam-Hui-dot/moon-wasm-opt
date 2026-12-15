@@ -10,6 +10,7 @@ from pathlib import Path
 
 from verify_corpus import CORPUS, PROBES, checked_inputs, optimizer_command, sha256
 from corpus_utils import check_report, require_v133, write_report
+from verify_external import breakdown
 from verify_oracle import binaryen_feature_flags, run
 
 
@@ -19,7 +20,8 @@ def rotations(names, repeat):
         yield names[start:] + names[:start]
 
 
-def measure_rotating(commands, output, orders):
+def measure_rotating(commands, output, orders, *, inspector=None):
+    details = {}
     samples = {name: [] for name in commands}
     sizes = {}
     hashes = {}
@@ -37,8 +39,12 @@ def measure_rotating(commands, output, orders):
                 raise ValueError(f"{name}: inconsistent output SHA-256")
             if index:
                 samples[name].append(elapsed)
+            elif inspector is not None:
+                # Inspect only warmups, outside timing. The digest above binds
+                # these section counts to every measured output.
+                details[name] = breakdown(inspector, output)
     return {
-        name: {"bytes": sizes[name], "sha256": hashes[name], "samples": {"wall_ms": values},
+        name: {**details.get(name, {}), "bytes": sizes[name], "sha256": hashes[name], "samples": {"wall_ms": values},
                "medians": {"wall_ms": statistics.median(values)}}
         for name, values in samples.items()
     }
@@ -87,7 +93,7 @@ def main():
                                        binaryen_flags=flags if key == "v133" else None)
                 for key, exe in tools.items()
             }
-            results[path.name] = measure_rotating(commands, output, orders)
+            results[path.name] = measure_rotating(commands, output, orders, inspector=tools["current"])
             print(f"[TIMED] {path.name}")
     report["sum_medians_ms"] = {
         name: sum(row[name]["medians"]["wall_ms"] for row in results.values()) for name in tools

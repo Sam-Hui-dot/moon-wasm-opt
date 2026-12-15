@@ -2,6 +2,87 @@
 
 The current source version is `0.9.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## Sprint W16 same-host measurements
+
+On 2026-12-15 the Windows x64 native release builds of W15 (`9058f54`), W16 and Binaryen v133 processed the same pinned files. Each tool warmed up once per file and preset. Serial runs rotated the first tool five times on the [fixed set](../demo/benchmark_rotating.py) and three times on the [external set](external-corpus.md#同机结果). Times sum unrounded per-file medians including startup and I/O. Validation and probes ran outside timing. Binaryen used `--all-features --disable-custom-descriptors --disable-compact-imports`. Differences are W16 minus v133. Wins count complete files. Core excludes all Custom sections with their framing on both sides.
+
+| Group | W15 B / ms | W16 B / ms | v133 B / ms | Δ B | Δ core B | Time vs v133 | W / L |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 · Fixed 10 | 2,932,204 / 1,051.0 | 2,615,808 / 1,382.1 | 2,667,937 / 1,748.7 | -52,129 | -52,585 | -20.97% | 7 / 3 |
+| -O1 · External 6 | 2,454,843 / 957.7 | 2,155,459 / 1,427.3 | 2,164,419 / 1,500.0 | -8,960 | -9,238 | -4.85% | 3 / 3 |
+| -O1 · All 16 | 5,387,047 / 2,008.7 | 4,771,267 / 2,809.4 | 4,832,356 / 3,248.7 | -61,089 | -61,823 | -13.52% | 10 / 6 |
+| -O2 · Fixed 10 | 2,409,741 / 4,635.0 | 2,409,741 / 4,189.9 | 2,449,135 / 6,550.5 | -39,394 | -38,672 | -36.04% | 7 / 3 |
+| -O2 · External 6 | 2,021,778 / 4,585.9 | 2,021,778 / 4,353.2 | 2,035,139 / 7,031.9 | -13,361 | -13,049 | -38.09% | 3 / 3 |
+| -O2 · All 16 | 4,431,519 / 9,220.9 | 4,431,519 / 8,543.1 | 4,484,274 / 13,582.4 | -52,755 | -51,721 | -37.10% | 10 / 6 |
+| -Oz · Fixed 10 | 2,198,156 / 10,399.3 | 2,195,653 / 9,814.6 | 2,294,238 / 9,009.4 | -98,585 | -97,863 | +8.94% | 8 / 2 |
+| -Oz · External 6 | 1,915,515 / 9,869.3 | 1,913,446 / 8,962.1 | 1,942,808 / 9,390.1 | -29,362 | -29,050 | -4.56% | 3 / 3 |
+| -Oz · All 16 | 4,113,671 / 20,268.7 | 4,109,099 / 18,776.7 | 4,237,046 / 18,399.5 | -127,947 | -126,913 | +2.05% | 11 / 5 |
+
+The 16-file `-O1` deficit of 554,691 B became a 61,089 B lead. W16 took 800.7 ms longer than W15 in total but finished 13.52% faster than v133. External timing was closer at 4.85% faster, with individual losses on moon-cel GC, MoonLean and mooncalc. As in earlier runs, wall times depend on system load. The held-out moonflac decoder was run only after the pipeline was frozen. It trails by 165 B at `-O1` (125 B excluding Custom), 1,383 B at `-O2` and 170 B at `-Oz`.
+
+### W16 diagnosis and implementation
+
+Before tuning, Code accounted for 244,142 of the 263,811 B fixed core gap and 263,020 of the 286,626 B [external five-file gap](external-corpus.md#调参前的分段差值). The table shows W15 minus v133 at `-O1` including section framing. The common eight-byte header and sections with zero difference throughout are omitted. A separate named-function probe confirmed that v133 drops name by default. W16 keeps its `-O1` name policy. Custom costs 456 B on the fixed set and 278 B across all six external files. Both MoonBit CLIs keep a3dfm's license.
+
+| Input | Type | Import | Function | Memory | Global | Export | Element | DataCount | Code | Data | Custom | Total | Core |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| moonbit-kernel-wasm | +10 | 0 | +8 | 0 | +14 | 0 | 0 | 0 | +1,122 | +34 | +36 | +1,224 | +1,188 |
+| moonbit-kernel-wasmgc | +18 | 0 | +2 | +5 | 0 | 0 | 0 | 0 | +178 | 0 | +36 | +239 | +203 |
+| moonbit-self-cli-wasm | +110 | 0 | +178 | 0 | +737 | 0 | +444 | -1 | +36,768 | +403 | +50 | +38,689 | +38,639 |
+| moonbit-self-lib-wasmgc | +2,374 | 0 | +117 | +5 | +155 | 0 | +1 | 0 | +18,920 | 0 | +50 | +21,622 | +21,572 |
+| moon-tla-wasm | +268 | 0 | +318 | 0 | +1,605 | 0 | +596 | -1 | +53,753 | +814 | +45 | +57,398 | +57,353 |
+| moon-tla-wasm-gc | +3,739 | 0 | +181 | +5 | +404 | 0 | +8 | 0 | +32,856 | 0 | +49 | +37,242 | +37,193 |
+| moon-zk-wasm | +177 | 0 | +279 | 0 | +686 | 0 | +528 | -1 | +35,058 | +604 | +44 | +37,375 | +37,331 |
+| moon-zk-wasm-gc | +107 | 0 | +35 | +5 | 0 | 0 | 0 | 0 | +1,201 | 0 | +48 | +1,396 | +1,348 |
+| moon-pprof-wasm | +147 | 0 | +309 | 0 | +1,167 | 0 | +538 | -1 | +53,308 | +627 | +47 | +56,142 | +56,095 |
+| moon-pprof-wasm-gc | +1,551 | 0 | +82 | +5 | +271 | 0 | +2 | 0 | +10,978 | 0 | +51 | +12,940 | +12,889 |
+| Total | +8,501 | 0 | +1,509 | +25 | +5,039 | 0 | +2,117 | -4 | +244,142 | +2,482 | +456 | +264,267 | +263,811 |
+
+The one-round preset folds code, deduplicates types, converts GC array literals and forwards independent operands **before** dead-store elimination. The liveness sweep checks tees on loops and exceptional exits. Local packing, module DCE, a single identity-aware ICF pass, data optimization and index packing follow. The fast preset skips local CSE, CFG merge, graph coloring, inlining, convergence and outlining. It allows function packing with name, producers and license metadata, remaps known function names and skips that packing for unknown custom sections. The name writer supports module and function names, not arbitrary debug subsections. SIMD folding skips bodies without a matching operator.
+
+All 16 `-O2` hashes match W15. The last linear `-Oz` pass can move independent arguments made from non-trapping integer operations below a producer. It checks local dependencies and stack height, revalidates the candidate and requires a strict size win. Seven linear files shrank by 4,572 B overall. All nine GC hashes match. Across both groups W16 saved 127,947 B at `-Oz` and took 2.05% longer than v133. Linear moon-cel Code fell from 377,644 to 376,959 B, still 18,163 B above v133. The full-file deficit is 19,512 B.
+
+### W16 fixed results
+
+| Input | Level | W15 B / ms | W16 B / ms | v133 B / ms | Δ B | Δ core B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| moonbit-kernel-wasm | -O1 | 9,733 / 20.8 | 9,146 / 20.6 | 8,509 / 28.5 | +637 | +601 |
+| moonbit-kernel-wasmgc | -O1 | 5,906 / 23.0 | 5,645 / 18.0 | 5,667 / 20.4 | -22 | -58 |
+| moonbit-self-cli-wasm | -O1 | 377,903 / 130.7 | 339,701 / 157.9 | 339,214 / 221.0 | +487 | +437 |
+| moonbit-self-lib-wasmgc | -O1 | 195,741 / 62.3 | 171,458 / 98.4 | 174,119 / 116.4 | -2,661 | -2,711 |
+| moon-tla-wasm | -O1 | 746,004 / 288.7 | 665,445 / 359.4 | 688,606 / 468.8 | -23,161 | -23,206 |
+| moon-tla-wasm-gc | -O1 | 339,300 / 100.5 | 298,684 / 168.6 | 302,058 / 187.6 | -3,374 | -3,423 |
+| moon-zk-wasm | -O1 | 482,948 / 158.5 | 441,850 / 190.8 | 445,573 / 265.5 | -3,723 | -3,767 |
+| moon-zk-wasm-gc | -O1 | 19,364 / 17.7 | 18,094 / 21.9 | 17,968 / 27.2 | +126 | +78 |
+| moon-pprof-wasm | -O1 | 577,873 / 197.7 | 517,164 / 258.5 | 521,731 / 297.8 | -4,567 | -4,614 |
+| moon-pprof-wasm-gc | -O1 | 177,432 / 51.1 | 148,621 / 87.9 | 164,492 / 115.4 | -15,871 | -15,922 |
+| moonbit-kernel-wasm | -O2 | 7,679 / 23.6 | 7,679 / 25.2 | 7,106 / 52.8 | +573 | +644 |
+| moonbit-kernel-wasmgc | -O2 | 4,471 / 21.8 | 4,471 / 21.7 | 4,282 / 40.4 | +189 | +260 |
+| moonbit-self-cli-wasm | -O2 | 311,695 / 425.0 | 311,695 / 395.3 | 314,985 / 575.9 | -3,290 | -3,219 |
+| moonbit-self-lib-wasmgc | -O2 | 153,727 / 343.8 | 153,727 / 319.0 | 154,365 / 456.8 | -638 | -567 |
+| moon-tla-wasm | -O2 | 620,871 / 1,154.5 | 620,871 / 1,019.6 | 636,485 / 1,393.1 | -15,614 | -15,541 |
+| moon-tla-wasm-gc | -O2 | 274,503 / 894.8 | 274,503 / 702.1 | 274,549 / 1,055.6 | -46 | +27 |
+| moon-zk-wasm | -O2 | 408,698 / 628.7 | 408,698 / 534.0 | 414,762 / 771.0 | -6,064 | -5,991 |
+| moon-zk-wasm-gc | -O2 | 15,282 / 53.0 | 15,282 / 48.5 | 15,092 / 119.9 | +190 | +263 |
+| moon-pprof-wasm | -O2 | 476,879 / 775.2 | 476,879 / 823.0 | 478,382 / 1,118.0 | -1,503 | -1,430 |
+| moon-pprof-wasm-gc | -O2 | 135,936 / 314.5 | 135,936 / 301.5 | 149,127 / 967.1 | -13,191 | -13,118 |
+| moonbit-kernel-wasm | -Oz | 7,480 / 37.2 | 7,466 / 35.9 | 6,928 / 59.9 | +538 | +609 |
+| moonbit-kernel-wasmgc | -Oz | 4,388 / 29.3 | 4,388 / 27.9 | 4,180 / 44.8 | +208 | +279 |
+| moonbit-self-cli-wasm | -Oz | 282,287 / 1,169.6 | 281,794 / 1,136.8 | 287,204 / 793.3 | -5,410 | -5,339 |
+| moonbit-self-lib-wasmgc | -Oz | 146,752 / 700.3 | 146,752 / 664.0 | 150,256 / 604.2 | -3,504 | -3,433 |
+| moon-tla-wasm | -Oz | 561,561 / 3,445.9 | 560,923 / 3,133.1 | 593,526 / 2,177.1 | -32,603 | -32,530 |
+| moon-tla-wasm-gc | -Oz | 260,395 / 1,281.2 | 260,395 / 1,176.3 | 267,744 / 1,539.4 | -7,349 | -7,276 |
+| moon-zk-wasm | -Oz | 358,724 / 1,405.1 | 358,142 / 1,376.7 | 381,247 / 957.6 | -23,105 | -23,032 |
+| moon-zk-wasm-gc | -Oz | 14,731 / 64.8 | 14,731 / 63.1 | 14,814 / 138.2 | -83 | -10 |
+| moon-pprof-wasm | -Oz | 432,688 / 1,684.2 | 431,912 / 1,608.4 | 443,862 / 1,236.1 | -11,950 | -11,877 |
+| moon-pprof-wasm-gc | -Oz | 129,150 / 581.7 | 129,150 / 592.4 | 144,477 / 1,458.7 | -15,327 | -15,254 |
+
+### W16 equivalence checks
+
+[verify_equiv](../equiv.mbt) validates the original and each serialized result on instantiation, then compares ordered export calls and global reads using fresh stores. The native [fixture test](../cmd/main/equiv_wbtest.mbt) checks 32 calls per kernel and five self-host GC checksums across three presets. All 207 comparisons also passed through `verify-equiv --script` with an empty child PATH. No V8, Binaryen or wasm-tools process participates in this path. [Negative tests](../equiv_test.mbt) cover mismatches, invalid inputs, fuel and opaque references. The comparison uses exact numeric bits and guest trap classes. It cannot establish identity across stores, host effects or equivalence beyond the supplied actions.
+
+The root package also passed its equivalence tests in a standalone native module with no dependency declarations. The independent gates accepted 90/90 fixed and 54/54 external outputs with all three validators. W15 and W16 each matched 48/48 probes. Binaryen matched 42/48, with only the known kernel identity changes. The full interpreter rerun passed 58,007 assertions with 70 skips, plus 8,640 synthetic calls. Static validation agreed on 6,031 binaries. The component regression accepted four and rejected ten. Local reports under `demo/out/w16/` include `corpus.json`, `external.json`, `O1.json`, `O2.json`, `Oz.json`, `validate.json`, `component.json` and `interp.json`.
+
 ## Sprint W14 same-host measurements
 
 On 2026-12-15, the W13 release CLI (`ea1e09b`, also the pre-edit binary), W14 and Binaryen v133 processed the ten SHA-256-pinned W10 inputs on Windows x64. [The rotating benchmark](../demo/benchmark_rotating.py) warms each CLI once, then rotates the first tool over five serial runs per input and preset. Sizes include all sections. Times sum per-input medians including startup and file I/O, excluding validation. Percentages use unrounded times. Binaryen flags were `--all-features --disable-custom-descriptors --disable-compact-imports`.

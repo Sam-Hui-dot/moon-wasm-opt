@@ -10,51 +10,10 @@ fn interp_cli_uint(
 }
 
 ///|
-fn interp_cli_actions(
-  bytes : Bytes,
-  actions : Array[Json],
-  limits : @moon-wasm-opt.InterpLimits,
-) -> Json raise {
-  let instance = @moon-wasm-opt.instantiate_wasm_bytes(bytes, limits~)
+fn interp_cli_actions(actions : Array[Json]) -> Json {
   @json.Json::object({
     "ok": @json.to_json(true),
-    "actions": @json.Json::array(
-      actions.map(action => instance.execute_json(action)),
-    ),
-  })
-}
-
-///|
-fn interp_cli_comparable(report : Json) -> Bool {
-  guard report is Object(fields) &&
-    fields.get("actions") is Some(Array(actions)) else {
-    return false
-  }
-  actions.all(action => {
-    guard action is Object(fields) else { return false }
-    match fields.get("trap") {
-      Some(
-        String(
-          "fuel-exhausted"
-          | "stack-exhausted"
-          | "resource-limit"
-          | "link-error"
-          | "unsupported"
-          | "invalid-argument",
-        ),
-      ) => false
-      Some(_) => true
-      None => {
-        guard fields.get("results") is Some(Array(values)) else { return false }
-        values.all(value => {
-          guard value is Object(fields) else { return false }
-          fields.get("type")
-          is Some(
-            String("i32" | "i64" | "f32" | "f64" | "v128" | "null" | "i31ref"),
-          )
-        })
-      }
-    }
+    "actions": @json.Json::array(actions),
   })
 }
 
@@ -63,6 +22,8 @@ async fn cmd_run(args : Array[String]) -> Int32 {
   guard args.length() >= 2 else {
     raise @moon-wasm-opt.WasmError::InvalidInput(usage)
   }
+  let verify = args[0] == "verify-equiv"
+  let levels : Array[@moon-wasm-opt.OptLevel] = []
   let defaults = @moon-wasm-opt.InterpLimits::default()
   let mut fuel = defaults.fuel
   let mut depth = defaults.call_depth
@@ -75,7 +36,18 @@ async fn cmd_run(args : Array[String]) -> Int32 {
   let mut i = if session { 1 } else { 2 }
   while i < args.length() {
     let flag = args[i]
-    if flag == "--optimize" {
+    if verify && flag is ("-O1" | "-O2" | "-Oz") {
+      levels.push(
+        match flag {
+          "-O1" => O1
+          "-O2" => O2
+          _ => Oz
+        },
+      )
+      i += 1
+      continue
+    }
+    if !verify && flag == "--optimize" {
       optimize = true
       i += 1
       continue
@@ -85,8 +57,8 @@ async fn cmd_run(args : Array[String]) -> Int32 {
       "--func" => name = Some(value)
       "--args" => raw_args = value
       "--script" if !session => script = value
-      "--session" if i == 1 => script = value
-      "--compare" => compare = value
+      "--session" if !verify && i == 1 => script = value
+      "--compare" if !verify => compare = value
       "--fuel" => fuel = interp_cli_uint(value, flag)
       "--max-depth" => depth = parse_int_arg(flag, value)
       "--format" if value == "json" => ()
@@ -129,8 +101,37 @@ async fn cmd_run(args : Array[String]) -> Int32 {
   }
   let bytes = @fs.read_file(args[1]).binary()
   try {
-    if !optimize && compare.is_empty() && script.is_empty() {
-      let inst = @moon-wasm-opt.instantiate_wasm_bytes(bytes, limits~)
+    if verify {
+      let report = if levels.is_empty() {
+        @moon-wasm-opt.verify_equiv(bytes, actions, limits~)
+      } else {
+        @moon-wasm-opt.verify_equiv(bytes, actions, levels~, limits~)
+      }
+      println(report.to_json().stringify())
+      return if report.ok { 0 } else { 1 }
+    }
+    if optimize || !compare.is_empty() {
+      let report = if optimize {
+        @moon-wasm-opt.verify_equiv(bytes, actions, levels=[Oz], limits~)
+      } else {
+        @moon-wasm-opt.compare_wasm_bytes(
+          bytes,
+          @fs.read_file(compare).binary(),
+          actions,
+          limits~,
+        )
+      }
+      println(
+        @json.Json::object({
+          "ok": @json.to_json(report.ok),
+          "before": interp_cli_actions(report.before),
+          "after": interp_cli_actions(report.checks[0].after),
+        }).stringify(),
+      )
+      return if report.ok { 0 } else { 1 }
+    }
+    let inst = @moon-wasm-opt.instantiate_wasm_bytes(bytes, limits~)
+    if script.is_empty() {
       let result = inst.execute_json(actions[0])
       println(result.stringify())
       return if result is Object(fields) && fields.get("ok") is Some(True) {
@@ -139,30 +140,9 @@ async fn cmd_run(args : Array[String]) -> Int32 {
         1
       }
     }
-    let before = interp_cli_actions(bytes, actions, limits)
-    if optimize || !compare.is_empty() {
-      let after_bytes = if optimize {
-        let (candidate, _) = @moon-wasm-opt.optimize_bytes(
-          bytes,
-          config=@moon-wasm-opt.opt_config(level=Oz),
-        )
-        candidate
-      } else {
-        @fs.read_file(compare).binary()
-      }
-      let after = interp_cli_actions(after_bytes, actions, limits)
-      let equal = interp_cli_comparable(before) &&
-        before.stringify() == after.stringify()
-      println(
-        @json.Json::object({
-          "ok": @json.to_json(equal),
-          "before": before,
-          "after": after,
-        }).stringify(),
-      )
-      return if equal { 0 } else { 1 }
-    }
-    println(before.stringify())
+    println(
+      interp_cli_actions(actions.map(a => inst.execute_json(a))).stringify(),
+    )
     0
   } catch {
     error => {

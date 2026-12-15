@@ -183,17 +183,6 @@ fn rewrite_inlined_body(
 }
 
 ///|
-fn local_decl_size(groups : Array[LocalGroup]) -> Int32 {
-  let w = BinWriter::sizer()
-  w.write_u32(groups.length().reinterpret_as_uint())
-  for lg in groups {
-    w.write_u32(lg.count)
-    write_val_type(w, lg.val_type)
-  }
-  w.length()
-}
-
-///|
 fn instrs_encoded_size(instrs : Array[Instr]) -> Int32 {
   let w = BinWriter::sizer()
   for ins in instrs {

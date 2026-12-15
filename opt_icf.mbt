@@ -318,9 +318,9 @@ fn remap_defined_funcs(
   let new_names : Map[UInt32, String] = Map([])
   for def_i in kept_defs {
     let old_f = imp_funcs + def_i.reinterpret_as_uint()
-    match (mod.func_names.get(old_f), func_map.get(old_f)) {
-      (Some(nm), Some(nf)) => new_names[nf] = nm
-      _ => ()
+    // Index packing uses a sparse map. Keep names on unmoved functions too.
+    if mod.func_names.get(old_f) is Some(nm) {
+      new_names[func_map.get(old_f).unwrap_or(old_f)] = nm
     }
   }
   for i in 0U..<imp_funcs {
@@ -371,9 +371,14 @@ fn count_function_operands(
 
 ///|
 /// Fit high-frequency function indices into shorter LEB128 slots.
-fn pass_pack_func_indices(mod : WasmModule) -> WasmModule {
+fn pack_func_indices(mod : WasmModule, allow_metadata : Bool) -> WasmModule {
   // Opaque custom sections may contain function indices or code offsets.
-  if !mod.custom_sections.is_empty() || mod.codes.length() < 2 {
+  if mod.codes.length() < 2 ||
+    mod.custom_sections
+    .iter()
+    .any(cs => {
+      !allow_metadata || !(cs.name is ("name" | "producers" | "license"))
+    }) {
     return mod
   }
   let imports = mod.imported_func_count()

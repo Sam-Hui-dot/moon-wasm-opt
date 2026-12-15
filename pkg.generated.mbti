@@ -9,6 +9,8 @@ import {
 // Values
 pub fn analyze_module(Bytes, top_k? : Int32) -> ModuleReport raise WasmError
 
+pub fn compare_wasm_bytes(Bytes, Bytes, Array[@json.Json], limits? : InterpLimits) -> EquivReport raise
+
 pub fn decode_component(Bytes) -> ComponentReport raise ComponentError
 
 pub fn decode_module(Bytes) -> WasmModule raise WasmError
@@ -132,6 +134,8 @@ pub fn validate_bytes(Bytes) -> Unit raise WasmError
 pub fn validate_component(Bytes) -> Unit raise ComponentError
 
 pub fn validate_module(WasmModule) -> Unit raise WasmError
+
+pub fn verify_equiv(Bytes, Array[@json.Json], levels? : Array[OptLevel], limits? : InterpLimits) -> EquivReport raise
 
 pub fn wasm_to_wat(Bytes) -> String raise WasmError
 
@@ -326,6 +330,25 @@ pub(all) struct EmbeddedCoreReport {
   error : String?
   report : ModuleReport
 }
+
+#derive(@json.ToJson)
+pub(all) struct EquivCheck {
+  preset : String
+  after_bytes : Int32
+  after : Array[@json.Json]
+  mismatches : Array[Int32]
+  ok : Bool
+}
+pub fn EquivCheck::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct EquivReport {
+  before_bytes : Int32
+  before : Array[@json.Json]
+  checks : Array[EquivCheck]
+  ok : Bool
+}
+pub fn EquivReport::to_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Export {

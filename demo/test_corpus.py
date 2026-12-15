@@ -77,8 +77,11 @@ class CorpusTests(unittest.TestCase):
             with (
                 patch.object(timing, "run", side_effect=lambda name: output.write_bytes(b"x")) as run,
                 patch.object(timing.time, "perf_counter", side_effect=clock),
+                patch.object(timing, "breakdown", return_value={"custom_bytes": 0, "core_bytes": 1}) as inspect,
             ):
-                results = timing.measure_rotating({k: k for k in names}, output, orders)
+                results = timing.measure_rotating({k: k for k in names}, output, orders, inspector="cli")
+            self.assertEqual(inspect.call_count, len(names))
+            self.assertEqual(results["a"]["core_bytes"], 1)
             self.assertEqual([c.args[0] for c in run.call_args_list], names + sum(orders, []))
             self.assertEqual(results["a"]["samples"]["wall_ms"], [4000, 9000, 11000, 13000, 18000])
             self.assertEqual(results["a"]["medians"]["wall_ms"], 11000)

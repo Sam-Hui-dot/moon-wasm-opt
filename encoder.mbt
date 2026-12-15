@@ -622,10 +622,58 @@ fn encode_func_body(fb : FuncBody) -> Bytes {
 }
 
 ///|
+fn local_decl_size(groups : Array[LocalGroup]) -> Int32 {
+  let w = BinWriter::sizer()
+  w.write_u32(groups.length().reinterpret_as_uint())
+  for lg in groups {
+    w.write_u32(lg.count)
+    write_val_type(w, lg.val_type)
+  }
+  w.length()
+}
+
+///|
+// Most sizing walks only encounter short scalar operands. Count those in
+// place and delegate every variable-width or uncommon case to the encoder.
+fn measure_instrs(w : BinWriter, body : Array[Instr]) -> Unit {
+  for op in body {
+    match op {
+      LocalGet(i)
+      | LocalSet(i)
+      | LocalTee(i)
+      | Call(i)
+      | GlobalGet(i)
+      | GlobalSet(i)
+      | Br(i)
+      | BrIf(i) => w.size += if i < 128U { 2 } else { 1 + uleb128_u32_len(i) }
+      NumOp(_) | Drop | Select | Return | Unreachable => w.size += 1
+      I32Const(v) if v >= -64 && v < 64 => w.size += 2
+      MemOp(_, ma) if ma.mem_idx == 0U && ma.align < 128U && ma.offset < 128UL =>
+        w.size += 3
+      Block(bt, b) | Loop(bt, b) => {
+        w.size += 2
+        write_block_type(w, bt)
+        measure_instrs(w, b)
+      }
+      If(bt, t, e) => {
+        w.size += 2
+        write_block_type(w, bt)
+        measure_instrs(w, t)
+        if !e.is_empty() {
+          w.size += 1
+          measure_instrs(w, e)
+        }
+      }
+      _ => write_instr(w, op)
+    }
+  }
+}
+
+///|
 fn func_body_len(fb : FuncBody) -> Int32 {
   let w = BinWriter::sizer()
-  write_func_body(w, fb)
-  w.length()
+  measure_instrs(w, fb.body)
+  local_decl_size(fb.locals) + w.length() + 1
 }
 
 ///|

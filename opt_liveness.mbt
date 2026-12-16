@@ -1002,10 +1002,11 @@ fn coalesce_func_locals(
   param_count : UInt32,
   local_types : Array[ValType],
   reuse_entry~ : Bool = false,
+  limit~ : Int32 = 512,
 ) -> FuncBody {
   let total = local_types.length()
   let p_len = param_count.reinterpret_as_int()
-  if total <= p_len || total > 512 {
+  if total <= p_len || total > limit {
     return fb
   }
 
@@ -1048,14 +1049,14 @@ fn coalesce_func_locals(
 
   // Color slots: 0..<p_len are fixed parameter slots; colors >= p_len are newly allocated non-param slots
   let color_type : Array[ValType] = []
-  let color_members : Array[Array[UInt32]] = []
+  let pinned : Array[Bool] = []
   let color_bitsets : Array[LocalBitSet] = []
   let assigned : Map[UInt32, Int32] = Map([])
 
   for p in 0..<p_len {
     let pu = p.reinterpret_as_uint()
     color_type.push(local_types[p])
-    color_members.push([pu])
+    pinned.push(false)
     let cbs = LocalBitSet::new(num_words)
     cbs.add(pu)
     color_bitsets.push(cbs)
@@ -1074,7 +1075,7 @@ fn coalesce_func_locals(
     if entry_live.contains(l) {
       let c = color_type.length()
       color_type.push(local_types[idx])
-      color_members.push([l])
+      pinned.push(true)
       let cbs = LocalBitSet::new(num_words)
       cbs.add(l)
       color_bitsets.push(cbs)
@@ -1106,28 +1107,26 @@ fn coalesce_func_locals(
     let mut best_color = -1
     let mut best_score = -1
 
-    let aff_map = aff.get(l)
+    // Sum affinities by assigned color once, even for very large slots.
+    let weights : Map[Int32, Int32] = Map([])
+    if aff.get(l) is Some(neighbors) {
+      for neighbor, weight in neighbors {
+        if assigned.get(neighbor) is Some(c) {
+          weights[c] = weights.get(c).unwrap_or(0) + weight
+        }
+      }
+    }
     for c in 0..<color_type.length() {
       if color_type[c] != vt {
         continue
       }
-      if !reuse_entry &&
-        c >= p_len &&
-        !color_members[c].is_empty() &&
-        entry_live.contains(color_members[c][0]) {
+      if !reuse_entry && pinned[c] {
         continue
       }
       if row.intersects(color_bitsets[c]) {
         continue
       }
-      let mut score = 0
-      match aff_map {
-        Some(am) =>
-          for m in color_members[c] {
-            score += am.get(m).unwrap_or(0) * 100
-          }
-        None => ()
-      }
+      let mut score = weights.get(c).unwrap_or(0) * 100
       if c < p_len {
         score += 10
       } else if c < 128 {
@@ -1140,13 +1139,12 @@ fn coalesce_func_locals(
     }
 
     if best_color >= 0 {
-      color_members[best_color].push(l)
       color_bitsets[best_color].add(l)
       assigned[l] = best_color
     } else {
       let c = color_type.length()
       color_type.push(vt)
-      color_members.push([l])
+      pinned.push(false)
       let cbs = LocalBitSet::new(num_words)
       cbs.add(l)
       color_bitsets.push(cbs)
@@ -1252,4 +1250,44 @@ fn coalesce_locals_impl(
 pub fn pass_coalesce_locals(mod : WasmModule) -> WasmModule {
   let (next, _) = pass_coalesce_locals_dirty(mod, None)
   next
+}
+
+///|
+// Run once after inlining and outlining. Bound the dense matrix to 512 KiB
+// per function and avoid repeating this work in the convergence loop.
+fn pass_wide_locals(mod : WasmModule, threshold : UInt32) -> WasmModule {
+  let types = mod.flat_types()
+  let mut changed = false
+  let codes = mod.codes.mapi((i, fb) => {
+    let mut count = def_param_count(mod, i, types)
+    for group in fb.locals {
+      count += group.count
+    }
+    guard count > threshold &&
+      count <= 2048U &&
+      build_func_local_types(mod, i, types) is Some((params, locals)) else {
+      return fb
+    }
+    let next = coalesce_func_locals(fb, params, locals, limit=2048)
+    if physical_equal(next, fb) {
+      return fb
+    }
+    let compact = optimize_func_locals(
+      { ..next, body: peephole_seq(next.body), },
+      params,
+    )
+    if func_body_len(compact) >= func_body_len(fb) {
+      return fb
+    }
+    changed = true
+    compact
+  })
+  if !changed {
+    return mod
+  }
+  let candidate = { ..mod, codes, }
+  validate_module(candidate) catch {
+    _ => return mod
+  }
+  candidate
 }

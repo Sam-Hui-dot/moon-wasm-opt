@@ -370,15 +370,17 @@ fn count_function_operands(
 }
 
 ///|
+// Unknown payloads may contain indices in any space.
+fn can_renumber(mod : WasmModule, allow_metadata : Bool) -> Bool {
+  mod.custom_sections.all(cs => {
+    allow_metadata && cs.name is ("name" | "producers" | "license")
+  })
+}
+
+///|
 /// Fit high-frequency function indices into shorter LEB128 slots.
 fn pack_func_indices(mod : WasmModule, allow_metadata : Bool) -> WasmModule {
-  // Opaque custom sections may contain function indices or code offsets.
-  if mod.codes.length() < 2 ||
-    mod.custom_sections
-    .iter()
-    .any(cs => {
-      !allow_metadata || !(cs.name is ("name" | "producers" | "license"))
-    }) {
+  if mod.codes.length() < 2 || !can_renumber(mod, allow_metadata) {
     return mod
   }
   let imports = mod.imported_func_count()

@@ -2,6 +2,133 @@
 
 The current source version is `0.9.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## W17 fixed results
+
+On 2026-12-16 the Windows x64 native release CLIs for W16 (`d306262`), W17 and Binaryen v133 ran serially on the ten W10 inputs. Each preset had one warm-up followed by three rotating measurements. CLI times include startup and I/O. Deltas compare W17 with v133, including or excluding framed custom sections. [External results](external-corpus.md#w17-外部实测) use the same protocol. The two new applications are separate from the 16-file comparison.
+
+| Input | Preset | W16 B / ms | W17 B / ms | v133 B / ms | Δ B | Δ core B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| moonbit-kernel-wasm.wasm | -O1 | 9,146 / 22.7 | 9,101 / 20.9 | 8,509 / 28.3 | +592 | +556 |
+| moonbit-kernel-wasmgc.wasm | -O1 | 5,645 / 20.0 | 5,625 / 18.4 | 5,667 / 22.4 | -42 | -78 |
+| moonbit-self-cli-wasm.wasm | -O1 | 339,701 / 232.6 | 334,540 / 300.1 | 339,214 / 247.5 | -4,674 | -4,724 |
+| moonbit-self-lib-wasmgc.wasm | -O1 | 171,458 / 137.3 | 169,927 / 189.0 | 174,119 / 151.1 | -4,192 | -4,242 |
+| moon-tla-wasm.wasm | -O1 | 665,445 / 450.5 | 648,070 / 613.9 | 688,606 / 556.2 | -40,536 | -40,581 |
+| moon-tla-wasm-gc.wasm | -O1 | 298,684 / 214.6 | 295,364 / 236.8 | 302,058 / 206.6 | -6,694 | -6,743 |
+| moon-zk-wasm.wasm | -O1 | 441,850 / 222.7 | 433,648 / 352.1 | 445,573 / 294.3 | -11,925 | -11,969 |
+| moon-zk-wasm-gc.wasm | -O1 | 18,094 / 21.9 | 17,959 / 23.7 | 17,968 / 26.5 | -9 | -57 |
+| moon-pprof-wasm.wasm | -O1 | 517,164 / 287.1 | 511,475 / 322.5 | 521,731 / 308.9 | -10,256 | -10,303 |
+| moon-pprof-wasm-gc.wasm | -O1 | 148,621 / 162.7 | 148,115 / 148.9 | 164,492 / 170.2 | -16,377 | -16,428 |
+| moonbit-kernel-wasm.wasm | -O2 | 7,679 / 32.1 | 7,679 / 34.9 | 7,106 / 70.5 | +573 | +644 |
+| moonbit-kernel-wasmgc.wasm | -O2 | 4,471 / 30.1 | 4,471 / 28.3 | 4,282 / 49.5 | +189 | +260 |
+| moonbit-self-cli-wasm.wasm | -O2 | 311,695 / 517.7 | 311,695 / 474.6 | 314,985 / 738.1 | -3,290 | -3,219 |
+| moonbit-self-lib-wasmgc.wasm | -O2 | 153,727 / 373.5 | 153,727 / 337.4 | 154,365 / 535.1 | -638 | -567 |
+| moon-tla-wasm.wasm | -O2 | 620,871 / 1,181.0 | 617,970 / 1,179.5 | 636,485 / 1,495.2 | -18,515 | -18,442 |
+| moon-tla-wasm-gc.wasm | -O2 | 274,503 / 690.4 | 273,476 / 691.6 | 274,549 / 1,013.5 | -1,073 | -1,000 |
+| moon-zk-wasm.wasm | -O2 | 408,698 / 506.2 | 408,698 / 547.4 | 414,762 / 846.3 | -6,064 | -5,991 |
+| moon-zk-wasm-gc.wasm | -O2 | 15,282 / 44.4 | 15,282 / 49.5 | 15,092 / 108.6 | +190 | +263 |
+| moon-pprof-wasm.wasm | -O2 | 476,879 / 892.3 | 476,879 / 829.2 | 478,382 / 1,426.3 | -1,503 | -1,430 |
+| moon-pprof-wasm-gc.wasm | -O2 | 135,936 / 334.5 | 135,936 / 330.1 | 149,127 / 1,174.4 | -13,191 | -13,118 |
+| moonbit-kernel-wasm.wasm | -Oz | 7,466 / 52.4 | 7,430 / 49.0 | 6,928 / 86.9 | +502 | +573 |
+| moonbit-kernel-wasmgc.wasm | -Oz | 4,388 / 28.5 | 4,374 / 30.9 | 4,180 / 50.2 | +194 | +265 |
+| moonbit-self-cli-wasm.wasm | -Oz | 281,794 / 1,625.7 | 280,353 / 1,399.9 | 287,204 / 1,008.1 | -6,851 | -6,780 |
+| moonbit-self-lib-wasmgc.wasm | -Oz | 146,752 / 724.3 | 146,534 / 886.8 | 150,256 / 686.1 | -3,722 | -3,651 |
+| moon-tla-wasm.wasm | -Oz | 560,923 / 3,099.2 | 554,921 / 3,306.5 | 593,526 / 2,325.9 | -38,605 | -38,532 |
+| moon-tla-wasm-gc.wasm | -Oz | 260,395 / 1,111.7 | 258,971 / 1,255.2 | 267,744 / 1,595.5 | -8,773 | -8,700 |
+| moon-zk-wasm.wasm | -Oz | 358,142 / 1,360.5 | 356,380 / 1,557.9 | 381,247 / 984.0 | -24,867 | -24,794 |
+| moon-zk-wasm-gc.wasm | -Oz | 14,731 / 82.9 | 14,676 / 89.0 | 14,814 / 168.3 | -138 | -65 |
+| moon-pprof-wasm.wasm | -Oz | 431,912 / 1,900.3 | 429,511 / 2,051.1 | 443,862 / 1,416.2 | -14,351 | -14,278 |
+| moon-pprof-wasm-gc.wasm | -Oz | 129,150 / 675.2 | 128,831 / 638.1 | 144,477 / 1,550.2 | -15,646 | -15,573 |
+
+The root package imports only MoonBit core. The CLI retains its existing async dependency. Import pruning assumes a valid original host with no observable property lookup effects. Missing imports can cease to fail at link time. The import pass remaps all five spaces, including active segments, addresses, catch tags and name maps. Earlier module rewrites can rebuild names from only module and function names. Opaque retained sections block import pruning and index packing. The O1 guard also suppresses earlier type or function removal. Code offsets in opaque metadata can still change.
+
+The final size guard compares the entire encoded candidate. Late coalescing limits the dense interference matrix to 512 KiB per function. Only size-oriented presets and O1 pool repeated integer literals into private immutable globals. O2 keeps the literals inline. [Large function and section breakdown](external-corpus.md#线性-moon-cel-的大函数)
+
+W17 replayed 5,000 generated modules, 20,000 optimizations and 500 WAT round-trips. All passed three validators and 328,000 runtime comparisons. The static oracle agreed on 6,031 binaries. The interpreter passed 58,007 assertions with 70 legacy EH skips and zero failures, plus 69 real calls and 8,640 synthetic calls. Component checks accepted four and rejected ten. Node smoke-tested the four web fixtures. The browser and full WAT suite results below are historical.
+
+## W17 V8 runtime
+
+The [runtime benchmark](../demo/benchmark_runtime.mjs) ran on Windows x64, Intel Core Ultra 9 275HX, Node 24.14.1, V8 13.6.233.17-node.44. Build `moon build --target native --release cmd/main`, put Binaryen v133 on PATH and stage the [pinned applications](external-corpus.md). Run `node demo/benchmark_runtime.mjs > demo/out/runtime.json`. The optional first argument replaces `demo/out/w11-external`. Additional arguments select workloads by the names below. The JSON records input and output digests, the CLI digest, every measured sample and the medians.
+
+- CLI wall time includes process startup and file I/O. The six optimizations start from the same original, with one warm-up and three measured runs rotating the first variant. Every output must match its warm-up hash and reproduce a batch of original results. a3dfm keeps its license. The Binaryen flags are `--all-features --disable-custom-descriptors --disable-compact-imports`. These CLI samples are independent of the three-tool corpus run.
+- Cold time covers async `WebAssembly.compile` plus `WebAssembly.instantiate` in a fresh Node process for each observation. One discarded cycle precedes seven rotating cycles. Process startup, file reads, host setup and the result check are outside the timer. The first workload result must match the original after every instantiation. V8 may defer compilation to first use.
+- Hot time covers one batch on a reused instance. Seven warm-up cycles precede fourteen measured cycles rotating all seven variants. Results are compared item by item after each batch. JS calls, callbacks and copying returned data are included. The two CEL targets run eight sweeps of five arena cases at five iterations each. mooncalc runs 32 sets of SUM, reset and incremental edit with JS string builtins. a3dfm runs 32 reset/spawn/digest/query sequences. moonflac decodes the stereo frame 256 times including every PCM callback. The linear and GC kernels execute 512 calls of `sum_weighted` and `gc_point_score` respectively, cycling through 4096–4127.
+- Medians are per workload. Batch sizes and host costs differ, so adding hot times would give an arbitrary workload mix. The runtime checks cover the specified calls. Separate corpus checks also test malformed inputs and exported function identity.
+
+| Workload | Variant | Bytes | CLI ms | Cold ms | Hot batch ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| moon-cel-gc | original | 484,793 | — | 4.026 | 6.646 |
+| moon-cel-gc | moon-O1 | 385,164 | 753.4 | 3.125 | 6.014 |
+| moon-cel-gc | v133-O1 | 406,487 | 319.7 | 3.702 | 6.221 |
+| moon-cel-gc | moon-O2 | 368,882 | 1,608.9 | 2.786 | 5.444 |
+| moon-cel-gc | v133-O2 | 382,007 | 1,785.6 | 3.669 | 5.069 |
+| moon-cel-gc | moon-Oz | 348,357 | 3,268.8 | 2.922 | 5.709 |
+| moon-cel-gc | v133-Oz | 369,173 | 2,591.6 | 3.509 | 5.470 |
+| moon-cel-linear | original | 647,344 | — | 1.807 | 9.770 |
+| moon-cel-linear | moon-O1 | 508,118 | 704.1 | 1.596 | 8.932 |
+| moon-cel-linear | v133-O1 | 519,163 | 494.3 | 1.678 | 8.641 |
+| moon-cel-linear | moon-O2 | 492,273 | 1,336.5 | 1.603 | 8.167 |
+| moon-cel-linear | v133-O2 | 498,732 | 2,312.7 | 1.508 | 8.180 |
+| moon-cel-linear | moon-Oz | 458,964 | 2,836.8 | 1.528 | 8.193 |
+| moon-cel-linear | v133-Oz | 454,582 | 4,076.0 | 1.482 | 8.000 |
+| mooncalc | original | 737,603 | — | 8.643 | 3.177 |
+| mooncalc | moon-O1 | 618,812 | 976.0 | 8.327 | 2.787 |
+| mooncalc | v133-O1 | 635,156 | 586.6 | 7.656 | 2.821 |
+| mooncalc | moon-O2 | 589,292 | 2,888.4 | 6.877 | 2.497 |
+| mooncalc | v133-O2 | 597,462 | 1,931.5 | 6.800 | 2.357 |
+| mooncalc | moon-Oz | 568,037 | 5,816.8 | 7.328 | 2.407 |
+| mooncalc | v133-Oz | 580,829 | 2,579.5 | 8.129 | 2.500 |
+| a3dfm | original | 413,980 | — | 2.086 | 2.222 |
+| a3dfm | moon-O1 | 311,472 | 297.6 | 1.955 | 2.012 |
+| a3dfm | v133-O1 | 309,371 | 252.1 | 1.802 | 1.913 |
+| a3dfm | moon-O2 | 290,923 | 650.1 | 1.726 | 1.680 |
+| a3dfm | v133-O2 | 293,911 | 1,429.9 | 1.813 | 1.720 |
+| a3dfm | moon-Oz | 258,682 | 2,445.8 | 1.875 | 2.012 |
+| a3dfm | v133-Oz | 282,505 | 2,039.9 | 1.620 | 1.726 |
+| moonflac | original | 66,766 | — | 0.745 | 2.412 |
+| moonflac | moon-O1 | 59,752 | 47.1 | 0.736 | 2.361 |
+| moonflac | v133-O1 | 60,100 | 61.5 | 0.704 | 2.201 |
+| moonflac | moon-O2 | 54,747 | 109.9 | 0.614 | 2.245 |
+| moonflac | v133-O2 | 53,364 | 293.8 | 0.699 | 2.261 |
+| moonflac | moon-Oz | 51,551 | 197.5 | 0.667 | 2.250 |
+| moonflac | v133-Oz | 51,690 | 373.5 | 0.595 | 2.196 |
+| kernel-wasm | original | 10,285 | — | 0.522 | 3.147 |
+| kernel-wasm | moon-O1 | 9,101 | 24.5 | 0.459 | 3.131 |
+| kernel-wasm | v133-O1 | 8,509 | 32.5 | 0.486 | 3.090 |
+| kernel-wasm | moon-O2 | 7,679 | 38.0 | 0.427 | 3.163 |
+| kernel-wasm | v133-O2 | 7,106 | 72.2 | 0.404 | 3.091 |
+| kernel-wasm | moon-Oz | 7,430 | 48.1 | 0.439 | 3.130 |
+| kernel-wasm | v133-Oz | 6,928 | 83.8 | 0.409 | 4.463 |
+| kernel-wasmgc | original | 5,988 | — | 0.450 | 29.653 |
+| kernel-wasmgc | moon-O1 | 5,625 | 24.6 | 0.518 | 32.142 |
+| kernel-wasmgc | v133-O1 | 5,667 | 32.7 | 0.416 | 29.190 |
+| kernel-wasmgc | moon-O2 | 4,471 | 31.8 | 0.445 | 29.946 |
+| kernel-wasmgc | v133-O2 | 4,282 | 55.1 | 0.524 | 28.715 |
+| kernel-wasmgc | moon-Oz | 4,374 | 40.8 | 0.412 | 30.892 |
+| kernel-wasmgc | v133-Oz | 4,180 | 59.9 | 0.407 | 29.654 |
+
+### W17 runtime diagnosis
+
+The original seven-way rotation is retained above. On `-O2`, moon-cel GC was 7.4% slower than v133 despite a 24.1% faster cold start. mooncalc was 5.9% slower, the linear kernel 2.3% slower and the GC kernel 4.3% slower. Linear CEL, a3dfm and moonflac were 0.2%, 2.3% and 0.7% faster. The first and last seven measured batches of mooncalc had medians of 3.363 and 2.331 ms for W17 versus 2.847 and 2.233 ms for v133. Timing still drifted after warm-up. The largest hot deficit outside `-O2` was a3dfm at `-Oz` (2.012 vs 1.726 ms).
+
+A separate diagnostic reused the frozen `-O2` outputs, alternating W17 and v133 for 28 warm-up and 28 timed batches of the same sizes. Below are paired medians in ms, W17 / v133. Each column starts a separate Node process. Timing variation between processes is large, especially for the kernels.
+
+| Workload | Default V8 | `--liftoff-only` | `--no-liftoff` |
+| --- | ---: | ---: | ---: |
+| moon-cel-gc | 2.906 / 2.893 | 5.533 / 5.317 | 2.280 / 2.135 |
+| mooncalc | 2.392 / 2.182 | 5.282 / 4.809 | 1.807 / 1.653 |
+| kernel-wasm | 4.077 / 3.835 | 12.508 / 9.904 | 5.804 / 2.938 |
+| kernel-wasmgc | 19.580 / 18.331 | 21.762 / 22.287 | 17.448 / 17.146 |
+
+A further split ran the original and both outputs for 30 warm-up and 30 measured rotations, checking the entire batch. With 64 calls per CEL case, W17 / v133 medians for IDs 0 through 4 were 4.588 / 4.531, 3.218 / 3.282, 4.041 / 4.298, 2.081 / 2.074 and 3.099 / 2.972 ms. The largest observed lead for v133 in that split was case 4. With 128 calls to SUM, mooncalc took 1.676 / 1.657 ms. With 128 reset/edit pairs it took 5.443 / 5.560 ms. The combined mooncalc gap did not persist uniformly when the operations were isolated.
+
+CPU sampling via Node's inspector (200 µs requested interval) and `wasm-tools print` locate the following differences. They identify hot paths and plausible costs. They do not isolate a single causal pass.
+
+- CEL execution is sensitive to warm-up and inlining. The default longer run narrowed the gap to 0.4%. W17 spends time across functions 42, 4 and 161, while v133's hottest function 39 has 67 loops and 1,550 static calls. Direct index matching would compare different bodies.
+- The largest mooncalc Wasm sample counts were in the string slice/copy loops, W17 function 1428 and v133 function 1393. W17 multiplies the length by two and uses a zero initializer with `array.new`. v133 uses a shift and `array.new_default`. Both have two loops and four static calls. The mixed workload gap survives both single-tier runs. There is no evidence that the removed string imports cause a per-call penalty.
+- Linear kernel samples concentrate in function 27 on both sides. W17 calls helper 33 from the fill loop. v133 inlines the capacity check. The GC kernel spends nearly all guest time in functions 5 / 4. W17 retains an extra `struct.new` for the container and reads its fields inside the loop, while v133 keeps the array and length in locals. The gap changes sign with Liftoff alone.
+
+In the independent runtime run mooncalc's CLI was slower at `-O2` (2,888.4 / 1,931.5 ms), while the three-tool rotation measured 1,681.4 / 1,696.9 ms on the same output hashes. This reversal limits timing conclusions across runs. For all 16 original files the three-tool sums were 4,532.1 / 3,843.0 ms at `-O1`, 9,731.4 / 15,254.6 ms at `-O2` and 22,516.2 / 20,461.0 ms at `-Oz`.
+
 ## Sprint W16 same-host measurements
 
 On 2026-12-15 the Windows x64 native release builds of W15 (`9058f54`), W16 and Binaryen v133 processed the same pinned files. Each tool warmed up once per file and preset. Serial runs rotated the first tool five times on the [fixed set](../demo/benchmark_rotating.py) and three times on the [external set](external-corpus.md#同机结果). Times sum unrounded per-file medians including startup and I/O. Validation and probes ran outside timing. Binaryen used `--all-features --disable-custom-descriptors --disable-compact-imports`. Differences are W16 minus v133. Wins count complete files. Core excludes all Custom sections with their framing on both sides.

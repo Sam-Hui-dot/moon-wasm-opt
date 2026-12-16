@@ -160,6 +160,9 @@ fn unique_function_type_sizes(mod : WasmModule) -> Array[Int32] {
 
 ///|
 fn pass_pack_type_indices(mod : WasmModule) -> WasmModule {
+  if !can_renumber(mod, true) {
+    return mod
+  }
   let ntypes = mod.total_type_count().reinterpret_as_int()
   if ntypes <= 64 {
     return mod

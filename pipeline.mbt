@@ -89,7 +89,7 @@ pub fn opt_config(
         enable_wasmgc: true,
         enable_simplify_cfg: true,
         enable_liveness: true,
-        enable_coalesce: enable_coalesce.unwrap_or(false),
+        enable_coalesce: enable_coalesce.unwrap_or(true),
         enable_locals: true,
         enable_module_dce: true,
         enable_icf: true,
@@ -250,6 +250,21 @@ pub fn optimize_bytes(
   config~ : OptConfig = opt_config(),
 ) -> (Bytes, OptReport) raise WasmError {
   let initial = decode_module(bytes)
+  // Protect existing type indices throughout the metadata-preserving
+  // preset, including earlier passes that could remove an entire group.
+  let config = if config.level == O1 &&
+    !config.strip_custom &&
+    !can_renumber(initial, true) {
+    {
+      ..config,
+      enable_module_dce: false,
+      enable_dedup_types: false,
+      enable_dae: false,
+      enable_icf: false,
+    }
+  } else {
+    config
+  }
   let before_bytes = bytes.length()
   let before_funcs = initial.codes.length()
   let before_types = initial.total_type_count().reinterpret_as_int()
@@ -567,7 +582,7 @@ pub fn optimize_bytes(
         }
       }
     }
-    if config.enable_coalesce {
+    if config.enable_coalesce && config.level != O1 {
       if run_dirty_pass("coalesce-locals", round, 7, pass_coalesce_locals_dirty) {
         any_change = true
         if config.enable_peephole {
@@ -807,6 +822,7 @@ pub fn optimize_bytes(
     }
   }
   if config.enable_module_dce {
+    keep_smaller("unused-imports", pass_unused_imports)
     keep_smaller("pack-func-indices", m => {
       pack_func_indices(m, config.level == O1)
     })
@@ -823,6 +839,16 @@ pub fn optimize_bytes(
     keep_smaller("forward-integer-operands", m => {
       pass_forward_operands(m, structured=true, arithmetic=true)
     })
+  }
+  if config.enable_locals && config.enable_liveness && config.enable_coalesce {
+    // O1 skips the round coalescer. Only visit functions spilling
+    // beyond one-byte slots. Other presets already handled up to 512.
+    keep_smaller("wide-locals", m => {
+      pass_wide_locals(m, if config.level == O1 { 128U } else { 512U })
+    })
+  }
+  if config.enable_const_globals && !prefer_speed {
+    keep_smaller("pool-integers", pass_pool_integers)
   }
   let final_bytes = if passes.is_empty() { bytes } else { encode_module(cur) }
   let after_bytes = final_bytes.length()

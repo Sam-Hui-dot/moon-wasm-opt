@@ -1,6 +1,12 @@
 # moon-wasm-opt · 12 月验收评审导览
 
-**0.9.0** 已在 Mooncakes 正式发布。下列 W16 结果基于仓库源码，新功能尚未发布。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+**0.9.0** 已在 Mooncakes 正式发布。下列 W17 结果基于仓库源码，新功能尚未发布。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+
+## 30 秒本地验收
+
+在仓库根目录执行 `python3 demo/quickstart_verify.py`，Windows 也可用 `python demo/quickstart_verify.py`。准备 Python 3、Node.js 24 和包含 `moonrun` 的 MoonBit 工具链，首次安装先同步 CLI 依赖。脚本仅用 Python 标准库，不需要 C 编译器、Binaryen 或 wasm-tools。
+
+[脚本](../demo/quickstart_verify.py)先检查根库并构建 Wasm CLI。两个固定 kernel 均须匹配 SHA-256，`verify-equiv` 三档均返回 fib(10) = 55。`-Oz` 的独立输出须更小、通过 MoonBit 和 V8 校验，并在 V8 中逐项复核 4 个输入。最后一行应为 `PASS  2 pinned kernels` 加耗时。Windows 本次缓存构建共 2.07 秒，冷构建与安装依赖可能超过 30 秒。完整回归见第 3 分钟。
 
 ## 第 1 分钟 · 核对实现与规范覆盖
 
@@ -13,8 +19,8 @@
 | 核验项 | 实测结果 |
 | --- | --- |
 | [静态验证](../demo/verify_validate.py) 对照 wasm-tools 1.264.0 | **6,031 / 6,031 一致**。接受 2,555，拒绝 2,764 个 invalid 和 712 个二进制 malformed |
-| [WAT 往返](../demo/verify_wat.py) | 二进制 → WAT → 二进制通过 **2,555** 个，打印文本也通过 `wasm-tools parse` |
-| WAT 直解与负例 | 直接解析官方原文 **2,453** 个，跳过 5 个旧式异常正例。畸形文本 **1,291 / 1,291** 拒绝，均有行列号 |
+| [WAT 往返](../demo/verify_wat.py)（历史回归） | 二进制 → WAT → 二进制通过 **2,555** 个，打印文本也通过 `wasm-tools parse` |
+| WAT 直解与负例（历史回归） | 直接解析官方原文 **2,453** 个，跳过 5 个旧式异常正例。畸形文本 **1,291 / 1,291** 拒绝，均有行列号 |
 | [解释器](../demo/verify_interp.py) · 检查 266 套，执行 256 套，231 套含可执行断言 | **58,007 通过，70 跳过，0 失败**。其中 58,005 同时符合 spec 和 Node.js，2 条数组与元素段同时越界的断言仅按 spec 判定 |
 | [组件检查](../demo/verify_component.py) | 4 个正例与参考工具一致，10 个负例均返回结构化错误 |
 
@@ -24,33 +30,28 @@
 
 ## 第 2 分钟 · 对照 Binaryen v133
 
-`-O1` 从落后 554,691 B 变为领先 **61,089 B**，去 Custom 后领先 **61,823 B**。16 份比 W15 共缩小 615,780 B。代价是合计耗时从 W15 的 2,008.7 ms 增至 2,809.4 ms，仍比同轮 v133 的 3,248.7 ms 快 13.52%。外部组时间优势为 4.85%，其中 moon-cel GC、MoonLean 和 mooncalc 单项较慢。
+原 16 份样本相对 W16 有 **42 项缩小、6 项持平、0 项变大**。`-O1` 全部缩小，合计再省 82,341 B，代价是本轮优化时间比 v133 多 17.93%。相对 v133，三档合计分别小 143,430、69,520 和 165,525 B。新增的 cutoff 与 MoonJLS 三档均比 v133 大，单列在增量组。
 
-2026-12-15，Windows x64。W15（`9058f54`）、W16、Binaryen v133 的 native release CLI 均从同一原件开始，每工具每输入每档预热一次，串行轮换首个工具，固定组测五次，外部组测三次。时间为逐输入墙钟中位数之和，含启动和文件读写，不含验证和探针。两组合计使用未舍入值。差值均为 W16 相对 v133，负值表示更小或更快。按完整文件判胜负，去 Custom 列从双方文件中扣除全部自定义段及段头。
+2026-12-16，Windows x64。W16（`d306262`）、W17 与 Binaryen v133 的原生 release CLI 从同一原件独立优化，每组预热一次，轮换顺序串行计时三次。时间为逐文件中位数之和，含启动和读写，不含验证。差值为 W17 减 v133，负值表示更小或更快。去 Custom 差扣除双方自定义段及段头，胜负按完整字节。固定 10 份和原外部 6 份组成 16 份，增量 2 份单列。
 
-| 档位与输入 | W15 B / ms | W16 B / ms | v133 B / ms | 完整差 B | 去 Custom 差 B | 耗时变化 | 胜 / 负 |
+| 档位与输入 | W16 B / ms | W17 B / ms | v133 B / ms | 完整差 B | 去 Custom 差 B | 耗时变化 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| -O1 · 固定 10 份 | 2,932,204 / 1,051.0 | 2,615,808 / 1,382.1 | 2,667,937 / 1,748.7 | -52,129 | -52,585 | -20.97% | 7 / 3 |
-| -O1 · 外部 6 份 | 2,454,843 / 957.7 | 2,155,459 / 1,427.3 | 2,164,419 / 1,500.0 | -8,960 | -9,238 | -4.85% | 3 / 3 |
-| -O1 · 合计 16 份 | 5,387,047 / 2,008.7 | 4,771,267 / 2,809.4 | 4,832,356 / 3,248.7 | -61,089 | -61,823 | -13.52% | 10 / 6 |
-| -O2 · 固定 10 份 | 2,409,741 / 4,635.0 | 2,409,741 / 4,189.9 | 2,449,135 / 6,550.5 | -39,394 | -38,672 | -36.04% | 7 / 3 |
-| -O2 · 外部 6 份 | 2,021,778 / 4,585.9 | 2,021,778 / 4,353.2 | 2,035,139 / 7,031.9 | -13,361 | -13,049 | -38.09% | 3 / 3 |
-| -O2 · 合计 16 份 | 4,431,519 / 9,220.9 | 4,431,519 / 8,543.1 | 4,484,274 / 13,582.4 | -52,755 | -51,721 | -37.10% | 10 / 6 |
-| -Oz · 固定 10 份 | 2,198,156 / 10,399.3 | 2,195,653 / 9,814.6 | 2,294,238 / 9,009.4 | -98,585 | -97,863 | +8.94% | 8 / 2 |
-| -Oz · 外部 6 份 | 1,915,515 / 9,869.3 | 1,913,446 / 8,962.1 | 1,942,808 / 9,390.1 | -29,362 | -29,050 | -4.56% | 3 / 3 |
-| -Oz · 合计 16 份 | 4,113,671 / 20,268.7 | 4,109,099 / 18,776.7 | 4,237,046 / 18,399.5 | -127,947 | -126,913 | +2.05% | 11 / 5 |
+| -O1 · 合计 16 | 4,771,267 / 3,547.0 | 4,688,926 / 4,532.1 | 4,832,356 / 3,843.0 | -143,430 | -144,164 | +17.93% | 14 / 2 |
+| -O2 · 合计 16 | 4,431,519 / 9,809.9 | 4,414,754 / 9,731.4 | 4,484,274 / 15,254.6 | -69,520 | -68,486 | -36.21% | 11 / 5 |
+| -Oz · 合计 16 | 4,109,099 / 21,858.8 | 4,071,521 / 22,516.2 | 4,237,046 / 20,461.0 | -165,525 | -164,491 | +10.04% | 13 / 3 |
 
-`-O2` 的 16 份 SHA-256 与 W15 全部一致。`-Oz` 七份线性模块合计减少 4,572 B，九份 GC 模块哈希不变。两组合计比 v133 小 127,947 B，优化耗时多 2.05%。线性 moon-cel 的 Code 段差距从 18,848 B 降至 18,163 B，完整文件仍大 19,512 B。留出 moonflac 在管线定型后复测。`-O1` 比 W15 少 3,395 B，仍比 v133 多 165 B，扣除 Custom 后多 125 B。`-O2` 和 `-Oz` 全文件分别多 1,383 B 和 170 B。 [固定组分段与逐项数据](known-gaps.md#sprint-w16-same-host-measurements) · [外部组与留出数据](external-corpus.md#同机结果)
+线性 moon-cel 的 `-Oz` Code 差从 +18,163 缩到 +1,683 B，完整文件仍大 4,382 B。`-O2` 的 MoonLean、mooncalc 导入段分别还多 19 和 43 B。管线冻结后复测留出的 moonflac，三档相对 v133 分别为 −348、+1,383 和 −139 B。
 
-固定组 90/90、外部组 54/54 份输出通过 MoonBit、V8 和 wasm-tools 1.264.0 验证。W16 和 W15 的行为探针各 48/48，v133 为固定 24/30、外部 18/18。两个 kernel 在 v133 三档下都丢失了导出函数的独立身份，数值调用和 NaN 检查通过。
+固定组 90/90、外部八份 72/72 个输出通过 MoonBit、V8 和 wasm-tools 1.264.0。W17 与 W16 各 54/54 项行为探针一致，v133 为 48/54。两个 kernel 在 v133 的三档下均丢失独立导出函数身份，数值和 NaN 检查通过。 [七组 V8 应用与内核实测](known-gaps.md#w17-v8-runtime) · [八份外部样本](external-corpus.md#w17-外部实测)
 
 **未覆盖项与差距**
 
-- `-O1` 保持单轮、关闭外提。固定组仍有线性 kernel、自举 CLI 和 GC zk 三份较大，外部组仍有线性 moon-cel、a3dfm 和 moonflac 三份较大。速度结论仅适用于本次轮换计时。
+- `-O1` 原 16 份中线性 kernel 和 a3dfm 仍比 v133 大 592 B 和 2,101 B。
+- `-O2` 热执行中 moon-cel GC、mooncalc、线性和 GC kernel 分别比 v133 慢 7.4%、5.9%、2.3% 和 4.3%。计时取决于预热、主机负载和 V8 版本。
 - 原 78 套的宿主导入、注册链接和 `anyref` 参数共 1,448 条跳过已清零。[剩余 70 条](known-gaps.md#reference-interpreter)均因 wasm-tools 无法转换旧版异常模块，分别是 `rethrow` 12 条、`throw` 7 条、`try_catch` 31 条、`try_delegate` 20 条。另有 4 条模块指令超出 V8 容量限制，单列在报告中，不计入断言。
 - 组件检查[尚未覆盖](known-gaps.md#component-model)完整子类型、资源生命周期和组件执行。
 
-W16 本地通过 `moon fmt --check`、四目标 `check` 和 `test --deny-warn`。wasm、wasm-gc、js 各 162/162，native 163/163，额外一项使用原生文件接口读取仓库内的三个真实模块。
+W17 本地通过 `moon fmt --check`、四目标 `check` 和 `test --deny-warn`。wasm、wasm-gc、js 各 167/167，native 168/168，额外一项使用原生文件接口读取仓库内的三个真实模块。
 
 ## 第 3 分钟 · 本地复现命令
 
@@ -71,7 +72,7 @@ moon run --target native cmd/main -- verify-equiv demo/fixtures/moonbit-kernel-w
 moon test --target native --deny-warn cmd/main/equiv_wbtest.mbt
 ```
 
-外部核验另需 Python、Node.js 24、wasm-tools 1.264.0 和 wasm-opt v133。在 `.spec-oracle` 中用 Git 检出上述 spec 提交。下方基线路径指向由 `9058f54` 构建的原生 release CLI。最后一条命令会补齐并校验外部输入，复跑需换用新的报告文件名。
+外部核验另需 Python、Node.js 24、wasm-tools 1.264.0 和 wasm-opt v133。在 `.spec-oracle` 中用 Git 检出上述 spec 提交。下方基线路径指向由 `d306262` 构建的原生 release CLI。外部样本脚本会补齐并校验输入，复跑需换用新的报告文件名。
 
 ```powershell
 moon build --target native --release --deny-warn cmd/main
@@ -81,10 +82,13 @@ python demo/verify_interp.py --spec-dir .spec-oracle
 python demo/verify_component.py
 # CI 仍覆盖 266 套，合成样本缩至每类 10 个
 python demo/verify_interp.py --spec-dir .spec-oracle --cases-per-profile 10 --jobs 4
-python demo/verify_external.py --download --baseline-cli /path/to/w15/main --repeat 3 --out demo/out/judging-external.json
+python demo/verify_property.py
+python demo/build_web.py
+python demo/verify_external.py --community --download --baseline-cli /path/to/w16/main --repeat 3 --out demo/out/judging-external.json
+node demo/benchmark_runtime.mjs > demo/out/judging-runtime.json
 ```
 
-固定组复验需备齐[哈希清单](../demo/w10-inputs.json)中的原件及[运行夹具](../README.md#3-本地测试与对拍)，使用 [verify_corpus.py](../demo/verify_corpus.py) 校验、[benchmark_rotating.py](../demo/benchmark_rotating.py) 轮换计时。[外部组复现说明](external-corpus.md#复现)列出六份原件哈希和基线参数。
+[固定组的三档轮换命令](../README.md#3-本地测试与对拍)以 W16 为基线，每档测三轮。固定组复验需备齐[哈希清单](../demo/w10-inputs.json)中的原件及[运行夹具](../README.md#3-本地测试与对拍)，使用 [verify_corpus.py](../demo/verify_corpus.py) 校验、[benchmark_rotating.py](../demo/benchmark_rotating.py) 轮换计时。[外部组复现说明](external-corpus.md#复现)列出原六份哈希，另见[社区增量组](external-corpus.md#社区增量组)。
 
 [GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml) · [CI 配置](../.github/workflows/ci.yml) · [GitHub Pages Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) · [Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) · [0.9.0 发版回执](release-verification.json)
 

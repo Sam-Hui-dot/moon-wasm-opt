@@ -307,7 +307,8 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
     }
   }
 
-  // Preserve all imported functions and imported globals (host ABI boundary)
+  // Keep import prefixes stable during convergence. The final import pass
+  // computes liveness across all five spaces together.
   for i in 0U..<imp_funcs {
     live_funcs[i] = true
   }

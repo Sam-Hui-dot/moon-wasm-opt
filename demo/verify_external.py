@@ -1,4 +1,4 @@
-"""Opt-in five-author application comparison. Network access requires --download."""
+"""Opt-in application comparison with an optional W17 community extension. Network access requires --download."""
 
 import argparse
 import hashlib
@@ -29,6 +29,12 @@ DEFAULT_DIR = OUT / "w11-external"
 # Pinned source archives and independently pinned release binaries. The
 # package path is also the only build target executed in each source tree.
 BUILDS = {
+    "recalc.wasm": ("shine-gengar/cutoff", "a075780a54f15923e85396597aab75f2c1c031df",
+                    "5add7f4f612396c9592a107dc8373f516b6456c0a3f3fb8b72cae0ed6afee5af",
+                    "wasm-gc", "examples/recalc", "examples/recalc/recalc.wasm"),
+    "moonjls.wasm": ("SUNhuixin-2007/MoonJLS", "8bc9e747cccb3aaebd0026f54f42953727883225",
+                     "5d6d564c7acdf2308bd610aa6adcbd6bcde7928ca0009d09dee4f994023281f6",
+                     "wasm-gc", "cmd/demo", "cmd/demo/demo.wasm"),
     "engine.wasm": ("asdshuaishuai/a3dfm", "0f2948793f56a16239d8689b77dd8ccbfd12018a",
                     "c8235b3a4a371d88683262ab0f9eacf2b0cc31611a23ebefcc2f419a5670afae",
                     "wasm", "packages/wasm", "packages/wasm/wasm.wasm"),
@@ -46,6 +52,11 @@ SHA256.update({
     "web.wasm": "d90ab2c28be51a3abfe5f730e9229932f48991e3617509ebf43e99c67cd3a529",
     "browser.wasm": "84a5994aea8c4e9a4d245d031c1855f2e72813a2bcb40595618372fab4b44202",
 })
+
+COMMUNITY = {
+    "recalc.wasm": "8a8b819f9d250ddd76c20b8645e10c09510f869eb201ed0cb7d4ceffbca42916",
+    "moonjls.wasm": "0a52ef136f7526769b0cf54e40981fdd7649fcdaa75d2bf32c9251b884880e61",
+}
 
 NOTICE = r"""
 import {readFileSync,writeFileSync} from "node:fs";
@@ -223,9 +234,31 @@ report(mod, {full,short});
 """
 
 
-def fetch_inputs(folder, download):
+CONSOLE = HEADER + r"""
+const mod = new WebAssembly.Module(bytes);
+let stdout = "";
+const host = {spectest: {print_char(c) { stdout += String.fromCodePoint(c); }}};
+new WebAssembly.Instance(mod, host).exports._start();
+"""
+
+RECALC = CONSOLE + r"""
+assert.match(stdout, /\b1251\b[\s\S]*after B2 = 40[\s\S]*\b10215\b/);
+assert.match(stdout, /visited=4  recomputed=2  skipped=2  changed=1/);
+assert.equal(stdout.match(/#CYCLE!/g)?.length, 3);
+assert.ok(stdout.includes("SUM(A1:B1) = 30"));
+report(mod, stdout);
+"""
+
+MOONJLS = CONSOLE + r"""
+assert.ok(stdout.includes("lossless bytes: 272, exact pixels: true"));
+assert.ok(stdout.includes("NEAR=3 bytes: 154, maximum absolute sample error: 3"));
+report(mod, stdout);
+"""
+
+
+def fetch_inputs(folder, download, community=False):
     sources = []
-    for name, expected in SHA256.items():
+    for name, expected in (SHA256 | COMMUNITY if community else SHA256).items():
         path = folder / name
         if path.is_file():
             data = path.read_bytes()
@@ -275,7 +308,7 @@ def breakdown(cli, path):
 
 def compare(cli, baseline, binaryen, flags, source, tmp, repeat):
     probe = {"playground.wasm": LEAN, "engine.wasm": A3DFM, "web.wasm": CALC,
-             "browser.wasm": FLAC}.get(source.name, CEL)
+             "browser.wasm": FLAC, "recalc.wasm": RECALC, "moonjls.wasm": MOONJLS}.get(source.name, CEL)
     before = verify(cli, source, probe)
     original = breakdown(cli, source)
     keep = ["--keep-custom"] if source.name == "engine.wasm" else []
@@ -325,6 +358,7 @@ def main():
     parser.add_argument("--inputs", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--download", action="store_true", help="Fetch missing inputs and require pinned hashes")
     parser.add_argument("--out", type=Path, default=OUT / "w12-external.json")
+    parser.add_argument("--community", action="store_true", help="Include cutoff and MoonJLS in addition to the original six")
     parser.add_argument("--baseline-cli", type=Path)
     parser.add_argument("--repeat", type=int, default=3)
     args = parser.parse_args()
@@ -344,13 +378,13 @@ def main():
         parser.error(f"expected wasm-tools 1.264.0, found {tools}")
     if args.baseline_cli and not args.baseline_cli.is_file():
         parser.error("missing baseline CLI")
-    inputs = fetch_inputs(args.inputs, args.download)
+    inputs = fetch_inputs(args.inputs, args.download, args.community)
     flags = binaryen_feature_flags(binaryen)
     rows = []
     report = {
-        "sources": URLS, "sha256": SHA256,
+        "sources": {p.name: URLS[p.name] for p in inputs}, "sha256": SHA256 | COMMUNITY if args.community else SHA256,
         "node": run("node", "--version"), "wasm_tools": tools,
-        "builds": BUILDS, "inputs": {}, "repeat": args.repeat, "warmups": 1,
+        "builds": {p.name: BUILDS[p.name] for p in inputs if p.name in BUILDS}, "inputs": {}, "repeat": args.repeat, "warmups": 1,
         "keep_custom": ["engine.wasm"], "validators": ["moon", "wasm-tools", "V8"],
         "binaryen": version, "binaryen_flags": flags,
         "cli_sha256": hashlib.sha256(Path(cli).read_bytes()).hexdigest(), "rows": rows,

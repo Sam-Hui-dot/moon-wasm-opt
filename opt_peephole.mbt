@@ -441,36 +441,118 @@ fn without_pure_result(body : Array[Instr]) -> Array[Instr]? {
 }
 
 ///|
-fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
+// Only unsigned division and remainder have the shift/mask semantics.
+// Use the unsigned bit pattern so the top-bit powers are included.
+fn reduce_integer_power(
+  out : Array[Instr],
+  op : Byte,
+  context : (WasmModule, Array[SubType])?,
+) -> Bool {
+  let n = out.length()
+  let wide = op >= b'\x7e'
+  let mul = op == b'\x6c' || op == b'\x7e'
+  let mut pos = n - 2
+  if mul && !(out[pos] is (I32Const(_) | I64Const(_))) {
+    // A left constant can move past the right expression. Only discard a
+    // proven non-trapping expression, even for multiplication by zero.
+    let start = match context {
+      Some((mod, types)) => stack_value_start(out, n - 1, mod, types)
+      None => pure_stack_value_start(out, n - 1)
+    }
+    pos = start - 1
+    if pos < 0 {
+      return false
+    }
+  }
+  let bits = match out[pos] {
+    I32Const(x) if !wide => x.reinterpret_as_uint().to_uint64()
+    I64Const(x) if wide => x.reinterpret_as_uint64()
+    _ => return false
+  }
+  if bits == 0UL {
+    if !mul {
+      return false
+    }
+    let start = if pos == n - 2 {
+      pure_stack_value_start(out, pos)
+    } else if pure_stack_value_start(out, n - 1) != pos + 1 {
+      return false
+    } else {
+      pos
+    }
+    if start < 0 {
+      return false
+    }
+    let zero = out[pos]
+    out.truncate(start)
+    out.push(zero)
+    return true
+  }
+  if (bits & (bits - 1UL)) != 0UL {
+    return false
+  }
+  for i in pos..<(n - 2) {
+    out[i] = out[i + 1]
+  }
+  out.truncate(n - 2)
+  let rem = op == b'\x70' || op == b'\x82'
+  if bits == 1UL && !rem {
+    return true
+  }
+  let value = if rem { bits - 1UL } else { bits.ctz().to_uint64() }
+  out.push(
+    if wide {
+      I64Const(value.reinterpret_as_int64())
+    } else {
+      I32Const(value.to_int())
+    },
+  )
+  let code : Byte = match op {
+    b'\x6c' => b'\x74'
+    b'\x7e' => b'\x86'
+    b'\x6e' => b'\x76'
+    b'\x80' => b'\x88'
+    b'\x70' => b'\x71'
+    _ => b'\x83'
+  }
+  out.push(NumOp(code))
+  true
+}
+
+///|
+fn peephole_seq(
+  instrs : Array[Instr],
+  context~ : (WasmModule, Array[SubType])? = None,
+) -> Array[Instr] {
   // Recursively optimize nested blocks first
   let staged : Array[Instr] = []
   let mut child_changed = false
   for ins in instrs {
     match ins {
       Block(bt, b) => {
-        let nb = peephole_seq(b)
+        let nb = peephole_seq(b, context~)
         if !physical_equal(nb, b) {
           child_changed = true
         }
         staged.push(Block(bt, nb))
       }
       Loop(bt, b) => {
-        let nb = peephole_seq(b)
+        let nb = peephole_seq(b, context~)
         if !physical_equal(nb, b) {
           child_changed = true
         }
         staged.push(Loop(bt, nb))
       }
       If(bt, t, e) => {
-        let nt = peephole_seq(t)
-        let ne = peephole_seq(e)
+        let nt = peephole_seq(t, context~)
+        let ne = peephole_seq(e, context~)
         if !physical_equal(nt, t) || !physical_equal(ne, e) {
           child_changed = true
         }
         staged.push(If(bt, nt, ne))
       }
       TryTable(bt, c, b) => {
-        let nb = peephole_seq(b)
+        let nb = peephole_seq(b, context~)
         if !physical_equal(nb, b) {
           child_changed = true
         }
@@ -564,6 +646,13 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
       }
       // 2-instruction window: unary folds, algebraic identities, local/branch/WasmGC peepholes
       if n >= 2 {
+        if out[n - 1] is NumOp(op) &&
+          op is (b'\x6c' | b'\x6e' | b'\x70' | b'\x7e' | b'\x80' | b'\x82') &&
+          reduce_integer_power(out, op, context) {
+          local_changed = true
+          reduced = true
+          continue
+        }
         match (out[n - 2], out[n - 1]) {
           (I32Const(a), NumOp(op)) =>
             match fold_i32_unary(a, op) {
@@ -589,8 +678,7 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
                   local_changed = true
                   reduced = true
                   continue
-                } else if a == 1 &&
-                  (op == b'\x6C' || op == b'\x6D' || op == b'\x6E') {
+                } else if a == 1 && op == b'\x6D' {
                   ignore(out.pop())
                   ignore(out.pop())
                   local_changed = true
@@ -628,8 +716,7 @@ fn peephole_seq(instrs : Array[Instr]) -> Array[Instr] {
                   local_changed = true
                   reduced = true
                   continue
-                } else if a == 1L &&
-                  (op == b'\x7E' || op == b'\x7F' || op == b'\x80') {
+                } else if a == 1L && op == b'\x7F' {
                   ignore(out.pop())
                   ignore(out.pop())
                   local_changed = true
@@ -813,6 +900,7 @@ fn pass_peephole_dirty(
   dirty : Array[Bool]?,
 ) -> (WasmModule, Array[Bool]) {
   let out_changed : Array[Bool] = Array::make(mod.codes.length(), false)
+  let context = Some((mod, mod.flat_types()))
   let new_codes : Array[FuncBody] = []
   let mut any = false
   for i, fb in mod.codes {
@@ -821,7 +909,7 @@ fn pass_peephole_dirty(
       None => true
     }
     if run {
-      let nb = peephole_seq(fb.body)
+      let nb = peephole_seq(fb.body, context~)
       if !physical_equal(nb, fb.body) && nb != fb.body {
         any = true
         out_changed[i] = true

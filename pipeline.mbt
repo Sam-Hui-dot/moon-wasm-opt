@@ -720,17 +720,26 @@ pub fn optimize_bytes(
         }),
       )
     }
-    ignore(
-      run_module_pass(
-        "wasmgc-local-struct-sra", rounds_run, true, pass_local_struct_sra,
-      ),
-    )
+    // Private inlining can turn escaping call arguments into local aliases.
+    fn replace_structs() -> Unit {
+      ignore(
+        run_module_pass(
+          "wasmgc-local-struct-sra", rounds_run, true, pass_local_struct_sra,
+        ),
+      )
+    }
+    if !prefer_speed {
+      replace_structs()
+    }
     if config.enable_inline {
       ignore(
         run_module_pass("wasmgc-inline-signatures", rounds_run, true, m => {
           pass_inline_gc_signatures(m, config)
         }),
       )
+    }
+    if prefer_speed {
+      replace_structs()
     }
   }
 

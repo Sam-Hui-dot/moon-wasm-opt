@@ -200,6 +200,8 @@ priv struct InlineCandidate {
   needs_block_wrap : Bool
   instr_count : Int32
   is_single_internal : Bool
+  loop_only : Bool
+  loop_candidate : Bool
   reclaimed_bytes : Int32
   reads : Map[UInt32, Int32]
   writes : Map[UInt32, Int32]
@@ -209,7 +211,7 @@ priv struct InlineCandidate {
 ///|
 /// Pass 8: Size-aware function inliner for single-use internal helpers and zero-overhead tiny wrappers.
 /// Preserves Wasm 2.0 + WasmGC loop local initialization, exact `return`/`br 0` block unwinding, and mutual-recursion safety.
-/// The speed preset allows one extra byte for stack-only expansions, which remove a call without introducing locals.
+/// The speed preset also gives private loop calls a bounded growth allowance.
 pub fn pass_inline(
   mod : WasmModule,
   prefer_speed~ : Bool = false,
@@ -323,7 +325,12 @@ fn pass_inline_with_budget(
     } else {
       false
     }
-    if !eligible {
+    let loop_candidate = prefer_speed &&
+      !retained.contains(fidx) &&
+      params.length() <= 4 &&
+      non_param_locals.length() <= (if is_single_internal { 16 } else { 4 }) &&
+      (if is_single_internal { icnt <= max_single_instrs } else { icnt <= 32 })
+    if !eligible && !loop_candidate {
       return
     }
 
@@ -386,6 +393,8 @@ fn pass_inline_with_budget(
       needs_block_wrap: needs_wrap,
       instr_count: icnt,
       is_single_internal,
+      loop_only: !eligible,
+      loop_candidate,
       reclaimed_bytes,
       reads,
       writes,
@@ -460,6 +469,9 @@ fn pass_inline_with_budget(
       }
     }
   }
+  // Charge only the excess over the existing size model. Count encoded
+  // local declarations and body-length LEB changes, even on stack splices.
+  let mut module_credit = 512
   for i in order {
     let fb = mod.codes[i]
     let caller_fidx = imp_funcs + i.reinterpret_as_uint()
@@ -480,15 +492,23 @@ fn pass_inline_with_budget(
     fn entry_size(size : Int32) -> Int32 {
       size + uleb128_u32_len(size.reinterpret_as_uint())
     }
+    let mut caller_credit = 96
     fn accept_size(
       instr_delta : Int32,
       next_decl_size : Int32,
       reclaimed : Int32,
+      allowance : Int32,
     ) -> Bool {
       let next = body_size + instr_delta + next_decl_size - decl_size
-      if next > 131072 || entry_size(next) - entry_size(body_size) > reclaimed {
+      let growth = (entry_size(next) - entry_size(body_size) - reclaimed).max(0)
+      if next > 131072 ||
+        growth > allowance ||
+        growth > caller_credit ||
+        growth > module_credit {
         return false
       }
+      module_credit -= growth
+      caller_credit -= growth
       body_size = next
       decl_size = next_decl_size
       true
@@ -509,11 +529,20 @@ fn pass_inline_with_budget(
           Call(callee_fidx) =>
             match candidates.get(callee_fidx) {
               Some(cand) =>
-                if callee_fidx != caller_fidx &&
+                if (!cand.loop_only || loop_depth > 0) &&
+                  callee_fidx != caller_fidx &&
                   added_instrs + cand.instr_count <=
                   (if private_only { 8192 } else { 2048 }) &&
                   component[(callee_fidx - imp_funcs).reinterpret_as_int()] !=
                   component[i] {
+                  let hot = cand.loop_candidate && loop_depth > 0
+                  let allowance = if !hot {
+                    0
+                  } else if cand.is_single_internal {
+                    64
+                  } else {
+                    48
+                  }
                   let call_sz = 1 + uleb128_u32_len(callee_fidx)
                   // A prefix that pushes each parameter once, in order, is
                   // already on the caller stack.
@@ -530,7 +559,12 @@ fn pass_inline_with_budget(
                       } else {
                         0
                       })
-                    if accept_size(splice_sz - call_sz, decl_size, budget) {
+                    if accept_size(
+                        splice_sz - call_sz,
+                        decl_size,
+                        budget,
+                        allowance,
+                      ) {
                       changed_caller = true
                       any_inlined = true
                       added_instrs += cand.instr_count
@@ -556,7 +590,7 @@ fn pass_inline_with_budget(
                   let mut removed_bytes = 0
                   // Capture stable arguments before substituting them in the callee.
                   // The inlined body writes only its own fresh local slots.
-                  while (cand.is_single_internal || private_only) &&
+                  while (cand.is_single_internal || private_only || hot) &&
                         stack_params > 0 &&
                         out.length() > p_len - stack_params {
                     let l = (stack_params - 1).reinterpret_as_uint()
@@ -667,6 +701,7 @@ fn pass_inline_with_budget(
                       instrs_encoded_size(expansion) - call_sz - removed_bytes,
                       next_decl_size,
                       cand.reclaimed_bytes,
+                      allowance,
                     ) {
                     changed_caller = true
                     any_inlined = true

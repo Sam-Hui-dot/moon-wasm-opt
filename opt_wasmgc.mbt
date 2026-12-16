@@ -505,6 +505,33 @@ fn static_ref_of_instr(
 }
 
 ///|
+// Find the entire length producer, including calls and local.tee. Only
+// erase the literal beneath it. Float constants here are raw IEEE bits.
+fn fold_array_default(
+  out : Array[Instr],
+  t : UInt32,
+  mod : WasmModule,
+  types : Array[SubType],
+) -> Bool {
+  guard types.get(t.reinterpret_as_int()) is Some({ comp: Array(field), .. }) &&
+    default_const_for_valtype(validation_unpack(field.storage)) is Some(zero) else {
+    return false
+  }
+  let start = stack_value_start(out, out.length(), mod, types)
+  guard start > 0 else { return false }
+  let init = out[start - 1]
+  guard init == zero || (zero is RefNull(_) && init is RefNull(_)) else {
+    return false
+  }
+  for i in start..<out.length() {
+    out[i - 1] = out[i]
+  }
+  ignore(out.pop())
+  out.push(ArrayNewDefault(t))
+  true
+}
+
+///|
 // Scalarize a fresh allocation only when its identity cannot escape and every
 // removed operand is a non-trapping, single-push instruction.
 fn wasmgc_fold_fresh(out : Array[Instr], types : Array[SubType]) -> Bool {
@@ -631,6 +658,7 @@ fn wasmgc_opt_seq(
         )
         continue
       }
+      ArrayNew(t) if fold_array_default(out, t, mod, flat_types) => continue
       LocalSet(x) | LocalTee(x) => {
         let prev_info = if out.is_empty() {
           None
@@ -882,7 +910,8 @@ fn has_ref_optimization_target(instrs : Array[Instr]) -> Bool {
       | CallRef(_)
       | ReturnCallRef(_)
       | I31GetS
-      | I31GetU => return true
+      | I31GetU
+      | ArrayNew(_) => return true
       StructGet(_, _) | StructGetS(_, _) | StructGetU(_, _) if i > 0 =>
         if instrs[i - 1] is (StructNew(_) | StructNewDefault(_)) {
           return true

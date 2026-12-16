@@ -13,6 +13,9 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const self = fileURLToPath(import.meta.url);
 const cli = resolve(here, "../_build/native/release/build/cmd/main",
   process.platform === "win32" ? "main.exe" : "main");
+// Optional previous native CLI participates in the same rotations and checks.
+const baseline = process.env.MOON_BASELINE_CLI;
+const tools = baseline ? ["baseline", "moon", "v133"] : ["moon", "v133"];
 const flags = ["--all-features", "--disable-custom-descriptors", "--disable-compact-imports"];
 const presets = ["-O1", "-O2", "-Oz"];
 const kernels = JSON.parse(readFileSync(join(here, "w10-inputs.json"))).inputs;
@@ -108,18 +111,19 @@ async function measure(name, folder, inputs) {
   assert.equal(digest(source), pin ?? kernels[file], file);
   const reference = await instantiate(name, src);
   const expected = Array.from({ length: batch }, (_, i) => reference.run(i));
-  const variants = presets.flatMap(preset => ["moon", "v133"].map(tool => ({
+  const variants = presets.flatMap(preset => tools.map(tool => ({
     tool, preset, path: join(folder, tool + preset + ".wasm"), opt: [],
   })));
   for (let round = 0; round <= 3; round++) {
     for (const row of rotate(variants, round)) {
-      const moon = row.tool === "moon";
+      const moon = row.tool !== "v133";
+      const exe = row.tool === "baseline" ? baseline : moon ? cli : "wasm-opt";
       const keep = name === "a3dfm" ? ["--keep-custom"] : [];
       const args = moon ? ["opt", src, row.preset, ...keep, "--out", row.path]
         : [row.preset, ...flags, src, "-o", row.path];
       rmSync(row.path, { force: true });
       const start = performance.now();
-      execFileSync(moon ? cli : "wasm-opt", args, { stdio: "pipe" });
+      execFileSync(exe, args, { stdio: "pipe" });
       const elapsed = performance.now() - start;
       const bytes = readFileSync(row.path);
       if (round === 0) {
@@ -179,6 +183,7 @@ if (process.argv[2] === "--cold") {
     }
     console.log(JSON.stringify({ node: process.version, v8: process.versions.v8, cpu: cpus()[0].model,
       platform: process.platform, binaryen, flags, cli_sha256: digest(readFileSync(cli)),
+      baseline_sha256: baseline ? digest(readFileSync(baseline)) : undefined,
       warmups: { optimizer: 1, cold: 1, hot: 7 }, results }, null, 2));
   } finally {
     rmSync(folder, { recursive: true, force: true });

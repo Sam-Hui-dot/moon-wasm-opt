@@ -6,7 +6,7 @@
 
 在仓库根目录执行 `python3 demo/quickstart_verify.py`，Windows 也可用 `python demo/quickstart_verify.py`。准备 Python 3、Node.js 24 和包含 `moonrun` 的 MoonBit 工具链，首次安装先同步 CLI 依赖。脚本仅用 Python 标准库，不需要 C 编译器、Binaryen 或 wasm-tools。
 
-[脚本](../demo/quickstart_verify.py)先检查根库并构建 Wasm CLI。两个固定 kernel 均须匹配 SHA-256，`verify-equiv` 三档均返回 fib(10) = 55。`-Oz` 的独立输出须更小、通过 MoonBit 和 V8 校验，并在 V8 中逐项复核 4 个输入。最后一行应为 `PASS  2 pinned kernels` 加耗时。Windows 本次缓存构建共 2.07 秒，冷构建与安装依赖可能超过 30 秒。完整回归见第 3 分钟。
+[脚本](../demo/quickstart_verify.py)先检查根库并构建 Wasm CLI。两个固定 kernel 均须匹配 SHA-256，`verify-equiv` 三档均返回 fib(10) = 55。`-Oz` 的独立输出须更小、通过 MoonBit 和 V8 校验，并在 V8 中逐项复核 4 个输入。最后一行应为 `PASS  2 pinned kernels` 加耗时。Windows 本次与其他验证并行，耗时 4.20 秒，冷构建与安装依赖可能超过 30 秒。完整回归见第 3 分钟。
 
 ## 第 1 分钟 · 核对实现与规范覆盖
 
@@ -19,6 +19,7 @@
 | 核验项 | 实测结果 |
 | --- | --- |
 | [静态验证](../demo/verify_validate.py) 对照 wasm-tools 1.264.0 | **6,031 / 6,031 一致**。接受 2,555，拒绝 2,764 个 invalid 和 712 个二进制 malformed |
+| [优化器运行回归](../demo/verify_spec.py) · 默认 `-Oz --converge` | **114/114 套，0 失败**。17,093 条返回、709 条 trap、150 条链接失败一致，含 `core/imports.wast` 第 137 行。V8 跳过 9 项模块或动作检查 |
 | [WAT 往返](../demo/verify_wat.py)（历史回归） | 二进制 → WAT → 二进制通过 **2,555** 个，打印文本也通过 `wasm-tools parse` |
 | WAT 直解与负例（历史回归） | 直接解析官方原文 **2,453** 个，跳过 5 个旧式异常正例。畸形文本 **1,291 / 1,291** 拒绝，均有行列号 |
 | [解释器](../demo/verify_interp.py) · 检查 266 套，执行 256 套，231 套含可执行断言 | **58,007 通过，70 跳过，0 失败**。其中 58,005 同时符合 spec 和 Node.js，2 条数组与元素段同时越界的断言仅按 spec 判定 |
@@ -30,28 +31,28 @@
 
 ## 第 2 分钟 · 对照 Binaryen v133
 
-原 16 份样本相对 W16 有 **42 项缩小、6 项持平、0 项变大**。`-O1` 全部缩小，合计再省 82,341 B，代价是本轮优化时间比 v133 多 17.93%。相对 v133，三档合计分别小 143,430、69,520 和 165,525 B。新增的 cutoff 与 MoonJLS 三档均比 v133 大，单列在增量组。
+原 16 份样本的 48 项对比中，W17 默认模式相对 W16 有 **36 项缩小、12 项持平、0 项变大**。`-O1` 和 `-Oz` 各有 16 项缩小，`-O2` 有 4 项缩小。相对 v133，三档合计分别小 141,791、67,792 和 163,797 B。本轮三档优化耗时均低于 v133、均高于 W16。新增的 cutoff 与 MoonJLS 三档均比 v133 大，单列在增量组。
 
-2026-12-16，Windows x64。W16（`d306262`）、W17 与 Binaryen v133 的原生 release CLI 从同一原件独立优化，每组预热一次，轮换顺序串行计时三次。时间为逐文件中位数之和，含启动和读写，不含验证。差值为 W17 减 v133，负值表示更小或更快。去 Custom 差扣除双方自定义段及段头，胜负按完整字节。固定 10 份和原外部 6 份组成 16 份，增量 2 份单列。
+2026-12-16，Windows x64。W16（`d306262`）、W17（默认保留全部导入）与 Binaryen v133 的原生 release CLI 从同一原件独立优化，每组预热一次，轮换顺序串行计时三次。时间为逐文件中位数之和，含启动和读写，不含验证。差值为 W17 减 v133，负值表示更小或更快。去 Custom 差扣除双方自定义段及段头，胜负按完整字节。固定 10 份和原外部 6 份组成 16 份，增量 2 份单列。
 
 | 档位与输入 | W16 B / ms | W17 B / ms | v133 B / ms | 完整差 B | 去 Custom 差 B | 耗时变化 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| -O1 · 合计 16 | 4,771,267 / 3,547.0 | 4,688,926 / 4,532.1 | 4,832,356 / 3,843.0 | -143,430 | -144,164 | +17.93% | 14 / 2 |
-| -O2 · 合计 16 | 4,431,519 / 9,809.9 | 4,414,754 / 9,731.4 | 4,484,274 / 15,254.6 | -69,520 | -68,486 | -36.21% | 11 / 5 |
-| -Oz · 合计 16 | 4,109,099 / 21,858.8 | 4,071,521 / 22,516.2 | 4,237,046 / 20,461.0 | -165,525 | -164,491 | +10.04% | 13 / 3 |
+| -O1 · 合计 16 | 4,771,267 / 2,357.0 | 4,690,565 / 2,909.1 | 4,832,356 / 3,119.0 | -141,791 | -142,525 | -6.73% | 14 / 2 |
+| -O2 · 合计 16 | 4,431,519 / 6,861.0 | 4,416,482 / 7,146.6 | 4,484,274 / 12,788.9 | -67,792 | -66,758 | -44.12% | 11 / 5 |
+| -Oz · 合计 16 | 4,109,099 / 16,078.3 | 4,073,249 / 16,469.3 | 4,237,046 / 17,120.8 | -163,797 | -162,763 | -3.80% | 12 / 4 |
 
-线性 moon-cel 的 `-Oz` Code 差从 +18,163 缩到 +1,683 B，完整文件仍大 4,382 B。`-O2` 的 MoonLean、mooncalc 导入段分别还多 19 和 43 B。管线冻结后复测留出的 moonflac，三档相对 v133 分别为 −348、+1,383 和 −139 B。
+线性 moon-cel 的 `-Oz` Code 差从 +18,163 缩到 +1,683 B，完整文件仍大 4,382 B。`-O2` 默认保留未用导入，MoonLean GC 和 mooncalc GC 的导入段分别比 v133 大 911 B 和 869 B。管线冻结后复测留出的 moonflac，三档相对 v133 分别为 −348、+1,383 和 −139 B。
 
 固定组 90/90、外部八份 72/72 个输出通过 MoonBit、V8 和 wasm-tools 1.264.0。W17 与 W16 各 54/54 项行为探针一致，v133 为 48/54。两个 kernel 在 v133 的三档下均丢失独立导出函数身份，数值和 NaN 检查通过。 [七组 V8 应用与内核实测](known-gaps.md#w17-v8-runtime) · [八份外部样本](external-corpus.md#w17-外部实测)
 
 **未覆盖项与差距**
 
 - `-O1` 原 16 份中线性 kernel 和 a3dfm 仍比 v133 大 592 B 和 2,101 B。
-- `-O2` 热执行中 moon-cel GC、mooncalc、线性和 GC kernel 分别比 v133 慢 7.4%、5.9%、2.3% 和 4.3%。计时取决于预热、主机负载和 V8 版本。
+- `-O2` 七组热执行中位数均比 v133 高，线性 moon-cel 差距最小（0.5%），moonflac 最大（12.3%），mooncalc 为 6.8%。计时取决于预热、主机负载和 V8 版本。
 - 原 78 套的宿主导入、注册链接和 `anyref` 参数共 1,448 条跳过已清零。[剩余 70 条](known-gaps.md#reference-interpreter)均因 wasm-tools 无法转换旧版异常模块，分别是 `rethrow` 12 条、`throw` 7 条、`try_catch` 31 条、`try_delegate` 20 条。另有 4 条模块指令超出 V8 容量限制，单列在报告中，不计入断言。
 - 组件检查[尚未覆盖](known-gaps.md#component-model)完整子类型、资源生命周期和组件执行。
 
-W17 本地通过 `moon fmt --check`、四目标 `check` 和 `test --deny-warn`。wasm、wasm-gc、js 各 167/167，native 168/168，额外一项使用原生文件接口读取仓库内的三个真实模块。
+W17 本地通过 `moon fmt --check`、四目标 `check` 和 `test --deny-warn`。wasm、wasm-gc、js 各 168/168，native 169/169，额外一项使用原生文件接口读取仓库内的三个真实模块。
 
 ## 第 3 分钟 · 本地复现命令
 
@@ -77,6 +78,7 @@ moon test --target native --deny-warn cmd/main/equiv_wbtest.mbt
 ```powershell
 moon build --target native --release --deny-warn cmd/main
 python demo/verify_validate.py --spec-dir .spec-oracle
+python demo/verify_spec.py --spec-dir .spec-oracle
 python demo/verify_wat.py --spec-dir .spec-oracle
 python demo/verify_interp.py --spec-dir .spec-oracle
 python demo/verify_component.py

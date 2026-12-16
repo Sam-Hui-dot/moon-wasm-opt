@@ -43,7 +43,7 @@ pub fn invoke_export(InterpInstance, String, Array[InterpValue]) -> Array[Interp
 
 pub fn is_component_binary(Bytes) -> Bool
 
-pub fn opt_config(level? : OptLevel, converge? : Bool, max_rounds? : Int32, strip_custom? : Bool, keep_names? : Bool, enable_inline? : Bool?, enable_coalesce? : Bool?, enable_dae? : Bool?) -> OptConfig
+pub fn opt_config(level? : OptLevel, converge? : Bool, max_rounds? : Int32, strip_custom? : Bool, keep_names? : Bool, enable_inline? : Bool?, enable_coalesce? : Bool?, enable_dae? : Bool?, prune_unused_imports? : Bool) -> OptConfig
 
 pub fn optimize_bytes(Bytes, config? : OptConfig) -> (Bytes, OptReport) raise WasmError
 
@@ -684,6 +684,7 @@ pub(all) struct OptConfig {
   enable_coalesce : Bool
   enable_locals : Bool
   enable_module_dce : Bool
+  prune_unused_imports : Bool
   enable_icf : Bool
   enable_opt_data : Bool
   enable_code_folding : Bool

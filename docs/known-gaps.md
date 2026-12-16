@@ -4,46 +4,54 @@ The current source version is `0.9.0`. The optimizer, static core validator, Cor
 
 ## W17 fixed results
 
-On 2026-12-16 the Windows x64 native release CLIs for W16 (`d306262`), W17 and Binaryen v133 ran serially on the ten W10 inputs. Each preset had one warm-up followed by three rotating measurements. CLI times include startup and I/O. Deltas compare W17 with v133, including or excluding framed custom sections. [External results](external-corpus.md#w17-外部实测) use the same protocol. The two new applications are separate from the 16-file comparison.
+On 2026-12-16 the Windows x64 native release CLIs for W16 (`d306262`), W17 and Binaryen v133 ran serially on the ten W10 inputs. All W17 benchmarks below use the default import policy unless explicitly labeled. Each preset had one warm-up followed by three rotating measurements. CLI times include startup and I/O. Deltas compare W17 with v133, including or excluding framed custom sections. [External results](external-corpus.md#w17-外部实测) use the same protocol. The two new applications are separate from the 16-file comparison.
 
 | Input | Preset | W16 B / ms | W17 B / ms | v133 B / ms | Δ B | Δ core B |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| moonbit-kernel-wasm.wasm | -O1 | 9,146 / 22.7 | 9,101 / 20.9 | 8,509 / 28.3 | +592 | +556 |
-| moonbit-kernel-wasmgc.wasm | -O1 | 5,645 / 20.0 | 5,625 / 18.4 | 5,667 / 22.4 | -42 | -78 |
-| moonbit-self-cli-wasm.wasm | -O1 | 339,701 / 232.6 | 334,540 / 300.1 | 339,214 / 247.5 | -4,674 | -4,724 |
-| moonbit-self-lib-wasmgc.wasm | -O1 | 171,458 / 137.3 | 169,927 / 189.0 | 174,119 / 151.1 | -4,192 | -4,242 |
-| moon-tla-wasm.wasm | -O1 | 665,445 / 450.5 | 648,070 / 613.9 | 688,606 / 556.2 | -40,536 | -40,581 |
-| moon-tla-wasm-gc.wasm | -O1 | 298,684 / 214.6 | 295,364 / 236.8 | 302,058 / 206.6 | -6,694 | -6,743 |
-| moon-zk-wasm.wasm | -O1 | 441,850 / 222.7 | 433,648 / 352.1 | 445,573 / 294.3 | -11,925 | -11,969 |
-| moon-zk-wasm-gc.wasm | -O1 | 18,094 / 21.9 | 17,959 / 23.7 | 17,968 / 26.5 | -9 | -57 |
-| moon-pprof-wasm.wasm | -O1 | 517,164 / 287.1 | 511,475 / 322.5 | 521,731 / 308.9 | -10,256 | -10,303 |
-| moon-pprof-wasm-gc.wasm | -O1 | 148,621 / 162.7 | 148,115 / 148.9 | 164,492 / 170.2 | -16,377 | -16,428 |
-| moonbit-kernel-wasm.wasm | -O2 | 7,679 / 32.1 | 7,679 / 34.9 | 7,106 / 70.5 | +573 | +644 |
-| moonbit-kernel-wasmgc.wasm | -O2 | 4,471 / 30.1 | 4,471 / 28.3 | 4,282 / 49.5 | +189 | +260 |
-| moonbit-self-cli-wasm.wasm | -O2 | 311,695 / 517.7 | 311,695 / 474.6 | 314,985 / 738.1 | -3,290 | -3,219 |
-| moonbit-self-lib-wasmgc.wasm | -O2 | 153,727 / 373.5 | 153,727 / 337.4 | 154,365 / 535.1 | -638 | -567 |
-| moon-tla-wasm.wasm | -O2 | 620,871 / 1,181.0 | 617,970 / 1,179.5 | 636,485 / 1,495.2 | -18,515 | -18,442 |
-| moon-tla-wasm-gc.wasm | -O2 | 274,503 / 690.4 | 273,476 / 691.6 | 274,549 / 1,013.5 | -1,073 | -1,000 |
-| moon-zk-wasm.wasm | -O2 | 408,698 / 506.2 | 408,698 / 547.4 | 414,762 / 846.3 | -6,064 | -5,991 |
-| moon-zk-wasm-gc.wasm | -O2 | 15,282 / 44.4 | 15,282 / 49.5 | 15,092 / 108.6 | +190 | +263 |
-| moon-pprof-wasm.wasm | -O2 | 476,879 / 892.3 | 476,879 / 829.2 | 478,382 / 1,426.3 | -1,503 | -1,430 |
-| moon-pprof-wasm-gc.wasm | -O2 | 135,936 / 334.5 | 135,936 / 330.1 | 149,127 / 1,174.4 | -13,191 | -13,118 |
-| moonbit-kernel-wasm.wasm | -Oz | 7,466 / 52.4 | 7,430 / 49.0 | 6,928 / 86.9 | +502 | +573 |
-| moonbit-kernel-wasmgc.wasm | -Oz | 4,388 / 28.5 | 4,374 / 30.9 | 4,180 / 50.2 | +194 | +265 |
-| moonbit-self-cli-wasm.wasm | -Oz | 281,794 / 1,625.7 | 280,353 / 1,399.9 | 287,204 / 1,008.1 | -6,851 | -6,780 |
-| moonbit-self-lib-wasmgc.wasm | -Oz | 146,752 / 724.3 | 146,534 / 886.8 | 150,256 / 686.1 | -3,722 | -3,651 |
-| moon-tla-wasm.wasm | -Oz | 560,923 / 3,099.2 | 554,921 / 3,306.5 | 593,526 / 2,325.9 | -38,605 | -38,532 |
-| moon-tla-wasm-gc.wasm | -Oz | 260,395 / 1,111.7 | 258,971 / 1,255.2 | 267,744 / 1,595.5 | -8,773 | -8,700 |
-| moon-zk-wasm.wasm | -Oz | 358,142 / 1,360.5 | 356,380 / 1,557.9 | 381,247 / 984.0 | -24,867 | -24,794 |
-| moon-zk-wasm-gc.wasm | -Oz | 14,731 / 82.9 | 14,676 / 89.0 | 14,814 / 168.3 | -138 | -65 |
-| moon-pprof-wasm.wasm | -Oz | 431,912 / 1,900.3 | 429,511 / 2,051.1 | 443,862 / 1,416.2 | -14,351 | -14,278 |
-| moon-pprof-wasm-gc.wasm | -Oz | 129,150 / 675.2 | 128,831 / 638.1 | 144,477 / 1,550.2 | -15,646 | -15,573 |
+| moonbit-kernel-wasm.wasm | -O1 | 9,146 / 14.5 | 9,101 / 15.2 | 8,509 / 20.0 | +592 | +556 |
+| moonbit-kernel-wasmgc.wasm | -O1 | 5,645 / 14.0 | 5,625 / 14.3 | 5,667 / 16.7 | -42 | -78 |
+| moonbit-self-cli-wasm.wasm | -O1 | 339,701 / 141.0 | 334,540 / 176.3 | 339,214 / 207.1 | -4,674 | -4,724 |
+| moonbit-self-lib-wasmgc.wasm | -O1 | 171,458 / 81.0 | 169,927 / 104.4 | 174,119 / 107.6 | -4,192 | -4,242 |
+| moon-tla-wasm.wasm | -O1 | 665,445 / 278.6 | 648,070 / 357.9 | 688,606 / 447.0 | -40,536 | -40,581 |
+| moon-tla-wasm-gc.wasm | -O1 | 298,684 / 146.5 | 295,364 / 191.2 | 302,058 / 183.3 | -6,694 | -6,743 |
+| moon-zk-wasm.wasm | -O1 | 441,850 / 163.2 | 433,648 / 196.7 | 445,573 / 245.0 | -11,925 | -11,969 |
+| moon-zk-wasm-gc.wasm | -O1 | 18,094 / 17.4 | 17,959 / 19.1 | 17,968 / 24.0 | -9 | -57 |
+| moon-pprof-wasm.wasm | -O1 | 517,164 / 214.4 | 511,475 / 259.6 | 521,731 / 281.0 | -10,256 | -10,303 |
+| moon-pprof-wasm-gc.wasm | -O1 | 148,621 / 89.8 | 148,115 / 89.1 | 164,492 / 110.4 | -16,377 | -16,428 |
+| moonbit-kernel-wasm.wasm | -O2 | 7,679 / 25.3 | 7,679 / 22.8 | 7,106 / 52.4 | +573 | +644 |
+| moonbit-kernel-wasmgc.wasm | -O2 | 4,471 / 19.4 | 4,471 / 21.6 | 4,282 / 38.1 | +189 | +260 |
+| moonbit-self-cli-wasm.wasm | -O2 | 311,695 / 394.9 | 311,695 / 385.1 | 314,985 / 596.8 | -3,290 | -3,219 |
+| moonbit-self-lib-wasmgc.wasm | -O2 | 153,727 / 311.4 | 153,727 / 307.2 | 154,365 / 455.6 | -638 | -567 |
+| moon-tla-wasm.wasm | -O2 | 620,871 / 808.0 | 617,970 / 939.0 | 636,485 / 1,337.5 | -18,515 | -18,442 |
+| moon-tla-wasm-gc.wasm | -O2 | 274,503 / 596.7 | 273,476 / 588.0 | 274,549 / 958.6 | -1,073 | -1,000 |
+| moon-zk-wasm.wasm | -O2 | 408,698 / 425.0 | 408,698 / 497.3 | 414,762 / 741.7 | -6,064 | -5,991 |
+| moon-zk-wasm-gc.wasm | -O2 | 15,282 / 44.6 | 15,282 / 46.0 | 15,092 / 109.0 | +190 | +263 |
+| moon-pprof-wasm.wasm | -O2 | 476,879 / 703.2 | 476,879 / 742.6 | 478,382 / 1,185.7 | -1,503 | -1,430 |
+| moon-pprof-wasm-gc.wasm | -O2 | 135,936 / 276.6 | 135,936 / 275.2 | 149,127 / 908.5 | -13,191 | -13,118 |
+| moonbit-kernel-wasm.wasm | -Oz | 7,466 / 38.3 | 7,430 / 40.2 | 6,928 / 64.6 | +502 | +573 |
+| moonbit-kernel-wasmgc.wasm | -Oz | 4,388 / 28.4 | 4,374 / 25.7 | 4,180 / 45.4 | +194 | +265 |
+| moonbit-self-cli-wasm.wasm | -Oz | 281,794 / 1,103.1 | 280,353 / 1,044.3 | 287,204 / 775.8 | -6,851 | -6,780 |
+| moonbit-self-lib-wasmgc.wasm | -Oz | 146,752 / 621.8 | 146,534 / 603.2 | 150,256 / 590.3 | -3,722 | -3,651 |
+| moon-tla-wasm.wasm | -Oz | 560,923 / 2,704.0 | 554,921 / 2,907.6 | 593,526 / 2,030.7 | -38,605 | -38,532 |
+| moon-tla-wasm-gc.wasm | -Oz | 260,395 / 1,126.4 | 258,971 / 1,140.3 | 267,744 / 1,470.8 | -8,773 | -8,700 |
+| moon-zk-wasm.wasm | -Oz | 358,142 / 1,190.6 | 356,380 / 1,339.1 | 381,247 / 946.4 | -24,867 | -24,794 |
+| moon-zk-wasm-gc.wasm | -Oz | 14,731 / 62.5 | 14,676 / 66.2 | 14,814 / 136.3 | -138 | -65 |
+| moon-pprof-wasm.wasm | -Oz | 431,912 / 1,557.9 | 429,511 / 1,482.2 | 443,862 / 1,231.6 | -14,351 | -14,278 |
+| moon-pprof-wasm-gc.wasm | -Oz | 129,150 / 447.0 | 128,831 / 443.0 | 144,477 / 1,264.0 | -15,646 | -15,573 |
 
-The root package imports only MoonBit core. The CLI retains its existing async dependency. Import pruning assumes a valid original host with no observable property lookup effects. Missing imports can cease to fail at link time. The import pass remaps all five spaces, including active segments, addresses, catch tags and name maps. Earlier module rewrites can rebuild names from only module and function names. Opaque retained sections block import pruning and index packing. The O1 guard also suppresses earlier type or function removal. Code offsets in opaque metadata can still change.
+The root package imports only MoonBit core. The CLI retains its existing async dependency.
+
+All presets retain unused imports by default. In `core/imports.wast` line 137, the module never calls `test.unknown`, but linking must still fail when the function is missing. Use `opt --prune-unused-imports` or `opt_config(prune_unused_imports=true)` only in a closed deployment where the host satisfies every original import and lookups have no observable side effects. Pruning can suppress link errors. It requires module DCE.
+
+In a [separate comparison](external-corpus.md#字符串导入与可达性), pruning unused string constant imports saved 856 B on MoonLean GC and 783 B on mooncalc GC at `-O1`. At both `-O2` and `-Oz`, it saved 899 B and 829 B respectively. These whole-file savings include 7 B and 3 B in shorter code after reindexing.
+
+The import pass remaps all five spaces, including active segments, addresses, catch tags and name maps. Earlier module rewrites can rebuild names from only module and function names. Opaque retained sections block import pruning and index packing. The O1 guard also suppresses earlier type or function removal. Code offsets in opaque metadata can still change.
 
 The final size guard compares the entire encoded candidate. Late coalescing limits the dense interference matrix to 512 KiB per function. Only size-oriented presets and O1 pool repeated integer literals into private immutable globals. O2 keeps the literals inline. [Large function and section breakdown](external-corpus.md#线性-moon-cel-的大函数)
 
-W17 replayed 5,000 generated modules, 20,000 optimizations and 500 WAT round-trips. All passed three validators and 328,000 runtime comparisons. The static oracle agreed on 6,031 binaries. The interpreter passed 58,007 assertions with 70 legacy EH skips and zero failures, plus 69 real calls and 8,640 synthetic calls. Component checks accepted four and rejected ten. Node smoke-tested the four web fixtures. The browser and full WAT suite results below are historical.
+Before the link fix, W17 replayed 5,000 generated modules, 20,000 optimizations and 500 WAT round-trips. All passed three validators and 328,000 runtime comparisons.
+
+After the fix, the static oracle agreed on 6,031 binaries across 266 suites. The default `-Oz --converge` [optimizer oracle](../demo/verify_spec.py) passed all 114 Core and GC suites. V8 matched 17,093 returns, 709 traps and 150 link failures, including all 93 in `core/imports.wast`. It skipped nine module or action checks. The interpreter passed 58,007 assertions with 70 legacy EH skips and zero failures, plus 69 real calls and 8,640 synthetic calls. Component checks accepted four and rejected ten. Node smoke-tested the four web fixtures. The browser and full WAT suite results below are historical.
 
 ## W17 V8 runtime
 
@@ -56,61 +64,63 @@ The [runtime benchmark](../demo/benchmark_runtime.mjs) ran on Windows x64, Intel
 
 | Workload | Variant | Bytes | CLI ms | Cold ms | Hot batch ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| moon-cel-gc | original | 484,793 | — | 4.026 | 6.646 |
-| moon-cel-gc | moon-O1 | 385,164 | 753.4 | 3.125 | 6.014 |
-| moon-cel-gc | v133-O1 | 406,487 | 319.7 | 3.702 | 6.221 |
-| moon-cel-gc | moon-O2 | 368,882 | 1,608.9 | 2.786 | 5.444 |
-| moon-cel-gc | v133-O2 | 382,007 | 1,785.6 | 3.669 | 5.069 |
-| moon-cel-gc | moon-Oz | 348,357 | 3,268.8 | 2.922 | 5.709 |
-| moon-cel-gc | v133-Oz | 369,173 | 2,591.6 | 3.509 | 5.470 |
-| moon-cel-linear | original | 647,344 | — | 1.807 | 9.770 |
-| moon-cel-linear | moon-O1 | 508,118 | 704.1 | 1.596 | 8.932 |
-| moon-cel-linear | v133-O1 | 519,163 | 494.3 | 1.678 | 8.641 |
-| moon-cel-linear | moon-O2 | 492,273 | 1,336.5 | 1.603 | 8.167 |
-| moon-cel-linear | v133-O2 | 498,732 | 2,312.7 | 1.508 | 8.180 |
-| moon-cel-linear | moon-Oz | 458,964 | 2,836.8 | 1.528 | 8.193 |
-| moon-cel-linear | v133-Oz | 454,582 | 4,076.0 | 1.482 | 8.000 |
-| mooncalc | original | 737,603 | — | 8.643 | 3.177 |
-| mooncalc | moon-O1 | 618,812 | 976.0 | 8.327 | 2.787 |
-| mooncalc | v133-O1 | 635,156 | 586.6 | 7.656 | 2.821 |
-| mooncalc | moon-O2 | 589,292 | 2,888.4 | 6.877 | 2.497 |
-| mooncalc | v133-O2 | 597,462 | 1,931.5 | 6.800 | 2.357 |
-| mooncalc | moon-Oz | 568,037 | 5,816.8 | 7.328 | 2.407 |
-| mooncalc | v133-Oz | 580,829 | 2,579.5 | 8.129 | 2.500 |
-| a3dfm | original | 413,980 | — | 2.086 | 2.222 |
-| a3dfm | moon-O1 | 311,472 | 297.6 | 1.955 | 2.012 |
-| a3dfm | v133-O1 | 309,371 | 252.1 | 1.802 | 1.913 |
-| a3dfm | moon-O2 | 290,923 | 650.1 | 1.726 | 1.680 |
-| a3dfm | v133-O2 | 293,911 | 1,429.9 | 1.813 | 1.720 |
-| a3dfm | moon-Oz | 258,682 | 2,445.8 | 1.875 | 2.012 |
-| a3dfm | v133-Oz | 282,505 | 2,039.9 | 1.620 | 1.726 |
-| moonflac | original | 66,766 | — | 0.745 | 2.412 |
-| moonflac | moon-O1 | 59,752 | 47.1 | 0.736 | 2.361 |
-| moonflac | v133-O1 | 60,100 | 61.5 | 0.704 | 2.201 |
-| moonflac | moon-O2 | 54,747 | 109.9 | 0.614 | 2.245 |
-| moonflac | v133-O2 | 53,364 | 293.8 | 0.699 | 2.261 |
-| moonflac | moon-Oz | 51,551 | 197.5 | 0.667 | 2.250 |
-| moonflac | v133-Oz | 51,690 | 373.5 | 0.595 | 2.196 |
-| kernel-wasm | original | 10,285 | — | 0.522 | 3.147 |
-| kernel-wasm | moon-O1 | 9,101 | 24.5 | 0.459 | 3.131 |
-| kernel-wasm | v133-O1 | 8,509 | 32.5 | 0.486 | 3.090 |
-| kernel-wasm | moon-O2 | 7,679 | 38.0 | 0.427 | 3.163 |
-| kernel-wasm | v133-O2 | 7,106 | 72.2 | 0.404 | 3.091 |
-| kernel-wasm | moon-Oz | 7,430 | 48.1 | 0.439 | 3.130 |
-| kernel-wasm | v133-Oz | 6,928 | 83.8 | 0.409 | 4.463 |
-| kernel-wasmgc | original | 5,988 | — | 0.450 | 29.653 |
-| kernel-wasmgc | moon-O1 | 5,625 | 24.6 | 0.518 | 32.142 |
-| kernel-wasmgc | v133-O1 | 5,667 | 32.7 | 0.416 | 29.190 |
-| kernel-wasmgc | moon-O2 | 4,471 | 31.8 | 0.445 | 29.946 |
-| kernel-wasmgc | v133-O2 | 4,282 | 55.1 | 0.524 | 28.715 |
-| kernel-wasmgc | moon-Oz | 4,374 | 40.8 | 0.412 | 30.892 |
-| kernel-wasmgc | v133-Oz | 4,180 | 59.9 | 0.407 | 29.654 |
+| moon-cel-gc | original | 484,793 | — | 2.729 | 3.120 |
+| moon-cel-gc | moon-O1 | 385,164 | 229.7 | 2.158 | 2.721 |
+| moon-cel-gc | v133-O1 | 406,487 | 225.1 | 2.760 | 2.762 |
+| moon-cel-gc | moon-O2 | 368,882 | 611.5 | 1.966 | 2.489 |
+| moon-cel-gc | v133-O2 | 382,007 | 1,145.4 | 2.475 | 2.364 |
+| moon-cel-gc | moon-Oz | 348,357 | 1,115.6 | 1.919 | 2.515 |
+| moon-cel-gc | v133-Oz | 369,173 | 1,541.2 | 2.540 | 2.414 |
+| moon-cel-linear | original | 647,344 | — | 1.355 | 7.912 |
+| moon-cel-linear | moon-O1 | 508,118 | 258.8 | 1.094 | 7.483 |
+| moon-cel-linear | v133-O1 | 519,163 | 320.4 | 1.185 | 7.150 |
+| moon-cel-linear | moon-O2 | 492,273 | 556.0 | 1.086 | 6.839 |
+| moon-cel-linear | v133-O2 | 498,732 | 1,816.5 | 1.044 | 6.803 |
+| moon-cel-linear | moon-Oz | 458,964 | 1,286.0 | 1.042 | 6.874 |
+| moon-cel-linear | v133-Oz | 454,582 | 2,604.5 | 0.982 | 6.526 |
+| mooncalc | original | 737,603 | — | 6.149 | 2.288 |
+| mooncalc | moon-O1 | 619,595 | 442.5 | 5.616 | 2.146 |
+| mooncalc | v133-O1 | 635,156 | 421.3 | 5.826 | 2.101 |
+| mooncalc | moon-O2 | 590,121 | 1,107.9 | 5.148 | 1.908 |
+| mooncalc | v133-O2 | 597,462 | 1,387.0 | 5.478 | 1.787 |
+| mooncalc | moon-Oz | 568,866 | 2,052.0 | 5.293 | 1.815 |
+| mooncalc | v133-Oz | 580,829 | 1,652.3 | 5.318 | 1.788 |
+| a3dfm | original | 413,980 | — | 1.642 | 1.625 |
+| a3dfm | moon-O1 | 311,472 | 182.8 | 1.413 | 1.639 |
+| a3dfm | v133-O1 | 309,371 | 207.2 | 1.440 | 1.538 |
+| a3dfm | moon-O2 | 290,923 | 370.0 | 1.375 | 1.460 |
+| a3dfm | v133-O2 | 293,911 | 882.4 | 1.330 | 1.348 |
+| a3dfm | moon-Oz | 258,682 | 1,254.1 | 1.428 | 1.524 |
+| a3dfm | v133-Oz | 282,505 | 1,138.0 | 1.258 | 1.365 |
+| moonflac | original | 66,766 | — | 0.648 | 1.779 |
+| moonflac | moon-O1 | 59,752 | 39.6 | 0.597 | 1.693 |
+| moonflac | v133-O1 | 60,100 | 54.9 | 0.567 | 1.788 |
+| moonflac | moon-O2 | 54,747 | 89.1 | 0.523 | 1.854 |
+| moonflac | v133-O2 | 53,364 | 243.2 | 0.524 | 1.650 |
+| moonflac | moon-Oz | 51,551 | 149.2 | 0.510 | 1.758 |
+| moonflac | v133-Oz | 51,690 | 311.5 | 0.543 | 1.661 |
+| kernel-wasm | original | 10,285 | — | 0.343 | 2.679 |
+| kernel-wasm | moon-O1 | 9,101 | 19.4 | 0.328 | 2.683 |
+| kernel-wasm | v133-O1 | 8,509 | 21.0 | 0.303 | 2.694 |
+| kernel-wasm | moon-O2 | 7,679 | 21.2 | 0.312 | 2.747 |
+| kernel-wasm | v133-O2 | 7,106 | 51.1 | 0.287 | 2.656 |
+| kernel-wasm | moon-Oz | 7,430 | 34.6 | 0.300 | 2.669 |
+| kernel-wasm | v133-Oz | 6,928 | 61.1 | 0.290 | 2.687 |
+| kernel-wasmgc | original | 5,988 | — | 0.393 | 14.662 |
+| kernel-wasmgc | moon-O1 | 5,625 | 18.6 | 0.319 | 14.799 |
+| kernel-wasmgc | v133-O1 | 5,667 | 20.9 | 0.334 | 14.847 |
+| kernel-wasmgc | moon-O2 | 4,471 | 24.4 | 0.325 | 14.524 |
+| kernel-wasmgc | v133-O2 | 4,282 | 38.5 | 0.324 | 14.185 |
+| kernel-wasmgc | moon-Oz | 4,374 | 26.9 | 0.323 | 14.488 |
+| kernel-wasmgc | v133-Oz | 4,180 | 43.3 | 0.311 | 14.500 |
 
 ### W17 runtime diagnosis
 
-The original seven-way rotation is retained above. On `-O2`, moon-cel GC was 7.4% slower than v133 despite a 24.1% faster cold start. mooncalc was 5.9% slower, the linear kernel 2.3% slower and the GC kernel 4.3% slower. Linear CEL, a3dfm and moonflac were 0.2%, 2.3% and 0.7% faster. The first and last seven measured batches of mooncalc had medians of 3.363 and 2.331 ms for W17 versus 2.847 and 2.233 ms for v133. Timing still drifted after warm-up. The largest hot deficit outside `-O2` was a3dfm at `-Oz` (2.012 vs 1.726 ms).
+At `-O2`, all seven hot batch medians exceeded v133 by 0.5% to 12.3%. The largest gap was moonflac (1.854 vs 1.650 ms). Its first and last seven timed batches had medians of 1.723 and 2.014 ms for W17 versus 1.634 and 1.656 ms for v133. The timings still varied after warm-up. On mooncalc the default output was 7,341 B smaller than v133 and started 0.330 ms faster, but hot batches took 6.8% longer. The separate import-pruning comparison measured size and checked results only. It cannot establish a runtime effect.
 
-A separate diagnostic reused the frozen `-O2` outputs, alternating W17 and v133 for 28 warm-up and 28 timed batches of the same sizes. Below are paired medians in ms, W17 / v133. Each column starts a separate Node process. Timing variation between processes is large, especially for the kernels.
+#### Historical diagnostics before the link fix
+
+These measurements used the earlier W17 pipeline with import pruning enabled. A separate diagnostic reused the frozen `-O2` outputs, alternating W17 and v133 for 28 warm-up and 28 timed batches of the same sizes. Below are paired medians in ms, W17 / v133. Each column starts a separate Node process. Timing variation between processes is large, especially for the kernels.
 
 | Workload | Default V8 | `--liftoff-only` | `--no-liftoff` |
 | --- | ---: | ---: | ---: |
@@ -126,8 +136,6 @@ CPU sampling via Node's inspector (200 µs requested interval) and `wasm-tools p
 - CEL execution is sensitive to warm-up and inlining. The default longer run narrowed the gap to 0.4%. W17 spends time across functions 42, 4 and 161, while v133's hottest function 39 has 67 loops and 1,550 static calls. Direct index matching would compare different bodies.
 - The largest mooncalc Wasm sample counts were in the string slice/copy loops, W17 function 1428 and v133 function 1393. W17 multiplies the length by two and uses a zero initializer with `array.new`. v133 uses a shift and `array.new_default`. Both have two loops and four static calls. The mixed workload gap survives both single-tier runs. There is no evidence that the removed string imports cause a per-call penalty.
 - Linear kernel samples concentrate in function 27 on both sides. W17 calls helper 33 from the fill loop. v133 inlines the capacity check. The GC kernel spends nearly all guest time in functions 5 / 4. W17 retains an extra `struct.new` for the container and reads its fields inside the loop, while v133 keeps the array and length in locals. The gap changes sign with Liftoff alone.
-
-In the independent runtime run mooncalc's CLI was slower at `-O2` (2,888.4 / 1,931.5 ms), while the three-tool rotation measured 1,681.4 / 1,696.9 ms on the same output hashes. This reversal limits timing conclusions across runs. For all 16 original files the three-tool sums were 4,532.1 / 3,843.0 ms at `-O1`, 9,731.4 / 15,254.6 ms at `-O2` and 22,516.2 / 20,461.0 ms at `-Oz`.
 
 ## Sprint W16 same-host measurements
 

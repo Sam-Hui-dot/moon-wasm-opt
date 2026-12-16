@@ -38,6 +38,7 @@ pub(all) struct OptConfig {
   enable_coalesce : Bool
   enable_locals : Bool
   enable_module_dce : Bool
+  prune_unused_imports : Bool
   enable_icf : Bool
   enable_opt_data : Bool
   enable_code_folding : Bool
@@ -62,6 +63,8 @@ pub extend OptConfig with @json.ToJson::{to_json}
 
 ///|
 /// Build an `OptConfig` from a preset level (`O1`, `O2`, `Os`, `Oz`) with optional overrides.
+/// Only prune unused imports when the host satisfies every original import
+/// and import lookups have no observable side effects.
 pub fn opt_config(
   level~ : OptLevel = Oz,
   converge~ : Bool = true,
@@ -71,6 +74,7 @@ pub fn opt_config(
   enable_inline~ : Bool? = None,
   enable_coalesce~ : Bool? = None,
   enable_dae~ : Bool? = None,
+  prune_unused_imports~ : Bool = false,
 ) -> OptConfig {
   match level {
     O1 =>
@@ -92,6 +96,7 @@ pub fn opt_config(
         enable_coalesce: enable_coalesce.unwrap_or(true),
         enable_locals: true,
         enable_module_dce: true,
+        prune_unused_imports,
         enable_icf: true,
         enable_opt_data: true,
         enable_code_folding: true,
@@ -123,6 +128,7 @@ pub fn opt_config(
         enable_coalesce: enable_coalesce.unwrap_or(true),
         enable_locals: true,
         enable_module_dce: true,
+        prune_unused_imports,
         enable_icf: true,
         enable_opt_data: true,
         enable_code_folding: true,
@@ -154,6 +160,7 @@ pub fn opt_config(
         enable_coalesce: enable_coalesce.unwrap_or(true),
         enable_locals: true,
         enable_module_dce: true,
+        prune_unused_imports,
         enable_icf: true,
         enable_opt_data: true,
         enable_code_folding: true,
@@ -822,7 +829,10 @@ pub fn optimize_bytes(
     }
   }
   if config.enable_module_dce {
-    keep_smaller("unused-imports", pass_unused_imports)
+    // Even unreferenced imports participate in link-time checks.
+    if config.prune_unused_imports {
+      keep_smaller("unused-imports", pass_unused_imports)
+    }
     keep_smaller("pack-func-indices", m => {
       pack_func_indices(m, config.level == O1)
     })

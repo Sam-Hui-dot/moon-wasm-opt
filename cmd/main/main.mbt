@@ -8,7 +8,8 @@ let usage : String =
   #|moon-wasm-opt validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt inspect <FILE.wasm> [--top-k N] [--format text|json|md|svg] [--out FILE]
   #|moon-wasm-opt disasm <FILE.wasm> --func <IDX_OR_NAME> [--out FILE]
-  #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--report-format text|json|md|svg] [--report-out FILE]
+  #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--prune-unused-imports] [--report-format text|json|md|svg] [--report-out FILE]
+  #|  --prune-unused-imports may suppress link errors. Use only with a host that satisfies all original imports and has side-effect-free lookups.
   #|moon-wasm-opt diff <BEFORE.wasm> <AFTER.wasm> [--top-k N] [--format text|json|md] [--out FILE]
   #|moon-wasm-opt roundtrip <IN.wasm> --out <OUT.wasm>
   #|moon-wasm-opt verify-equiv <FILE.wasm> (--func NAME [--args JSON] | --script FILE) [-O1] [-O2] [-Oz] [--fuel N] [--max-depth N] [--format json]
@@ -147,6 +148,7 @@ async fn cmd_opt(args : Array[String]) -> Int32 {
   let mut enable_dae : Bool? = None
   let mut strip_custom = true
   let mut keep_names = false
+  let mut prune_unused_imports = false
   let mut report_format = "text"
   let mut report_out : String? = None
   let mut i = 2
@@ -196,6 +198,10 @@ async fn cmd_opt(args : Array[String]) -> Int32 {
         keep_names = true
         i += 1
       }
+      "--prune-unused-imports" => {
+        prune_unused_imports = true
+        i += 1
+      }
       "--keep-custom" => {
         strip_custom = false
         i += 1
@@ -224,6 +230,7 @@ async fn cmd_opt(args : Array[String]) -> Int32 {
     enable_inline~,
     enable_coalesce~,
     enable_dae~,
+    prune_unused_imports~,
   )
   let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw, config=cfg)
   @fs.write_file(dest, opt_bytes, create_mode=CreateOrTruncate)

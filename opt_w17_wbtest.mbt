@@ -34,6 +34,45 @@ test "W17 O1 leaves opaque type indices alone, stripping permits packing" {
 }
 
 ///|
+test "W17 presets preserve unused imports for link-time checks unless opted in" {
+  let m = w4_module(
+    (
+      #|(module
+      #| (import "host" "missing" (func))
+      #| (import "host" "used" (func))
+      #| (func (export "run") call 1))
+    ),
+  )
+  m.func_names[0U] = "missing"
+  m.func_names[1U] = "used"
+  m.func_names[2U] = "run"
+  let src = encode_module({
+    ..m,
+    custom_sections: rebuild_name_custom_section(m),
+  })
+  for level in [O1, O2, Os, Oz] {
+    let (kept, _) = optimize_bytes(src, config=opt_config(level~))
+    assert_eq(decode_module(kept).imports, m.imports)
+    let config = opt_config(level~, keep_names=true, prune_unused_imports=true)
+    let (pruned, _) = optimize_bytes(src, config~)
+    let next = decode_module(pruned)
+    validate_module(next)
+    assert_eq(next.imports, [m.imports[1]])
+    assert_eq(next.exports[0].idx, 1U)
+    assert_eq(next.codes[0].body, [Call(0U)])
+    assert_eq(next.func_names.get(0U), Some("used"))
+    assert_eq(next.func_names.get(1U), Some("run"))
+    assert_eq(next.func_names.get(2U), None)
+  }
+  let config = {
+    ..opt_config(prune_unused_imports=true),
+    enable_module_dce: false,
+  }
+  let (kept, _) = optimize_bytes(src, config~)
+  assert_eq(decode_module(kept).imports, m.imports)
+}
+
+///|
 test "W17 import prefixes remap active segments, definitions, EH, names and start" {
   let m = w4_module(
     (
@@ -92,12 +131,12 @@ test "W17 import prefixes remap active segments, definitions, EH, names and star
   assert_true(physical_equal(pass_unused_imports(unknown), unknown))
   let (kept, _) = optimize_bytes(
     encode_module(unknown),
-    config=opt_config(level=O1),
+    config=opt_config(level=O1, prune_unused_imports=true),
   )
   assert_eq(decode_module(kept).imports, m.imports)
   let (stripped, _) = optimize_bytes(
     encode_module(unknown),
-    config=opt_config(level=O2),
+    config=opt_config(level=O2, prune_unused_imports=true),
   )
   validate_bytes(stripped)
   assert_eq(decode_module(stripped).imports.length(), 3)

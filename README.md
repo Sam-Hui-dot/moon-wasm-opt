@@ -231,10 +231,10 @@ assert_true(report.ok)
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
-**0.9.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布。W16–W19 的新 API、CLI 子命令和优化结果对应仓库源码，未包含在已发布版本中。[0.9.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
+**0.10.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布。此版包含 W16–W19 的新 API、CLI 子命令和优化改进。[0.10.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
 
 ```powershell
-moon add Sam-Hui-dot/moon-wasm-opt@0.9.0
+moon add Sam-Hui-dot/moon-wasm-opt@0.10.0
 ```
 
 ```moonbit

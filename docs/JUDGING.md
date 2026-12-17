@@ -29,6 +29,26 @@
 
 **纯 MoonBit 自验证**使用 [`verify_equiv`](../equiv.mbt)。根库只依赖 MoonBit core。每个档位从原件开始优化，解码并静态验证输出，在独立实例中按顺序重放函数调用或全局读取。两个 kernel 各 32 次调用和自举 GC 库 5 个种子在三档下 **207/207 一致**。原生 CLI 无需 V8、wasm-tools 或 Binaryen。按位比较多值结果，按类别比较 guest trap。预算耗尽、参数错误、对象引用身份不能判为相同。含宿主导入的应用另做运行探针。[用法和边界](../README.md#8-优化前后等价自验证)
 
+### 本地构建产物无头 Playwright 实测
+
+2026-12-17，使用本机 Edge 159.0.4402.55 与 Playwright 1.66.0，以 1280 × 800 视口访问仅绑定 `127.0.0.1` 的 W19 本地构建产物。九项交互通过，覆盖四份 Core Wasm 和 WasmGC 样本的 `-Oz` 双验证、Pass Waterfall 和 Size Treemap，WAT 反汇编与汇编、双引擎执行，以及组件优化、上传和截断后恢复。嵌套组件从 204 B 缩小到 153 B，内嵌 WasmGC 从 94 B 缩小到 44 B，下载后的组件通过验证，WIT 摘要与输入一致。
+
+| 控制台错误 | 页面异常 | 请求失败 | 非 200 HTTP 响应 |
+| ---: | ---: | ---: | ---: |
+| 0 | 0 | 0 | 0 |
+
+已有 Playwright 包时可用 `NODE_PATH` 指向其 `node_modules`。首次使用且缺少该包时，可在仓库根目录运行以下命令局部安装。动图生成需要 Pillow 10.1 或更新版本，会自动重建本地工作台并通过同一套回归截帧。
+
+```powershell
+# 仅在缺少 Playwright 包时运行
+npm install --prefix demo/out/playwright --no-save --package-lock=false playwright@1.66.0
+python demo/build_web.py
+node demo/playground_browser.js
+python demo/make_demo_gif.py
+```
+
+[回归脚本](../demo/playground_browser.js) · [动图生成脚本](../demo/make_demo_gif.py) · [实际演示](demo.gif)
+
 ## 第 2 分钟 · 对照 Binaryen v133
 
 W19 在固定 10 份和原外部 6 份上，`-O1`、`-O2`、`-Oz` 总体积分别比 Binaryen v133 小 **142,788、66,066、270,206 B**。`-Oz` 比 W18 再少 **103,357 B**。`-O2` 优化耗时相对 W18 为 -1.2%，相对 v133 为 -9.0%。`-Oz` 优化耗时比 W18 增加 4.8%，比 v133 高 53.3%。

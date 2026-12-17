@@ -8,6 +8,10 @@
 [![CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml/badge.svg)](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml)
 [![Mooncakes](https://img.shields.io/badge/mooncakes-Sam--Hui--dot%2Fmoon--wasm--opt-orange)](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt)
 
+![moon-wasm-opt Playground 演示](docs/demo.gif)
+
+动图由仓库脚本驱动真实的本地 Playground 自动截帧合成，界面更新后可用 `python demo/make_demo_gif.py` 一键重跑。
+
 纯 MoonBit 实现的 **WebAssembly Core 与 WasmGC 优化器、静态验证器、参考解释器、WAT 工具链、Component Model 二进制检查与优化工具和零上传浏览器工作台**。
 
 项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物。验证覆盖 V8 和 `wasm-tools` 二进制验签、官方 WebAssembly Core / GC 套件，以及真实 fixture 的优化前后运行对拍。
@@ -171,7 +175,7 @@ W19 在固定 10 份和原外部 6 份上，`-O1`、`-O2`、`-Oz` 总体积分�
 
 使用 `wasm-tools 1.264.0` 和 Node.js 24.14.1，三重校验通过 **25,500** 份二进制，包括 5,000 份原始模块、20,000 份优化产物和 500 份 WAT 往返产物。四档优化共 **320,000** 次调用比较（299,768 次返回、20,232 次 trap），WAT 往返另有 **8,000** 次比较（7,435 次返回、565 次 trap）。两条路径的运行差异均为 0，优化 Pass、WAT 打印与解析、二进制验证器的修复记录和复现种子均为空。
 
-W19 通过 `build_web.py` 在 Node 中冒烟检查五份内置示例，包括嵌套组件的优化、WIT 摘要和提取后执行，未运行浏览器。下列为历史 Playwright 验收结果。W10 复跑了无头 Edge 158.0.4370.61。此前该版本的 Edge 和 Chrome 158.0.8127.89 均通过四个内置 Wasm/WasmGC 示例的双验证、体积账单、Treemap 和瀑布图检查。编辑合法 WAT 自动更新优化结果，畸形 WAT 显示第 2 行第 9 列。页面声明内联 favicon，修正了初次巡检发现的 `/favicon.ico` 404。两种浏览器也通过了组件上传、内嵌模块账单、WIT 摘要和截断组件诊断。输入模块由 MoonBit 解释器执行、优化产物由浏览器引擎执行，两次都得到 42。两者均记录 0 console error、0 warning 和 0 page error。 [浏览器巡检脚本](demo/playground_browser.js)
+W19 本地构建产物通过五项 Node 烟测和九项无头 Playwright 交互回归。Edge 159.0.4402.55 下四份 Core Wasm 和 WasmGC 样本通过浏览器与 MoonBit 双重验证。回归还覆盖 WAT 反汇编、汇编、双引擎执行、组件上传及截断诊断。嵌套组件在 `-Oz` 下由 204 B 减至 153 B，内嵌 WasmGC 模块由 94 B 减至 44 B，下载后验证通过。控制台错误、页面异常、请求失败和非 200 HTTP 响应均为零。 [本地复现](docs/JUDGING.md#本地构建产物无头-playwright-实测)
 
 ### 6. Component Model 对拍
 
@@ -396,7 +400,7 @@ python demo/profile_w4.py --baseline-cli /path/to/7d244da/main
 
 构建 W10 时 moon-zk 有未提交改动，仅检出该提交无法保证重建相同字节。新构建的报告标记为 `fresh-build`，历史输入标记为 `w10-reuse`。三档验证按优化器分组计时，表中数据来自单独的轮换脚本。
 
-浏览器巡检要求 Node.js 能解析本机的 `playwright` 包。可将 `NODE_PATH` 指向已有的 `node_modules`，也可设置 `PLAYGROUND_BROWSER=chrome` 改用本机 Chrome。
+浏览器回归默认使用本机 Edge。Node.js 可通过 `NODE_PATH` 复用已有的 `playwright`，也可从 `demo/out/playwright/node_modules` 加载局部安装的包。生成动图另需 Python Pillow 10.1 或更新版本。[命令](docs/JUDGING.md#本地构建产物无头-playwright-实测)
 
 ## License & Third-Party Notices
 

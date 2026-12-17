@@ -3,13 +3,19 @@
 /// and Cost-Gated Multi-Occurrence Pure Expression Hoisting.
 fn count_local_rw_v2(
   instrs : Array[Instr],
-  reads : Map[UInt32, Int32],
-  writes : Map[UInt32, Int32],
+  reads : FixedArray[Int32],
+  writes : FixedArray[Int32],
 ) -> Unit {
   for ins in instrs {
     match ins {
-      LocalGet(l) => reads[l] = reads.get(l).unwrap_or(0) + 1
-      LocalSet(l) | LocalTee(l) => writes[l] = writes.get(l).unwrap_or(0) + 1
+      LocalGet(l) =>
+        if l < reads.length().reinterpret_as_uint() {
+          reads[l.reinterpret_as_int()] += 1
+        }
+      LocalSet(l) | LocalTee(l) =>
+        if l < writes.length().reinterpret_as_uint() {
+          writes[l.reinterpret_as_int()] += 1
+        }
       Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
         count_local_rw_v2(b, reads, writes)
       If(_, t, e) => {
@@ -26,10 +32,10 @@ fn instr_writes_local(ins : Instr, target : UInt32) -> Bool {
   match ins {
     LocalSet(l) | LocalTee(l) => l == target
     Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
-      b.iter().any(x => instr_writes_local(x, target))
+      b.any(x => instr_writes_local(x, target))
     If(_, t, e) =>
-      t.iter().any(x => instr_writes_local(x, target)) ||
-      e.iter().any(x => instr_writes_local(x, target))
+      t.any(x => instr_writes_local(x, target)) ||
+      e.any(x => instr_writes_local(x, target))
     _ => false
   }
 }
@@ -39,10 +45,10 @@ fn instr_mentions_local(ins : Instr, target : UInt32) -> Bool {
   match ins {
     LocalGet(l) | LocalSet(l) | LocalTee(l) => l == target
     Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
-      b.iter().any(x => instr_mentions_local(x, target))
+      b.any(x => instr_mentions_local(x, target))
     If(_, t, e) =>
-      t.iter().any(x => instr_mentions_local(x, target)) ||
-      e.iter().any(x => instr_mentions_local(x, target))
+      t.any(x => instr_mentions_local(x, target)) ||
+      e.any(x => instr_mentions_local(x, target))
     _ => false
   }
 }
@@ -69,11 +75,14 @@ fn is_sinkable_pure_atom(
 fn sink_and_forward_seq(
   instrs : Array[Instr],
   num_params : UInt32,
-  reads : Map[UInt32, Int32],
-  writes : Map[UInt32, Int32],
+  reads : FixedArray[Int32],
+  writes : FixedArray[Int32],
   mut_globals : Set[UInt32],
 ) -> Array[Instr] {
   let n = instrs.length()
+  if n == 0 {
+    return instrs
+  }
   let mut changed = false
 
   // First recursively process nested blocks
@@ -112,7 +121,7 @@ fn sink_and_forward_seq(
     }
   })
 
-  if !work.iter().any(op => op is (LocalSet(_) | LocalTee(_))) {
+  if !work.any(op => op is (LocalSet(_) | LocalTee(_))) {
     return if changed { work } else { instrs }
   }
   // Phase A: Single-use pure local sinking (`A; LocalSet(x); ...; LocalGet(x)` -> `...; A`)
@@ -125,8 +134,8 @@ fn sink_and_forward_seq(
     if !deleted[i] && !deleted[i + 1] && replaced[i] is None {
       match work[i + 1] {
         LocalSet(x) if x >= num_params &&
-          reads.get(x).unwrap_or(0) == 1 &&
-          writes.get(x).unwrap_or(0) == 1 => {
+          reads.get(x.reinterpret_as_int()) == Some(1) &&
+          writes.get(x.reinterpret_as_int()) == Some(1) => {
           let (ok, dep_y) = is_sinkable_pure_atom(work[i], mut_globals)
           if ok && dep_y != x.reinterpret_as_int() {
             // Scan forward in this flat sequence for the unique LocalGet(x)
@@ -662,21 +671,22 @@ fn cse_v2_func(
   mut_globals : Set[UInt32],
   flat_types : Array[SubType],
 ) -> FuncBody {
-  let reads : Map[UInt32, Int32] = Map([])
-  let writes : Map[UInt32, Int32] = Map([])
-  count_local_rw_v2(fb.body, reads, writes)
-
-  let b1 = if writes.is_empty() {
-    fb.body
-  } else {
-    sink_and_forward_seq(fb.body, num_params, reads, writes, mut_globals)
-  }
-
-  let mut total_locals = num_params
+  let mut total = num_params.to_uint64()
   for ld in fb.locals {
-    total_locals += ld.count
+    total += ld.count.to_uint64()
   }
-  let next_local : Ref[UInt32] = { val: total_locals, }
+  if total > 50000UL {
+    return fb
+  }
+  let reads = FixedArray::make(total.to_int(), 0)
+  let writes = FixedArray::make(total.to_int(), 0)
+  count_local_rw_v2(fb.body, reads, writes)
+  let b1 = if writes.any(n => n != 0) {
+    sink_and_forward_seq(fb.body, num_params, reads, writes, mut_globals)
+  } else {
+    fb.body
+  }
+  let next_local : Ref[UInt32] = { val: total.to_uint(), }
   let added_locals : Array[ValType] = []
   let b2 = hoist_repeated_exprs_seq(
     b1, mut_globals, flat_types, next_local, added_locals,
@@ -701,26 +711,7 @@ pub fn pass_cse_v2_dirty(
     return (mod, [])
   }
   let flat_types = mod.flat_types()
-  let mut_globals : Set[UInt32] = Set([])
-  let mut gidx = 0U
-  for imp in mod.imports {
-    match imp.desc {
-      Global(gt) => {
-        if gt.mutable {
-          mut_globals.insert(gidx)
-        }
-        gidx += 1U
-      }
-      _ => ()
-    }
-  }
-  for g in mod.globals {
-    if g.global_type.mutable {
-      mut_globals.insert(gidx)
-    }
-    gidx += 1U
-  }
-
+  let mut_globals = build_mutable_global_set(mod)
   let new_codes : Array[FuncBody] = []
   let changed_mask = Array::make(n, false)
   let mut any_changed = false

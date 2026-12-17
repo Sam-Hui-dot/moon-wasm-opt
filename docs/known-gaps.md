@@ -1,6 +1,29 @@
 # Current coverage and remaining gaps
 
-The current source version is `0.10.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The current published version is `0.10.0` (W19); `main` adds W20 optimizer speedups while keeping all 54 fixed/external outputs byte-identical to W19. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+
+## W20 实测摘要（2026-12-17）
+
+W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档总耗时均低于 Binaryen v133：
+
+| 档位与输入 | W19 ms | W20 ms | v133 ms | W20 较 W19 | W20 较 v133 | W20 字节 / v133 字节 | W20 字节差 | 胜 / 负 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 · 固定 10 | 2,263.6 | 1,945.8 | 2,068.1 | -14.04% | -5.9% | 2,573,388 / 2,667,937 | -94,549 | 9 / 1 |
+| -O1 · 外部 6 | 1,733.1 | 1,273.4 | 1,480.2 | -26.52% | -14.0% | 2,116,180 / 2,164,419 | -48,239 | 5 / 1 |
+| -O1 · 合计 16 | 3,996.7 | 3,219.2 | 3,548.3 | -19.45% | -9.3% | 4,689,568 / 4,832,356 | -142,788 | 14 / 2 |
+| -O1 · 增量 2 | 86.0 | 69.9 | 95.5 | -18.71% | -26.8% | 123,539 / 122,580 | +959 | 0 / 2 |
+| -O2 · 固定 10 | 5,118.2 | 4,141.3 | 7,308.0 | -19.09% | -43.3% | 2,407,893 / 2,449,135 | -41,242 | 7 / 3 |
+| -O2 · 外部 6 | 3,639.7 | 3,168.9 | 6,508.4 | -12.93% | -51.3% | 2,010,315 / 2,035,139 | -24,824 | 4 / 2 |
+| -O2 · 合计 16 | 8,757.9 | 7,310.2 | 13,816.4 | -16.53% | -47.1% | 4,418,208 / 4,484,274 | -66,066 | 11 / 5 |
+| -O2 · 增量 2 | 240.0 | 192.6 | 637.7 | -19.77% | -69.8% | 114,761 / 110,588 | +4,173 | 0 / 2 |
+| -Oz · 固定 10 | 10,828.2 | 6,977.2 | 9,336.6 | -35.56% | -25.3% | 2,121,214 / 2,294,238 | -173,024 | 8 / 2 |
+| -Oz · 外部 6 | 8,002.9 | 5,643.9 | 8,792.6 | -29.48% | -35.8% | 1,845,626 / 1,942,808 | -97,182 | 6 / 0 |
+| -Oz · 合计 16 | 18,831.1 | 12,621.1 | 18,129.2 | -32.98% | -30.4% | 3,966,840 / 4,237,046 | -270,206 | 14 / 2 |
+| -Oz · 增量 2 | 391.7 | 282.6 | 864.0 | -27.86% | -67.3% | 106,046 / 107,250 | -1,204 | 2 / 0 |
+
+`-Oz` 保持 270,206 B 的 16 份总体积优势与外部 8/8 全胜。`-O2` 的通用边界判断合并试验曾让 cutoff 和 MoonJLS 分别减少 1,190 B 和 420 B，但六进程加长 V8 复测使 mooncalc 与 moon-cel GC 热执行中位数分别上升约 3.3% 和 3.9%，因此已撤回，未计入 W20 结果。
+
+本轮通用提速包括增量函数验证、函数体长度与脏标记复用、候选尺寸估算、定长局部计数表、循环活跃分析优化、数组容量复用，以及 DCE/ICF 后的精确失效传播。规范优化样本为 `219,924 → 176,780 B`（较 W19 增加 13 B，已记录，未为其添加特判）。
 
 ## W19 fixed results
 

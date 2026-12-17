@@ -346,7 +346,10 @@ fn append_array_literal(w : BinWriter, ty : StorageType, op : Instr) -> Bool {
 // Recognize a fresh array filled in order, with index zero supplied by
 // array.new. No operation can observe it until all in-bounds stores finish.
 // The appended passive segment is private: no original data.drop names it.
-fn pass_gc_array_literals(mod : WasmModule) -> WasmModule {
+fn pass_gc_array_literals(
+  mod : WasmModule,
+  body_lens~ : Array[Int32]? = None,
+) -> WasmModule {
   let types = mod.flat_types()
   let datas = mod.datas.copy()
   fn rewrite(seq : Array[Instr]) -> Array[Instr] {
@@ -428,15 +431,38 @@ fn pass_gc_array_literals(mod : WasmModule) -> WasmModule {
     flush(seq.length())
     out
   }
-  let codes = mod.codes.map(fb => { ..fb, body: rewrite(fb.body), })
+  let codes = mod.codes.map(fb => {
+    let body = rewrite(fb.body)
+    if physical_equal(body, fb.body) {
+      fb
+    } else {
+      { ..fb, body, }
+    }
+  })
   if datas.length() == mod.datas.length() {
     return mod
   }
   let candidate = { ..mod, codes, datas, has_data_count: true, }
-  if encoded_module_size(candidate) >= encoded_module_size(mod) {
+  let old = match body_lens {
+    Some(lengths) => lengths
+    None => mod.codes.map(func_body_len)
+  }
+  let next = codes.mapi((i, fb) => {
+    if physical_equal(fb, mod.codes[i]) {
+      old[i]
+    } else {
+      func_body_len(fb)
+    }
+  })
+  if encode_non_code_prefix_len(candidate) +
+    code_section_total_len(next) +
+    encode_non_code_suffix_len(candidate) >=
+    encode_non_code_prefix_len(mod) +
+    code_section_total_len(old) +
+    encode_non_code_suffix_len(mod) {
     return mod
   }
-  validate_module(candidate) catch {
+  validate_decoded(candidate, None, unchanged_from=mod.codes) catch {
     _ => return mod
   }
   candidate

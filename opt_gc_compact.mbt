@@ -238,10 +238,10 @@ fn pass_gc_compact(mod : WasmModule, predicates~ : Bool = false) -> WasmModule {
     guard build_func_local_types(mod, i, types) is Some((params, locals)) else {
       continue
     }
-    let reads : Map[UInt32, Int32] = Map([])
-    count_local_rw_v2(fb.body, reads, Map([]))
+    let reads = FixedArray::make(locals.length(), 0)
+    count_local_rw_v2(fb.body, reads, FixedArray::make(0, 0))
     fn rewrite(seq : Array[Instr]) -> Array[Instr] {
-      let out : Array[Instr] = []
+      let out : Array[Instr] = Array(capacity=seq.length())
       for j = 0; j < seq.length(); {
         match seq[j] {
           Block(bt, b) => out.push(Block(bt, rewrite(b)))
@@ -259,7 +259,7 @@ fn pass_gc_compact(mod : WasmModule, predicates~ : Bool = false) -> WasmModule {
           LocalSet(x) => {
             let end = stackify_local(seq, j, x, mod, types)
             if end >= 0 {
-              if reads.get(x) != Some(1) {
+              if reads.get(x.reinterpret_as_int()) != Some(1) {
                 out.push(LocalTee(x))
               }
               for k in (j + 1)..<end {
@@ -291,7 +291,7 @@ fn pass_gc_compact(mod : WasmModule, predicates~ : Bool = false) -> WasmModule {
     return mod
   }
   let candidate = { ..mod, codes, }
-  validate_module(candidate) catch {
+  validate_decoded(candidate, None, unchanged_from=mod.codes) catch {
     _ => return mod
   }
   candidate
@@ -456,7 +456,7 @@ fn pass_forward_operands(
     return mod
   }
   let candidate = { ..mod, codes, }
-  validate_module(candidate) catch {
+  validate_decoded(candidate, None, unchanged_from=mod.codes) catch {
     _ => return mod
   }
   candidate

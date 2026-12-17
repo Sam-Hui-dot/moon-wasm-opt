@@ -612,7 +612,7 @@ fn wasmgc_opt_seq(
 ) -> Array[Instr] {
   // Dynamic non-null heap refinement map for straight-line locals (ONLY used for RefIsNull / RefTest folding, never to delete validator-required RefCast)
   let dyn_nonnull : Map[UInt32, HeapType] = Map([])
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
 
   for raw_ins in instrs {
     match raw_ins {

@@ -303,16 +303,17 @@ pub fn pass_dae(mod : WasmModule) -> WasmModule {
     let removed = Array::make(site.params.length(), false)
     let mut count = 0
     if !site.params.is_empty() {
-      let reads : Map[UInt32, Int32] = Map([])
-      let writes : Map[UInt32, Int32] = Map([])
+      // Only parameter slots can participate in signature edits.
+      let reads = FixedArray::make(site.params.length(), 0)
+      let writes = FixedArray::make(site.params.length(), 0)
       count_local_rw_v2(fb.body, reads, writes)
       let mut kept_suffix = false
       for k = site.params.length() - 1; k >= 0; k = k - 1 {
         let l = k.reinterpret_as_uint()
         let arg = site.args[k]
-        let used = reads.get(l).unwrap_or(0)
+        let used = reads[k]
         let mut trim = false
-        if !writes.contains(l) && (arg.sliced || !kept_suffix) && arg.saved > 0 {
+        if writes[k] == 0 && (arg.sliced || !kept_suffix) && arg.saved > 0 {
           if used == 0 {
             trim = true
           } else if !arg.varying && arg.constant is Some(c) {

@@ -178,7 +178,7 @@ fn code_fold_seq(
   local_types : Array[ValType],
   global_types : Array[ValType],
 ) -> Array[Instr] {
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let mut changed = false
 
   for raw_ins in instrs {

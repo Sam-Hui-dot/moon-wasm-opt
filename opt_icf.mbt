@@ -152,6 +152,7 @@ pub fn pass_merge_funcs(mod : WasmModule) -> WasmModule {
 fn merge_funcs_cached(
   mod : WasmModule,
   cache : Ref[Array[IcfBody?]],
+  retained~ : (Array[Int32]) -> Unit = _ => (),
 ) -> (WasmModule, Bool) {
   if mod.codes.length() < 2 {
     return (mod, false)
@@ -219,6 +220,7 @@ fn merge_funcs_cached(
       first.reinterpret_as_uint()]
   }
 
+  retained(kept_defs)
   let mut can_expose_merge = false
   let rewritten = remap_defined_funcs(mod, kept_defs, func_map, fb => {
     let body = map_func_operands(fb.body, f => {

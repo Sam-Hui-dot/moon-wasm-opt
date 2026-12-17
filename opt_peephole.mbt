@@ -132,7 +132,7 @@ fn dec_branch_depths(instrs : Array[Instr], min_depth : UInt32) -> Array[Instr] 
 
 ///|
 fn dce_instr_seq(instrs : Array[Instr]) -> Array[Instr] {
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let mut changed = false
   for ins in instrs {
     match ins {
@@ -524,24 +524,25 @@ fn peephole_seq(
   instrs : Array[Instr],
   context~ : (WasmModule, Array[SubType])? = None,
 ) -> Array[Instr] {
-  // Recursively optimize nested blocks first
-  let staged : Array[Instr] = []
+  // Process children just before their parent enters the sliding window.
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let mut child_changed = false
+  let mut local_changed = false
   for ins in instrs {
-    match ins {
+    let raw_ins = match ins {
       Block(bt, b) => {
         let nb = peephole_seq(b, context~)
         if !physical_equal(nb, b) {
           child_changed = true
         }
-        staged.push(Block(bt, nb))
+        Block(bt, nb)
       }
       Loop(bt, b) => {
         let nb = peephole_seq(b, context~)
         if !physical_equal(nb, b) {
           child_changed = true
         }
-        staged.push(Loop(bt, nb))
+        Loop(bt, nb)
       }
       If(bt, t, e) => {
         let nt = peephole_seq(t, context~)
@@ -549,24 +550,36 @@ fn peephole_seq(
         if !physical_equal(nt, t) || !physical_equal(ne, e) {
           child_changed = true
         }
-        staged.push(If(bt, nt, ne))
+        If(bt, nt, ne)
       }
       TryTable(bt, c, b) => {
         let nb = peephole_seq(b, context~)
         if !physical_equal(nb, b) {
           child_changed = true
         }
-        staged.push(TryTable(bt, c, nb))
+        TryTable(bt, c, nb)
       }
-      other => staged.push(other)
+      other => other
     }
-  }
-
-  // Stack-based sliding peephole rewriter (iterates to local fixpoint)
-  let out : Array[Instr] = []
-  let mut local_changed = false
-  for raw_ins in staged {
     out.push(raw_ins)
+    // These suffixes cannot finish any rewrite in the window.
+    if raw_ins
+      is (I32Const(_)
+      | I64Const(_)
+      | F32Const(_)
+      | F64Const(_)
+      | GlobalGet(_)
+      | GlobalSet(_)
+      | LocalTee(_)
+      | Call(_)
+      | MemOp(_, _)
+      | StructGet(_, _)
+      | StructNew(_)
+      | Block(_, _)
+      | Loop(_, _)
+      | Return) {
+      continue
+    }
     let mut reduced = true
     while reduced && !out.is_empty() {
       reduced = false

@@ -55,22 +55,60 @@ fn pass_pool_integers(mod : WasmModule) -> WasmModule {
     return mod
   }
   fn rewrite(body : Array[Instr]) -> Array[Instr] {
-    body.map(op => {
-      match op {
-        I32Const(n) if pool.get((true, n.to_int64())) is Some(i) => GlobalGet(i)
-        I64Const(n) if pool.get((false, n)) is Some(i) => GlobalGet(i)
-        Block(t, b) => Block(t, rewrite(b))
-        Loop(t, b) => Loop(t, rewrite(b))
-        If(t, a, b) => If(t, rewrite(a), rewrite(b))
-        TryTable(t, cs, b) => TryTable(t, cs, rewrite(b))
-        _ => op
+    let mut out : Array[Instr]? = None
+    for i, op in body {
+      let next : Instr = match op {
+        I32Const(n) if sleb32_len(n) > min_width &&
+          pool.get((true, n.to_int64())) is Some(x) => GlobalGet(x)
+        I64Const(n) if sleb64_len(n) > min_width &&
+          pool.get((false, n)) is Some(x) => GlobalGet(x)
+        Block(t, b) => {
+          let nb = rewrite(b)
+          if physical_equal(b, nb) {
+            continue
+          }
+          Block(t, nb)
+        }
+        Loop(t, b) => {
+          let nb = rewrite(b)
+          if physical_equal(b, nb) {
+            continue
+          }
+          Loop(t, nb)
+        }
+        If(t, a, b) => {
+          let na = rewrite(a)
+          let nb = rewrite(b)
+          if physical_equal(a, na) && physical_equal(b, nb) {
+            continue
+          }
+          If(t, na, nb)
+        }
+        TryTable(t, cs, b) => {
+          let nb = rewrite(b)
+          if physical_equal(b, nb) {
+            continue
+          }
+          TryTable(t, cs, nb)
+        }
+        _ => continue
       }
-    })
+      if out is None {
+        out = Some(body.copy())
+      }
+      out.unwrap()[i] = next
+    }
+    out.unwrap_or(body)
   }
-  let codes = mod.codes.map(f => { ..f, body: rewrite(f.body), })
-  let candidate = { ..mod, globals, codes, }
-  validate_module(candidate) catch {
-    _ => return mod
-  }
-  candidate
+  // Each replacement reads a fresh immutable global initialized by the
+  // exact same typed literal. No old index or constant expression changes.
+  let codes = mod.codes.map(f => {
+    let body = rewrite(f.body)
+    if physical_equal(body, f.body) {
+      f
+    } else {
+      { ..f, body, }
+    }
+  })
+  { ..mod, globals, codes, }
 }

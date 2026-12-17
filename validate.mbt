@@ -226,6 +226,9 @@ fn ValidationModule::check_data(
 fn validate_decoded(
   mod : WasmModule,
   code_offsets : Array[Array[InstructionLocation]]?,
+  // Internal only: callers may append definitions, but must preserve the
+  // entire old index space, signatures and declarations of retained bodies.
+  unchanged_from~ : Array[FuncBody] = [],
 ) -> Unit raise WasmError {
   guard mod.func_types.length() == mod.codes.length() else {
     raise InvalidInput("function and code section counts differ")
@@ -324,6 +327,9 @@ fn validate_decoded(
     }
   }
   for i, code in mod.codes {
+    if i < unchanged_from.length() && physical_equal(code, unchanged_from[i]) {
+      continue
+    }
     let offsets = match code_offsets {
       Some(all) => all.get(i)
       None => None

@@ -16,7 +16,7 @@ fn strip_trailing_br0(bt : BlockType, body : Array[Instr]) -> Array[Instr] {
 
 ///|
 fn cfg_merge_seq(instrs : Array[Instr]) -> Array[Instr] {
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let mut changed = false
 
   for raw_ins in instrs {

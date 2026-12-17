@@ -76,16 +76,6 @@ fn LocalBitSet::union_into(self : LocalBitSet, src : LocalBitSet) -> Unit {
 }
 
 ///|
-fn LocalBitSet::equals(self : LocalBitSet, other : LocalBitSet) -> Bool {
-  for i in 0..<self.words.length() {
-    if self.words[i] != other.words[i] {
-      return false
-    }
-  }
-  true
-}
-
-///|
 fn LocalBitSet::intersects(self : LocalBitSet, other : LocalBitSet) -> Bool {
   for i in 0..<self.words.length() {
     if (self.words[i] & other.words[i]) != 0UL {
@@ -279,7 +269,7 @@ fn prop_copies_seq(
       LocalGet(x) =>
         match consts.get(x) {
           Some(c_ins) =>
-            if instr_encoded_size(c_ins) <= instr_encoded_size(LocalGet(x)) {
+            if atom_encoded_len(c_ins) <= 1 + uleb128_u32_len(x) {
               changed = true
               out.push(c_ins)
             } else {
@@ -364,7 +354,6 @@ fn backward_liveness_dse(
   rewrite : Bool,
 ) -> (LocalBitSet, Array[Instr]) {
   let n = instrs.length()
-  let num_words = live_after_exit.words.length()
   let rev_out : Array[Instr] = Array(capacity=if rewrite { n } else { 0 })
   let mut body_changed = false
   let live = live_after_exit.clone()
@@ -528,25 +517,19 @@ fn backward_liveness_dse(
       }
       Loop(bt, body) => {
         let exit_live = live
-        let head_live = LocalBitSet::new(num_words)
-        let mut converged = false
-        for _ in 0..<64 {
-          label_stack.push(head_live)
-          let (cand, _) = backward_liveness_dse(
-            body, exit_live, label_stack, catch_live, catch_active, empty_bs, local_types,
-            all_reads, false,
-          )
-          ignore(label_stack.pop())
-          cand.union_into(head_live)
-          if cand.equals(head_live) {
-            converged = true
-            break
-          }
-          head_live.copy_from(cand)
-        }
-        if !converged {
-          collect_all_local_reads_bs(body, head_live)
-          head_live.union_into(exit_live)
+        // Each local flows independently: the loop transfer is
+        // F(H) = gen union (H intersect pass). F(empty) is already
+        // its least fixed point, including nested loops and catch edges.
+        label_stack.push(empty_bs)
+        let (head_live, _) = backward_liveness_dse(
+          body, exit_live, label_stack, catch_live, catch_active, empty_bs, local_types,
+          all_reads, false,
+        )
+        ignore(label_stack.pop())
+        if !rewrite {
+          live.copy_from(head_live)
+          idx -= 1
+          continue
         }
         label_stack.push(head_live)
         let (lb, new_body) = backward_liveness_dse(
@@ -607,13 +590,8 @@ fn backward_liveness_dse(
   if !rewrite || !body_changed {
     (live, instrs)
   } else {
-    let out : Array[Instr] = []
-    let mut k = rev_out.length() - 1
-    while k >= 0 {
-      out.push(rev_out[k])
-      k -= 1
-    }
-    (live, out)
+    rev_out.rev_in_place()
+    (live, rev_out)
   }
 }
 
@@ -792,6 +770,8 @@ fn record_interf_against_live(
     if w == 0UL {
       continue
     }
+    // Reverse edges already exist for previously recorded bits.
+    w = w & row.words[wi].lnot()
     row.words[wi] = row.words[wi] | w
     let base = wi << 6
     while w != 0UL {
@@ -819,7 +799,6 @@ fn backward_liveness_interf(
   aff : Map[UInt32, Map[UInt32, Int32]],
 ) -> LocalBitSet {
   let n = instrs.length()
-  let num_words = live_after_exit.words.length()
   let live = live_after_exit.clone()
   if catch_active {
     live.union_into(catch_live)
@@ -935,25 +914,19 @@ fn backward_liveness_interf(
       }
       Loop(_, body) => {
         let exit_live = live
-        let head_live = LocalBitSet::new(num_words)
-        let mut converged = false
-        for _ in 0..<64 {
-          label_stack.push(head_live)
-          let cand = backward_liveness_interf(
-            body, exit_live, label_stack, catch_live, catch_active, empty_bs, false,
-            total_locals, interf, aff,
-          )
-          ignore(label_stack.pop())
-          cand.union_into(head_live)
-          if cand.equals(head_live) {
-            converged = true
-            break
-          }
-          head_live.copy_from(cand)
-        }
-        if !converged {
-          collect_all_local_reads_bs(body, head_live)
-          head_live.union_into(exit_live)
+        // Each local flows independently: the loop transfer is
+        // F(H) = gen union (H intersect pass). F(empty) is already
+        // its least fixed point, including nested loops and catch edges.
+        label_stack.push(empty_bs)
+        let head_live = backward_liveness_interf(
+          body, exit_live, label_stack, catch_live, catch_active, empty_bs, false,
+          total_locals, interf, aff,
+        )
+        ignore(label_stack.pop())
+        if !record {
+          live.copy_from(head_live)
+          idx -= 1
+          continue
         }
         label_stack.push(head_live)
         live.copy_from(
@@ -1010,7 +983,7 @@ fn coalesce_func_locals(
     return fb
   }
 
-  let uses : Map[UInt32, Int32] = Map([])
+  let uses = FixedArray::make(total, 0)
   count_local_uses(fb.body, uses)
   let num_words = (total + 63) / 64
   let interf = FixedArray::makei(total, _ => LocalBitSet::new(num_words))
@@ -1051,7 +1024,7 @@ fn coalesce_func_locals(
   let color_type : Array[ValType] = []
   let pinned : Array[Bool] = []
   let color_bitsets : Array[LocalBitSet] = []
-  let assigned : Map[UInt32, Int32] = Map([])
+  let assigned = FixedArray::make(total, -1)
 
   for p in 0..<p_len {
     let pu = p.reinterpret_as_uint()
@@ -1060,7 +1033,7 @@ fn coalesce_func_locals(
     let cbs = LocalBitSet::new(num_words)
     cbs.add(pu)
     color_bitsets.push(cbs)
-    assigned[pu] = p
+    assigned[p] = p
   }
 
   // Reserve distinct colors for locals live on entry. Later definitions can
@@ -1068,7 +1041,7 @@ fn coalesce_func_locals(
   let candidates : Array[(UInt32, Int32)] = []
   for idx in p_len..<total {
     let l = idx.reinterpret_as_uint()
-    let u = uses.get(l).unwrap_or(0)
+    let u = uses[idx]
     if u == 0 {
       continue
     }
@@ -1079,7 +1052,7 @@ fn coalesce_func_locals(
       let cbs = LocalBitSet::new(num_words)
       cbs.add(l)
       color_bitsets.push(cbs)
-      assigned[l] = c
+      assigned[idx] = c
     } else {
       candidates.push((l, u))
     }
@@ -1099,6 +1072,7 @@ fn coalesce_func_locals(
     }
   })
 
+  let weights = FixedArray::make(total, 0)
   for item in candidates {
     let (l, _) = item
     let li = l.reinterpret_as_int()
@@ -1108,11 +1082,12 @@ fn coalesce_func_locals(
     let mut best_score = -1
 
     // Sum affinities by assigned color once, even for very large slots.
-    let weights : Map[Int32, Int32] = Map([])
+    let mut weighted = false
     if aff.get(l) is Some(neighbors) {
       for neighbor, weight in neighbors {
-        if assigned.get(neighbor) is Some(c) {
-          weights[c] = weights.get(c).unwrap_or(0) + weight
+        if assigned.get(neighbor.reinterpret_as_int()) is Some(c) && c >= 0 {
+          weighted = true
+          weights[c] += weight
         }
       }
     }
@@ -1126,7 +1101,7 @@ fn coalesce_func_locals(
       if row.intersects(color_bitsets[c]) {
         continue
       }
-      let mut score = weights.get(c).unwrap_or(0) * 100
+      let mut score = weights[c] * 100
       if c < p_len {
         score += 10
       } else if c < 128 {
@@ -1135,12 +1110,21 @@ fn coalesce_func_locals(
       if best_color < 0 || score > best_score {
         best_color = c
         best_score = score
+        // Without affinities, the first compatible color is optimal.
+        if !weighted {
+          break
+        }
       }
     }
 
+    if weighted {
+      for c in 0..<color_type.length() {
+        weights[c] = 0
+      }
+    }
     if best_color >= 0 {
       color_bitsets[best_color].add(l)
-      assigned[l] = best_color
+      assigned[li] = best_color
     } else {
       let c = color_type.length()
       color_type.push(vt)
@@ -1148,22 +1132,26 @@ fn coalesce_func_locals(
       let cbs = LocalBitSet::new(num_words)
       cbs.add(l)
       color_bitsets.push(cbs)
-      assigned[l] = c
+      assigned[li] = c
     }
   }
 
   let new_non_param_count = color_type.length() - p_len
   let old_non_param_count = total - p_len
 
-  let remap : Map[UInt32, UInt32] = Map([])
   let mut any_remapped = false
-  for l, c in assigned {
-    let target = c.reinterpret_as_uint()
-    remap[l] = target
-    if l != target {
-      any_remapped = true
+  let mut delta = 0
+  let remap = FixedArray::makei(total, i => {
+    let old = i.reinterpret_as_uint()
+    let c = assigned[i]
+    if c < 0 || c == i {
+      return old
     }
-  }
+    any_remapped = true
+    let target = c.reinterpret_as_uint()
+    delta += uses[i] * (uleb128_u32_len(target) - uleb128_u32_len(old))
+    target
+  })
   if !any_remapped && new_non_param_count == old_non_param_count {
     return fb
   }
@@ -1172,15 +1160,10 @@ fn coalesce_func_locals(
   for c in p_len..<color_type.length() {
     new_non_param_types.push(color_type[c])
   }
-  let candidate : FuncBody = {
-    locals: compress_local_types(new_non_param_types),
-    body: remap_locals_in_instrs(fb.body, remap),
-  }
-  let old_sz = func_body_len(fb)
-  let new_sz = func_body_len(candidate)
-  if new_sz < old_sz ||
-    (new_sz == old_sz && new_non_param_count < old_non_param_count) {
-    candidate
+  let locals = compress_local_types(new_non_param_types)
+  delta += local_decl_size(locals) - local_decl_size(fb.locals)
+  if delta < 0 || (delta == 0 && new_non_param_count < old_non_param_count) {
+    { locals, body: remap_locals_in_instrs(fb.body, remap), }
   } else {
     fb
   }
@@ -1286,7 +1269,7 @@ fn pass_wide_locals(mod : WasmModule, threshold : UInt32) -> WasmModule {
     return mod
   }
   let candidate = { ..mod, codes, }
-  validate_module(candidate) catch {
+  validate_decoded(candidate, None, unchanged_from=mod.codes) catch {
     _ => return mod
   }
   candidate

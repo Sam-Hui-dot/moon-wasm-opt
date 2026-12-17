@@ -1,5 +1,12 @@
 ///|
 fn instr_encoded_size(ins : Instr) -> Int32 {
+  match ins {
+    LocalGet(i) | LocalSet(i) | LocalTee(i) | GlobalGet(i) | Call(i) =>
+      return 1 + uleb128_u32_len(i)
+    I32Const(n) => return 1 + sleb32_len(n)
+    I64Const(n) => return 1 + sleb64_len(n)
+    _ => ()
+  }
   let w = BinWriter::sizer()
   write_instr(w, ins)
   w.length()

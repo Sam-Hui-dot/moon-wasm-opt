@@ -1,4 +1,13 @@
 ///|
+priv enum CodeImpact {
+  MetadataOnly
+  SignatureEdits
+  CompactDefinitions
+  RedirectCalls
+  General
+}
+
+///|
 /// Preset optimization level mirroring Binaryen `wasm-opt`.
 #derive(Debug, Eq, ToJson)
 pub(all) enum OptLevel {
@@ -300,6 +309,19 @@ pub fn optimize_bytes(
     icf_needed = true
   }
 
+  // DCE and ICF preserve the local layout and signatures of survivors.
+  // Reindex only passes independent of function numbering. ICF redirects
+  // can make arms identical, so control-flow and folding still run.
+  let mut survivors : Array[Int32]? = None
+  fn retained(indices : Array[Int32]) -> Unit {
+    survivors = Some(
+      match survivors {
+        None => indices
+        Some(prev) => indices.map(i => prev[i])
+      },
+    )
+  }
+
   fn propagate_dirty(skip_track : Int32, changed_mask : Array[Bool]) -> Unit {
     let n = changed_mask.length()
     for i in 0..<n {
@@ -409,15 +431,50 @@ pub fn optimize_bytes(
   fn run_module_pass(
     name : String,
     round : Int32,
-    codes_may_change : Bool,
+    impact : CodeImpact,
     f : (WasmModule) -> WasmModule,
   ) -> Bool {
     let next = f(cur)
+    let mapping = survivors
+    survivors = None
     if physical_equal(next, cur) || next == cur {
       return false
     }
-    if codes_may_change {
-      if physical_equal(next.type_groups, cur.type_groups) &&
+    if !(impact is MetadataOnly) {
+      if mapping is Some(indices) {
+        icf_needed = true
+        for k in 0..<num_dirty_tracks {
+          let flags = pass_dirty[k]
+          // A pure function renumbering is injective. A redirect
+          // may expose equal branches. Changes in type/global numbering
+          // can also change LEB-dependent profitability decisions.
+          let renumbered = impact is CompactDefinitions &&
+            (
+              cur.type_groups.length() != next.type_groups.length() ||
+              cur.globals.length() != next.globals.length()
+            )
+          let invalidate = if renumbered {
+            !(k is (0 | 5 | 6 | 7 | 8 | 9))
+          } else {
+            impact is RedirectCalls && k is (1 | 2 | 3 | 4 | 10)
+          }
+          pass_dirty[k] = if invalidate {
+            Array::make(indices.length(), true)
+          } else {
+            indices.map(i => flags[i])
+          }
+        }
+      } else if impact is SignatureEdits {
+        // DAE only appends types. Mark changed callees even when their
+        // unused parameter had no instructions to remap.
+        propagate_dirty(
+          -1,
+          Array::makei(next.codes.length(), i => {
+            next.func_types[i] != cur.func_types[i] ||
+            !physical_equal(next.codes[i], cur.codes[i])
+          }),
+        )
+      } else if physical_equal(next.type_groups, cur.type_groups) &&
         physical_equal(next.func_types, cur.func_types) &&
         physical_equal(next.imports, cur.imports) &&
         physical_equal(next.globals, cur.globals) {
@@ -428,7 +485,7 @@ pub fn optimize_bytes(
     }
     prefix_len = encode_non_code_prefix_len(next)
     suffix_len = encode_non_code_suffix_len(next)
-    let next_len = if codes_may_change {
+    let next_len = if !(impact is MetadataOnly) {
       sync_code_lengths(next.codes)
     } else {
       prefix_len + code_section_total_len(body_lens) + suffix_len
@@ -450,7 +507,7 @@ pub fn optimize_bytes(
   // One-shot strip custom sections first (so size breakdown cleanly separates metadata vs bytecode passes)
   if config.strip_custom {
     ignore(
-      run_module_pass("strip-custom", 1, false, m => {
+      run_module_pass("strip-custom", 1, MetadataOnly, m => {
         pass_strip_custom(m, keep_names=config.keep_names)
       }),
     )
@@ -460,7 +517,9 @@ pub fn optimize_bytes(
   let compact = prefer_speed || config.level == Oz
   if is_gc && (compact || config.level == O1) && config.enable_opt_data {
     ignore(
-      run_module_pass("wasmgc-array-literals", 1, true, pass_gc_array_literals),
+      run_module_pass("wasmgc-array-literals", 1, General, m => {
+        pass_gc_array_literals(m, body_lens=Some(body_lens))
+      }),
     )
   }
   let limit = if config.converge {
@@ -482,22 +541,28 @@ pub fn optimize_bytes(
     let full = !prefer_speed || round == 1
     if full && is_gc && config.enable_wasmgc_gufa {
       if run_module_pass(
-          "wasmgc-struct-inference", round, true, pass_global_struct_inference,
+          "wasmgc-struct-inference",
+          round,
+          General,
+          pass_global_struct_inference,
         ) {
         any_change = true
       }
-      if run_module_pass("wasmgc-gufa", round, true, pass_wasmgc_gufa) {
+      if run_module_pass("wasmgc-gufa", round, General, pass_wasmgc_gufa) {
         any_change = true
       }
     }
     if full && config.enable_dedup_types {
-      if run_module_pass("dedup-types", round, true, pass_dedup_types) {
+      if run_module_pass("dedup-types", round, General, pass_dedup_types) {
         any_change = true
       }
     }
     if full && config.enable_type_refine {
       if run_module_pass(
-          "wasmgc-type-refine", round, true, pass_wasmgc_type_refine,
+          "wasmgc-type-refine",
+          round,
+          General,
+          pass_wasmgc_type_refine,
         ) {
         any_change = true
       }
@@ -518,7 +583,7 @@ pub fn optimize_bytes(
       }
     }
     if config.enable_dae {
-      if run_module_pass("dae", round, true, pass_dae) {
+      if run_module_pass("dae", round, SignatureEdits, pass_dae) {
         any_change = true
       }
     }
@@ -604,16 +669,19 @@ pub fn optimize_bytes(
         any_change = true
       }
     }
+    fn prune_dead(m : WasmModule) -> WasmModule {
+      eliminate_dead_definitions(m, retained~)
+    }
     if config.enable_module_dce {
-      if run_module_pass("module-dce", round, true, pass_module_dce) {
+      if run_module_pass("module-dce", round, CompactDefinitions, prune_dead) {
         any_change = true
       }
     }
     if config.enable_icf && icf_needed {
       icf_needed = false
       let mut can_expose_merge = false
-      if run_module_pass("merge-funcs (ICF)", round, true, m => {
-          let (first, more) = merge_funcs_cached(m, icf_cache)
+      if run_module_pass("merge-funcs (ICF)", round, RedirectCalls, m => {
+          let (first, more) = merge_funcs_cached(m, icf_cache, retained~)
           let mut merged = first
           can_expose_merge = more
           // Allow an inlining round before chasing transitive redirects.
@@ -623,7 +691,11 @@ pub fn optimize_bytes(
               if !can_expose_merge {
                 break
               }
-              let (next, more) = merge_funcs_cached(merged, icf_cache)
+              let (next, more) = merge_funcs_cached(
+                merged,
+                icf_cache,
+                retained~,
+              )
               merged = next
               can_expose_merge = more
             }
@@ -686,12 +758,14 @@ pub fn optimize_bytes(
           }
         }
         if config.enable_module_dce {
-          ignore(run_module_pass("module-dce", round, true, pass_module_dce))
+          ignore(
+            run_module_pass("module-dce", round, CompactDefinitions, prune_dead),
+          )
         }
       }
     }
     if config.enable_opt_data && round == 1 {
-      if run_module_pass("opt-data", round, false, m => {
+      if run_module_pass("opt-data", round, MetadataOnly, m => {
           pass_opt_data(m, allow_split=true)
         }) {
         any_change = true
@@ -710,12 +784,15 @@ pub fn optimize_bytes(
   if is_gc && compact && config.enable_module_dce {
     ignore(
       run_module_pass(
-        "wasmgc-private-types", rounds_run, true, pass_private_types,
+        "wasmgc-private-types",
+        rounds_run,
+        General,
+        pass_private_types,
       ),
     )
     if config.enable_wasmgc_gufa {
       ignore(
-        run_module_pass("wasmgc-closed-fields", rounds_run, true, m => {
+        run_module_pass("wasmgc-closed-fields", rounds_run, General, m => {
           pass_wasmgc_gufa_closed(m, true)
         }),
       )
@@ -724,7 +801,10 @@ pub fn optimize_bytes(
     fn replace_structs() -> Unit {
       ignore(
         run_module_pass(
-          "wasmgc-local-struct-sra", rounds_run, true, pass_local_struct_sra,
+          "wasmgc-local-struct-sra",
+          rounds_run,
+          General,
+          pass_local_struct_sra,
         ),
       )
     }
@@ -733,7 +813,7 @@ pub fn optimize_bytes(
     }
     if config.enable_inline {
       ignore(
-        run_module_pass("wasmgc-inline-signatures", rounds_run, true, m => {
+        run_module_pass("wasmgc-inline-signatures", rounds_run, General, m => {
           pass_inline_gc_signatures(m, config)
         }),
       )
@@ -747,19 +827,25 @@ pub fn optimize_bytes(
   if config.enable_outline {
     let mut post_changed = false
     if run_module_pass(
-        "merge-similar", rounds_run, true, pass_merge_similar_funcs,
+        "merge-similar",
+        rounds_run,
+        General,
+        pass_merge_similar_funcs,
       ) {
       post_changed = true
     }
     if run_module_pass(
-        "merge-similar-calls", rounds_run, true, pass_merge_similar_calls,
+        "merge-similar-calls",
+        rounds_run,
+        General,
+        pass_merge_similar_calls,
       ) {
       post_changed = true
     }
-    if run_module_pass("outline", rounds_run, true, pass_outline) {
+    if run_module_pass("outline", rounds_run, General, pass_outline) {
       post_changed = true
     }
-    if run_module_pass("outline-sequences", rounds_run, true, m => {
+    if run_module_pass("outline-sequences", rounds_run, General, m => {
         pass_outline_sequences(
           m,
           wide=config.level == Oz,
@@ -771,18 +857,20 @@ pub fn optimize_bytes(
     if post_changed {
       if config.enable_dedup_types {
         ignore(
-          run_module_pass("dedup-types", rounds_run, true, pass_dedup_types),
+          run_module_pass("dedup-types", rounds_run, General, pass_dedup_types),
         )
       }
       if config.enable_icf {
         ignore(
-          run_module_pass("merge-funcs (ICF)", rounds_run, true, m => {
+          run_module_pass("merge-funcs (ICF)", rounds_run, General, m => {
             merge_funcs_cached(m, icf_cache).0
           }),
         )
       }
       if config.enable_module_dce {
-        ignore(run_module_pass("module-dce", rounds_run, true, pass_module_dce))
+        ignore(
+          run_module_pass("module-dce", rounds_run, General, pass_module_dce),
+        )
       }
     }
   }
@@ -797,7 +885,7 @@ pub fn optimize_bytes(
       "inline-after-outline"
     }
     ignore(
-      run_module_pass(name, rounds_run, true, m => {
+      run_module_pass(name, rounds_run, General, m => {
         pass_inline_gc_signatures(m, config, after_outline=true)
       }),
     )
@@ -809,14 +897,14 @@ pub fn optimize_bytes(
     config.enable_peephole {
     let name = if is_gc { "wasmgc-compact" } else { "compact" }
     ignore(
-      run_module_pass(name, rounds_run, true, m => {
+      run_module_pass(name, rounds_run, General, m => {
         pass_gc_compact(m, predicates=config.level == Oz)
       }),
     )
   }
   if compact && config.enable_liveness && config.enable_locals {
     ignore(
-      run_module_pass("forward-operands", rounds_run, true, m => {
+      run_module_pass("forward-operands", rounds_run, General, m => {
         pass_forward_operands(m, structured=prefer_speed)
       }),
     )
@@ -826,7 +914,18 @@ pub fn optimize_bytes(
     if physical_equal(packed, cur) {
       return
     }
-    let packed_len = encoded_module_size(packed)
+    // Keep speculative lengths separate until acceptance. Account for
+    // both body and section LEB boundaries even when helpers are appended.
+    let lengths = packed.codes.mapi((i, fb) => {
+      if i < cur.codes.length() && physical_equal(cur.codes[i], fb) {
+        body_lens[i]
+      } else {
+        func_body_len(fb)
+      }
+    })
+    let packed_len = encode_non_code_prefix_len(packed) +
+      code_section_total_len(lengths) +
+      encode_non_code_suffix_len(packed)
     if packed_len < cur_len {
       let saved = cur_len - packed_len
       passes.push({
@@ -837,6 +936,7 @@ pub fn optimize_bytes(
         saved_bytes: saved,
         saved_pct: pct_of(saved, before_bytes),
       })
+      body_lens = lengths
       cur = packed
       cur_len = packed_len
     }

@@ -724,8 +724,12 @@ fn pass_outline_sequences(
   }
   let cursor : Ref[Int32] = { val: 0, }
   let codes = mod.codes.map(fb => {
-    ..fb,
-    body: rewrite_outline_regions(regions, cursor),
+    let body = rewrite_outline_regions(regions, cursor)
+    if physical_equal(body, fb.body) {
+      fb
+    } else {
+      { ..fb, body, }
+    }
   })
   for helper in helpers {
     codes.push(helper)
@@ -749,7 +753,7 @@ fn pass_outline_sequences(
   if candidate_size >= original_size {
     return mod
   }
-  validate_module(candidate) catch {
+  validate_decoded(candidate, None, unchanged_from=mod.codes) catch {
     _ => return mod
   }
   candidate

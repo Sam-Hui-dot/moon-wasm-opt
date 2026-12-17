@@ -1,9 +1,11 @@
 ///|
-fn count_local_uses(instrs : Array[Instr], counts : Map[UInt32, Int32]) -> Unit {
+fn count_local_uses(instrs : Array[Instr], counts : FixedArray[Int32]) -> Unit {
   for ins in instrs {
     match ins {
       LocalGet(l) | LocalSet(l) | LocalTee(l) =>
-        counts[l] = counts.get(l).unwrap_or(0) + 1
+        if l < counts.length().reinterpret_as_uint() {
+          counts[l.reinterpret_as_int()] += 1
+        }
       Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
         count_local_uses(b, counts)
       If(_, t, e) => {
@@ -18,14 +20,14 @@ fn count_local_uses(instrs : Array[Instr], counts : Map[UInt32, Int32]) -> Unit 
 ///|
 fn remap_locals_in_instrs(
   instrs : Array[Instr],
-  remap : Map[UInt32, UInt32],
+  remap : FixedArray[UInt32],
 ) -> Array[Instr] {
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   for ins in instrs {
     let rw : Instr = match ins {
-      LocalGet(l) => LocalGet(remap.get(l).unwrap_or(l))
-      LocalSet(l) => LocalSet(remap.get(l).unwrap_or(l))
-      LocalTee(l) => LocalTee(remap.get(l).unwrap_or(l))
+      LocalGet(l) => LocalGet(remap.get(l.reinterpret_as_int()).unwrap_or(l))
+      LocalSet(l) => LocalSet(remap.get(l.reinterpret_as_int()).unwrap_or(l))
+      LocalTee(l) => LocalTee(remap.get(l.reinterpret_as_int()).unwrap_or(l))
       Block(bt, b) => Block(bt, remap_locals_in_instrs(b, remap))
       Loop(bt, b) => Loop(bt, remap_locals_in_instrs(b, remap))
       If(bt, t, e) =>
@@ -82,7 +84,15 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
   if fb.locals.is_empty() {
     return fb
   }
-  let counts : Map[UInt32, Int32] = Map([])
+  let mut total = param_count.to_uint64()
+  for g in fb.locals {
+    total += g.count.to_uint64()
+  }
+  // Avoid allocating a dense table for pathological declaration runs.
+  if total > 50000UL {
+    return fb
+  }
+  let counts = FixedArray::make(total.to_int(), 0)
   count_local_uses(fb.body, counts)
 
   // Below the first index LEB boundary, reordering fully used locals
@@ -102,7 +112,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
         }
       }
       for _ in 0U..<group.count {
-        if !counts.contains(next) {
+        if counts[next.reinterpret_as_int()] == 0 {
           packed = false
           break
         }
@@ -123,7 +133,7 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
     let n = lg.count.reinterpret_as_int()
     let key = val_type_order_key(lg.val_type)
     for _ in 0..<n {
-      let c = counts.get(idx).unwrap_or(0)
+      let c = counts[idx.reinterpret_as_int()]
       if c > 0 {
         used.push((idx, lg.val_type, c, key))
       }
@@ -187,13 +197,13 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
     ordered.push(x)
   }
 
-  let remap : Map[UInt32, UInt32] = Map([])
+  let remap = FixedArray::makei(counts.length(), i => i.reinterpret_as_uint())
   let new_groups : Array[LocalGroup] = []
   let mut next_idx = param_count
   let mut changed = false
   for item in ordered {
     let (old_idx, vt, _, _) = item
-    remap[old_idx] = next_idx
+    remap[old_idx.reinterpret_as_int()] = next_idx
     if old_idx != next_idx {
       changed = true
     }
@@ -210,20 +220,31 @@ fn optimize_func_locals(fb : FuncBody, param_count : UInt32) -> FuncBody {
     }
   }
 
+  if !changed && new_groups == fb.locals {
+    return fb
+  }
+  // Only the local declaration and index widths can change. Reject
+  // neutral permutations before rebuilding any instruction arrays.
+  let mut delta = local_decl_size(new_groups) - local_decl_size(fb.locals)
+  if counts.length() > 128 {
+    for item in ordered {
+      let old = item.0
+      delta += item.2 *
+        (
+          uleb128_u32_len(remap[old.reinterpret_as_int()]) -
+          uleb128_u32_len(old)
+        )
+    }
+  }
+  if delta >= 0 {
+    return fb
+  }
   let new_body = if changed {
     remap_locals_in_instrs(fb.body, remap)
   } else {
     fb.body
   }
-  if !changed && new_groups == fb.locals {
-    return fb
-  }
-  let candidate : FuncBody = { locals: new_groups, body: new_body, }
-  if func_body_len(candidate) < func_body_len(fb) {
-    candidate
-  } else {
-    fb
-  }
+  { locals: new_groups, body: new_body, }
 }
 
 ///|

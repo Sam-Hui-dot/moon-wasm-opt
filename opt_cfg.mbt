@@ -73,7 +73,7 @@ fn trim_br_table_targets(
 
 ///|
 fn simplify_cfg_seq(instrs : Array[Instr]) -> Array[Instr] {
-  let out : Array[Instr] = []
+  let out : Array[Instr] = Array(capacity=instrs.length())
   let mut changed = false
   for raw_ins in instrs {
     match raw_ins {

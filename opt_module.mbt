@@ -286,6 +286,14 @@ fn is_declarative(elem : ElemSegment) -> Bool {
 ///|
 /// Pass 5: Whole-module call-graph reachability GC eliminating dead functions, dead globals, and unused type groups.
 pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
+  eliminate_dead_definitions(mod)
+}
+
+///|
+fn eliminate_dead_definitions(
+  mod : WasmModule,
+  retained~ : (Array[Int32]) -> Unit = _ => (),
+) -> WasmModule {
   let imp_funcs = mod.imported_func_count()
   let imp_globals = mod.imported_global_count()
 
@@ -494,6 +502,7 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
     }
   }
 
+  retained(kept_func_indices)
   let global_map : Map[UInt32, UInt32] = Map([])
   for i in 0U..<imp_globals {
     global_map[i] = i
@@ -566,10 +575,23 @@ pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
 
   let new_func_types : Array[UInt32] = []
   let new_codes : Array[FuncBody] = []
+  let only_funcs = kept_global_indices.length() == mod.globals.length() &&
+    live_groups.length() == mod.type_groups.length()
   for def_i in kept_func_indices {
     let old_t = mod.func_types[def_i]
     new_func_types.push(type_map.get(old_t).unwrap_or(old_t))
     let fb = mod.codes[def_i]
+    if only_funcs {
+      let body = map_func_operands(fb.body, f => func_map.get(f).unwrap_or(f))
+      new_codes.push(
+        if physical_equal(body, fb.body) {
+          fb
+        } else {
+          { ..fb, body, }
+        },
+      )
+      continue
+    }
     let new_locals = fb.locals.map(lg => {
       count: lg.count,
       val_type: remap_val_type(lg.val_type, type_map),

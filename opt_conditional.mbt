@@ -130,6 +130,7 @@ fn pass_outline_branches(mod : WasmModule) -> WasmModule {
       guard build_func_local_types(mod, i, types) is Some((_, locals)) else {
         continue
       }
+      let mut replaced = false
       fn visit(seq : Array[Instr]) -> Array[Instr] {
         let out = []
         for ins in seq {
@@ -154,6 +155,7 @@ fn pass_outline_branches(mod : WasmModule) -> WasmModule {
                 funcs.push(find_or_add_func_type(groups, pattern.params, []))
                 codes.push(pattern.body)
               }
+              replaced = true
               out.append(args)
               out.push(Call(pattern.target.unwrap()))
             } else {
@@ -172,7 +174,7 @@ fn pass_outline_branches(mod : WasmModule) -> WasmModule {
         out
       }
       let body = visit(fb.body)
-      if emit {
+      if replaced {
         codes[i] = { ..fb, body, }
       }
     }
@@ -181,7 +183,7 @@ fn pass_outline_branches(mod : WasmModule) -> WasmModule {
     return mod
   }
   let result = { ..mod, type_groups: groups, func_types: funcs, codes, }
-  validate_module(result) catch {
+  validate_decoded(result, None, unchanged_from=mod.codes) catch {
     _ => return mod
   }
   result

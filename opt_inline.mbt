@@ -203,8 +203,8 @@ priv struct InlineCandidate {
   loop_only : Bool
   loop_candidate : Bool
   reclaimed_bytes : Int32
-  reads : Map[UInt32, Int32]
-  writes : Map[UInt32, Int32]
+  reads : FixedArray[Int32]
+  writes : FixedArray[Int32]
   stack_prefix : Int32
 }
 
@@ -303,6 +303,16 @@ fn pass_inline_with_budget(
       Func(ps, rs) => (ps, rs)
       _ => return
     }
+    // Shared callees with locals cannot use the multi-call path.
+    let is_single_internal = calls == 1 && !retained.contains(fidx)
+    if (private_only && retained.contains(fidx)) ||
+      (
+        !prefer_speed &&
+        !is_single_internal &&
+        (params.length() > 4 || fb.locals.any(g => g.count != 0U))
+      ) {
+      return
+    }
     if body_has_forbidden_inline_ops(fb.body, fidx) {
       return
     }
@@ -315,7 +325,6 @@ fn pass_inline_with_budget(
     }
 
     let icnt = count_instrs(fb.body)
-    let is_single_internal = calls == 1 && !retained.contains(fidx)
     let eligible = if is_single_internal && icnt <= max_single_instrs {
       true
     } else if non_param_locals.is_empty() &&
@@ -349,9 +358,6 @@ fn pass_inline_with_budget(
     // the sites, reserving one byte of net savings. No cleanup allowance
     // for shared callees. DCE and the whole-module size check decide
     // whether the credit was actually realized.
-    if private_only && retained.contains(fidx) {
-      return
-    }
     let shared = private_only && calls > 1
     let reclaimed_bytes = if is_single_internal || shared {
       let body_bytes = func_body_len(fb)
@@ -367,8 +373,9 @@ fn pass_inline_with_budget(
     } else {
       0
     }
-    let reads : Map[UInt32, Int32] = Map([])
-    let writes : Map[UInt32, Int32] = Map([])
+    let nlocals = params.length() + non_param_locals.length()
+    let reads = FixedArray::make(nlocals, 0)
+    let writes = FixedArray::make(nlocals, 0)
     count_local_rw_v2(fb.body, reads, writes)
     let mut stack_prefix = -1
     if (non_param_locals.is_empty() || private_only) &&
@@ -377,9 +384,7 @@ fn pass_inline_with_budget(
       stack_prefix = 0
       for pi in 0..<params.length() {
         let l = pi.reinterpret_as_uint()
-        if fb.body[pi] != LocalGet(l) ||
-          reads.get(l).unwrap_or(0) != 1 ||
-          writes.contains(l) {
+        if fb.body[pi] != LocalGet(l) || reads[pi] != 1 || writes[pi] != 0 {
           break
         }
         stack_prefix += 1
@@ -598,7 +603,7 @@ fn pass_inline_with_budget(
                     let (stable, _) = is_sinkable_pure_atom(
                       arg, mutable_globals,
                     )
-                    if !stable || cand.writes.contains(l) {
+                    if !stable || cand.writes[l.reinterpret_as_int()] != 0 {
                       break
                     }
                     bound[l] = arg
@@ -616,7 +621,7 @@ fn pass_inline_with_budget(
                   }
                   for pi in forwarded..<stack_params {
                     let l = pi.reinterpret_as_uint()
-                    if cand.reads.contains(l) || cand.writes.contains(l) {
+                    if cand.reads[pi] != 0 || cand.writes[pi] != 0 {
                       let slot = base_slot +
                         extra_types.length().reinterpret_as_uint()
                       extra_types.push(cand.params[pi])
@@ -633,13 +638,12 @@ fn pass_inline_with_budget(
                   // Each site has its own slots. Only a loop can revisit a site in the same frame.
                   let need_zero_reset = loop_depth > 0
                   for li, vt in cand.non_param_locals {
-                    let old_idx = (p_len + li).reinterpret_as_uint()
-                    if cand.reads.contains(old_idx) ||
-                      cand.writes.contains(old_idx) {
+                    let old_idx = p_len + li
+                    if cand.reads[old_idx] != 0 || cand.writes[old_idx] != 0 {
                       let slot = base_slot +
                         extra_types.length().reinterpret_as_uint()
                       extra_types.push(vt)
-                      local_remap[old_idx] = slot
+                      local_remap[old_idx.reinterpret_as_uint()] = slot
                       if need_zero_reset {
                         match default_const_for_valtype(vt) {
                           Some(z) => {

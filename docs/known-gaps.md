@@ -1,79 +1,79 @@
 # Current coverage and remaining gaps
 
-The current source version is `0.9.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The current source version is `0.9.0`. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
-## W18 fixed results
+## W19 fixed results
 
-On 2026-12-16 we built W17 (`c7ff85a`) and W18 from source on Windows x64 with MoonBit 0.1.20261126. Both native CLIs kept `prune_unused_imports = false`. Only MoonBit core is imported by the root package. The CLI retains its existing async dependency. Binaryen v133 used `--all-features --disable-custom-descriptors --disable-compact-imports`. Each optimizer started from the same pinned inputs. The [fixed ten](../demo/benchmark_rotating.py) and [external six](external-corpus.md#w18-外部实测) used one warm-up followed by three serial rotating runs. CLI medians include startup and I/O and exclude validation. Deltas are W18 minus v133. Core sizes exclude framed custom sections. The [16-file totals](../README.md#1-w18-三档体积与耗时) exclude cutoff and MoonJLS.
+On 2026-12-17 we built W18 (`00027e7`) and W19 on Windows x64 with MoonBit 0.1.20261126. Both native CLIs kept `prune_unused_imports = false`. Each tool optimized the same original once for warm-up and three times in rotating order. Cells show file bytes and median wall time in ms, including startup and I/O. Other local regression work overlapped some timings. Deltas subtract v133. Core bytes exclude custom sections and their headers. The [eight external applications](external-corpus.md#w19-外部实测) include two separately scored additions.
 
-| Input | Preset | W17 B / ms | W18 B / ms | v133 B / ms | Δ B | Δ core B |
+| Input | Preset | W18 B / ms | W19 B / ms | v133 B / ms | Δ B | Δ core B |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| moonbit-kernel-wasm.wasm | -O1 | 9,101 / 17.2 | 9,101 / 17.1 | 8,509 / 22.6 | +592 | +556 |
-| moonbit-kernel-wasmgc.wasm | -O1 | 5,625 / 14.9 | 5,619 / 15.7 | 5,667 / 19.3 | -48 | -84 |
-| moonbit-self-cli-wasm.wasm | -O1 | 334,540 / 202.7 | 334,530 / 202.1 | 339,214 / 217.8 | -4,684 | -4,734 |
-| moonbit-self-lib-wasmgc.wasm | -O1 | 169,927 / 122.3 | 169,833 / 117.2 | 174,119 / 109.7 | -4,286 | -4,336 |
-| moon-tla-wasm.wasm | -O1 | 648,070 / 540.2 | 648,060 / 487.4 | 688,606 / 474.8 | -40,546 | -40,591 |
-| moon-tla-wasm-gc.wasm | -O1 | 295,364 / 286.0 | 295,225 / 235.2 | 302,058 / 233.2 | -6,833 | -6,882 |
-| moon-zk-wasm.wasm | -O1 | 433,648 / 347.7 | 433,636 / 318.1 | 445,573 / 364.0 | -11,937 | -11,981 |
-| moon-zk-wasm-gc.wasm | -O1 | 17,959 / 30.1 | 17,947 / 64.9 | 17,968 / 32.6 | -21 | -69 |
-| moon-pprof-wasm.wasm | -O1 | 511,475 / 413.5 | 511,466 / 387.4 | 521,731 / 331.5 | -10,265 | -10,312 |
-| moon-pprof-wasm-gc.wasm | -O1 | 148,115 / 110.5 | 147,971 / 95.5 | 164,492 / 117.9 | -16,521 | -16,572 |
-| moonbit-kernel-wasm.wasm | -O2 | 7,679 / 22.6 | 7,708 / 22.6 | 7,106 / 50.8 | +602 | +673 |
-| moonbit-kernel-wasmgc.wasm | -O2 | 4,471 / 22.0 | 4,326 / 20.2 | 4,282 / 40.5 | +44 | +115 |
-| moonbit-self-cli-wasm.wasm | -O2 | 311,695 / 401.4 | 312,016 / 412.5 | 314,985 / 595.4 | -2,969 | -2,898 |
-| moonbit-self-lib-wasmgc.wasm | -O2 | 153,727 / 316.9 | 154,202 / 308.4 | 154,365 / 426.2 | -163 | -92 |
-| moon-tla-wasm.wasm | -O2 | 617,970 / 1,012.8 | 618,282 / 1,012.9 | 636,485 / 1,331.2 | -18,203 | -18,130 |
-| moon-tla-wasm-gc.wasm | -O2 | 273,476 / 668.6 | 274,092 / 744.8 | 274,549 / 1,006.8 | -457 | -384 |
-| moon-zk-wasm.wasm | -O2 | 408,698 / 465.9 | 408,987 / 469.1 | 414,762 / 754.4 | -5,775 | -5,702 |
-| moon-zk-wasm-gc.wasm | -O2 | 15,282 / 41.8 | 15,415 / 44.9 | 15,092 / 110.9 | +323 | +396 |
-| moon-pprof-wasm.wasm | -O2 | 476,879 / 588.8 | 477,183 / 606.0 | 478,382 / 1,033.3 | -1,199 | -1,126 |
-| moon-pprof-wasm-gc.wasm | -O2 | 135,936 / 266.4 | 135,682 / 265.3 | 149,127 / 888.1 | -13,445 | -13,372 |
-| moonbit-kernel-wasm.wasm | -Oz | 7,430 / 36.1 | 7,408 / 38.2 | 6,928 / 65.8 | +480 | +551 |
-| moonbit-kernel-wasmgc.wasm | -Oz | 4,374 / 27.1 | 4,374 / 26.6 | 4,180 / 46.1 | +194 | +265 |
-| moonbit-self-cli-wasm.wasm | -Oz | 280,353 / 1,118.0 | 280,338 / 1,175.3 | 287,204 / 837.4 | -6,866 | -6,795 |
-| moonbit-self-lib-wasmgc.wasm | -Oz | 146,534 / 605.6 | 146,303 / 622.4 | 150,256 / 588.8 | -3,953 | -3,882 |
-| moon-tla-wasm.wasm | -Oz | 554,921 / 2,437.3 | 554,908 / 2,373.8 | 593,526 / 1,973.1 | -38,618 | -38,545 |
-| moon-tla-wasm-gc.wasm | -Oz | 258,971 / 1,248.4 | 258,747 / 1,131.8 | 267,744 / 1,498.8 | -8,997 | -8,924 |
-| moon-zk-wasm.wasm | -Oz | 356,380 / 1,157.5 | 356,358 / 1,165.1 | 381,247 / 917.1 | -24,889 | -24,816 |
-| moon-zk-wasm-gc.wasm | -Oz | 14,676 / 60.6 | 14,662 / 59.7 | 14,814 / 133.0 | -152 | -79 |
-| moon-pprof-wasm.wasm | -Oz | 429,511 / 1,387.3 | 429,462 / 1,385.3 | 443,862 / 1,229.2 | -14,400 | -14,327 |
-| moon-pprof-wasm-gc.wasm | -Oz | 128,831 / 463.1 | 128,325 / 467.3 | 144,477 / 1,300.6 | -16,152 | -16,079 |
+| moonbit-kernel-wasm.wasm | -O1 | 9,101 / 19.7 | 9,101 / 19.3 | 8,509 / 26.2 | +592 | +556 |
+| moonbit-kernel-wasmgc.wasm | -O1 | 5,619 / 21.8 | 5,619 / 21.6 | 5,667 / 24.7 | -48 | -84 |
+| moonbit-self-cli-wasm.wasm | -O1 | 334,530 / 427.1 | 334,530 / 517.9 | 339,214 / 273.4 | -4,684 | -4,734 |
+| moonbit-self-lib-wasmgc.wasm | -O1 | 169,833 / 200.2 | 169,833 / 228.1 | 174,119 / 171.4 | -4,286 | -4,336 |
+| moon-tla-wasm.wasm | -O1 | 648,060 / 896.8 | 648,060 / 887.8 | 688,606 / 577.5 | -40,546 | -40,591 |
+| moon-tla-wasm-gc.wasm | -O1 | 295,225 / 387.2 | 295,225 / 339.0 | 302,058 / 225.5 | -6,833 | -6,882 |
+| moon-zk-wasm.wasm | -O1 | 433,636 / 425.8 | 433,636 / 400.4 | 445,573 / 295.2 | -11,937 | -11,981 |
+| moon-zk-wasm-gc.wasm | -O1 | 17,947 / 25.5 | 17,947 / 25.3 | 17,968 / 29.8 | -21 | -69 |
+| moon-pprof-wasm.wasm | -O1 | 511,466 / 491.6 | 511,466 / 472.0 | 521,731 / 336.0 | -10,265 | -10,312 |
+| moon-pprof-wasm-gc.wasm | -O1 | 147,971 / 114.8 | 147,971 / 97.9 | 164,492 / 140.0 | -16,521 | -16,572 |
+| moonbit-kernel-wasm.wasm | -O2 | 7,708 / 27.3 | 7,708 / 26.5 | 7,106 / 59.3 | +602 | +673 |
+| moonbit-kernel-wasmgc.wasm | -O2 | 4,326 / 27.5 | 4,326 / 26.0 | 4,282 / 43.7 | +44 | +115 |
+| moonbit-self-cli-wasm.wasm | -O2 | 312,016 / 866.0 | 312,016 / 908.9 | 314,985 / 777.2 | -2,969 | -2,898 |
+| moonbit-self-lib-wasmgc.wasm | -O2 | 154,202 / 516.4 | 154,202 / 466.6 | 154,365 / 563.0 | -163 | -92 |
+| moon-tla-wasm.wasm | -O2 | 618,282 / 1,852.5 | 618,282 / 1,713.4 | 636,485 / 1,648.7 | -18,203 | -18,130 |
+| moon-tla-wasm-gc.wasm | -O2 | 274,092 / 1,012.5 | 274,092 / 1,099.0 | 274,549 / 1,152.2 | -457 | -384 |
+| moon-zk-wasm.wasm | -O2 | 408,987 / 741.5 | 408,987 / 638.6 | 414,762 / 837.8 | -5,775 | -5,702 |
+| moon-zk-wasm-gc.wasm | -O2 | 15,415 / 45.7 | 15,415 / 44.7 | 15,092 / 109.0 | +323 | +396 |
+| moon-pprof-wasm.wasm | -O2 | 477,183 / 1,431.1 | 477,183 / 1,451.1 | 478,382 / 1,419.2 | -1,199 | -1,126 |
+| moon-pprof-wasm-gc.wasm | -O2 | 135,682 / 549.3 | 135,682 / 400.1 | 149,127 / 1,063.9 | -13,445 | -13,372 |
+| moonbit-kernel-wasm.wasm | -Oz | 7,408 / 44.1 | 7,388 / 44.3 | 6,928 / 76.3 | +460 | +531 |
+| moonbit-kernel-wasmgc.wasm | -Oz | 4,374 / 36.7 | 4,344 / 36.3 | 4,180 / 57.7 | +164 | +235 |
+| moonbit-self-cli-wasm.wasm | -Oz | 280,338 / 1,661.9 | 272,919 / 2,194.6 | 287,204 / 900.7 | -14,285 | -14,214 |
+| moonbit-self-lib-wasmgc.wasm | -Oz | 146,303 / 815.4 | 145,772 / 773.6 | 150,256 / 656.1 | -4,484 | -4,413 |
+| moon-tla-wasm.wasm | -Oz | 554,908 / 5,842.3 | 525,887 / 5,031.1 | 593,526 / 2,587.7 | -67,639 | -67,566 |
+| moon-tla-wasm-gc.wasm | -Oz | 258,747 / 1,531.8 | 256,508 / 1,829.1 | 267,744 / 1,671.9 | -11,236 | -11,163 |
+| moon-zk-wasm.wasm | -Oz | 356,358 / 1,681.1 | 349,396 / 1,696.8 | 381,247 / 1,034.8 | -31,851 | -31,778 |
+| moon-zk-wasm-gc.wasm | -Oz | 14,662 / 68.9 | 14,478 / 66.5 | 14,814 / 147.2 | -336 | -263 |
+| moon-pprof-wasm.wasm | -Oz | 429,462 / 1,988.4 | 416,901 / 2,327.1 | 443,862 / 1,360.8 | -26,961 | -26,888 |
+| moon-pprof-wasm-gc.wasm | -Oz | 128,325 / 529.0 | 127,621 / 533.4 | 144,477 / 1,433.3 | -16,856 | -16,783 |
 
-All 90 fixed and 72 external outputs passed MoonBit, wasm-tools 1.264.0 and V8 validation. W17 and W18 each matched all 54 probes. Binaryen matched 48, with six export identity differences across the two kernels. The four MoonBit targets passed checks and tests with warnings denied (177 each on wasm, wasm-gc and JS, 178 on native). The quickstart and four Node web smoke cases passed. Browser results below are historical.
+All 90 fixed and 72 external outputs passed MoonBit, wasm-tools 1.264.0 and V8 validation. W18 and W19 each matched all 54 probes. Binaryen matched 48, with six export identity differences across the two kernels. The four MoonBit targets passed checks and tests with warnings denied (181 each on wasm, wasm-gc and JS, 182 on native). The quickstart and five Node web smoke cases passed. Browser results below are historical.
 
-The pinned spec snapshot passed all 114 Core and GC optimizer suites under `-Oz --converge` (219,924 → 176,767 B). V8 matched 17,093 returns, 709 traps and 150 link failures including 93 in `core/imports.wast`, with nine module or action checks skipped. All 6,031 static decisions agreed. The interpreter passed 58,007 assertions with 70 legacy EH skips and zero failures, plus 69 real and 8,640 generated calls. Component checks accepted four and rejected ten. Property testing covered 5,000 inputs, 20,000 optimized outputs, 500 WAT round-trips and 328,000 result comparisons.
+The pinned spec snapshot passed all 114 Core and GC optimizer suites under `-Oz --converge` (219,924 → 176,767 B). V8 matched 17,093 returns, 709 traps and 150 link failures including 93 in `core/imports.wast`, with nine module or action checks skipped. All 6,031 static decisions agreed. The interpreter passed 58,007 assertions with 70 legacy EH skips and zero failures, plus 69 real and 8,640 generated calls. Component checks accepted six and rejected ten. Historical property testing covered 5,000 inputs, 20,000 optimized outputs, 500 WAT round-trips and 328,000 result comparisons.
 
-## W18 V8 runtime
+## W19 V8 runtime
 
-Intel(R) Core(TM) Ultra 9 275HX, Node v24.14.1, V8 13.6.233.17-node.44. Set `MOON_BASELINE_CLI` to the W17 executable and run the [seven workloads in order](../README.md#3-本地测试与对拍). The [runtime driver](../demo/benchmark_runtime.mjs) timed the six non-holdout workloads before moonflac. The original plus nine variants rotated within each workload. All 63 optimized SHA-256 digests matched the independent corpus runs. Each cell gives **bytes / CLI ms / cold ms / hot ms per batch**. Percentages compare the W18 hot median against each reference.
+Intel(R) Core(TM) Ultra 9 275HX, Node v24.14.1, V8 13.6.233.17-node.44. Set `MOON_BASELINE_CLI` to the W18 executable and run the [seven workloads in order](../README.md#3-本地测试与对拍). The [runtime driver](../demo/benchmark_runtime.mjs) ran after the optimizer was frozen, including the moonflac holdout. The original plus nine variants rotated within each workload. All 63 optimized SHA-256 digests matched the independent corpus runs. Each cell gives **bytes / CLI ms / cold ms / hot ms per batch**. Percentages compare the W19 hot median against each reference.
 
 The standalone CLI measurement used one warm-up and three timed runs per variant. Cold samples measured only compilation and instantiation in fresh processes (one discarded, seven measured). Hot samples used a persistent instance (seven warm-up and fourteen measured batches). The driver checks every batch against the original outside the timer. Batch sizes are eight five-case sweeps for CEL, 32 SUM/reset/edit sequences for mooncalc, 32 command/digest/query sequences for a3dfm, 512 calls per kernel and 256 frame decodes for moonflac. JS calls, copying and callbacks are included. Adding per-batch times would give an arbitrary weighting.
 
-| Workload | Preset | W17 | W18 | v133 | Hot vs W17 | Hot vs v133 |
+| Workload | Preset | W18 | W19 | v133 | Hot vs W18 | Hot vs v133 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| moon-cel-gc | -O1 | 385,164 / 284.2 / 2.105 / 3.263 | 385,028 / 289.3 / 2.224 / 3.459 | 406,487 / 230.8 / 2.667 / 3.279 | +6.0% | +5.5% |
-| moon-cel-gc | -O2 | 368,882 / 717.9 / 2.050 / 3.058 | 368,765 / 719.8 / 2.435 / 2.890 | 382,007 / 1,178.1 / 2.715 / 2.630 | -5.5% | +9.9% |
-| moon-cel-gc | -Oz | 348,357 / 1,258.7 / 2.225 / 2.970 | 347,355 / 1,217.3 / 1.975 / 3.193 | 369,173 / 1,688.7 / 2.518 / 2.836 | +7.5% | +12.6% |
-| moon-cel-linear | -O1 | 508,118 / 282.8 / 1.213 / 7.866 | 508,102 / 311.0 / 1.164 / 7.526 | 519,163 / 336.0 / 1.116 / 7.757 | -4.3% | -3.0% |
-| moon-cel-linear | -O2 | 492,273 / 643.0 / 1.159 / 7.056 | 492,575 / 596.6 / 1.085 / 7.115 | 498,732 / 1,888.4 / 1.142 / 7.305 | +0.8% | -2.6% |
-| moon-cel-linear | -Oz | 458,964 / 1,438.7 / 1.124 / 6.988 | 458,950 / 1,409.9 / 1.099 / 7.051 | 454,582 / 2,748.4 / 1.080 / 6.684 | +0.9% | +5.5% |
-| mooncalc | -O1 | 619,595 / 468.7 / 5.487 / 2.273 | 619,480 / 450.9 / 5.657 / 2.149 | 635,156 / 418.8 / 5.930 / 2.234 | -5.5% | -3.8% |
-| mooncalc | -O2 | 590,121 / 1,125.3 / 5.178 / 1.881 | 589,434 / 1,172.7 / 5.199 / 2.104 | 597,462 / 1,422.4 / 5.368 / 1.923 | +11.9% | +9.4% |
-| mooncalc | -Oz | 568,866 / 2,271.1 / 5.435 / 1.732 | 568,480 / 2,191.4 / 5.224 / 1.896 | 580,829 / 1,704.3 / 5.297 / 1.751 | +9.5% | +8.3% |
-| a3dfm | -O1 | 311,472 / 189.6 / 1.585 / 1.834 | 311,437 / 192.6 / 1.555 / 1.703 | 309,371 / 220.5 / 1.605 / 1.499 | -7.1% | +13.6% |
-| a3dfm | -O2 | 290,923 / 395.8 / 1.403 / 1.546 | 291,297 / 400.9 / 1.340 / 1.521 | 293,911 / 898.9 / 1.366 / 1.392 | -1.6% | +9.3% |
-| a3dfm | -Oz | 258,682 / 1,410.1 / 1.947 / 1.543 | 258,689 / 1,439.4 / 1.535 / 1.584 | 282,505 / 1,165.2 / 1.404 / 1.413 | +2.6% | +12.1% |
-| kernel-wasm | -O1 | 9,101 / 17.5 / 0.394 / 2.852 | 9,101 / 17.9 / 0.309 / 2.742 | 8,509 / 23.0 / 0.354 / 2.999 | -3.9% | -8.6% |
-| kernel-wasm | -O2 | 7,679 / 23.0 / 0.348 / 2.954 | 7,708 / 24.4 / 0.291 / 2.789 | 7,106 / 54.7 / 0.283 / 2.750 | -5.6% | +1.4% |
-| kernel-wasm | -Oz | 7,430 / 34.2 / 0.306 / 2.784 | 7,408 / 33.4 / 0.299 / 2.752 | 6,928 / 62.5 / 0.316 / 2.794 | -1.2% | -1.5% |
-| kernel-wasmgc | -O1 | 5,625 / 17.2 / 0.394 / 19.640 | 5,619 / 16.7 / 3.655 / 19.243 | 5,667 / 22.0 / 0.404 / 19.876 | -2.0% | -3.2% |
-| kernel-wasmgc | -O2 | 4,471 / 21.7 / 0.353 / 20.431 | 4,326 / 22.0 / 0.369 / 19.461 | 4,282 / 42.0 / 0.328 / 18.641 | -4.7% | +4.4% |
-| kernel-wasmgc | -Oz | 4,374 / 26.5 / 0.349 / 19.038 | 4,374 / 25.3 / 0.356 / 18.697 | 4,180 / 45.2 / 0.330 / 18.947 | -1.8% | -1.3% |
-| moonflac | -O1 | 59,752 / 42.5 / 0.580 / 1.763 | 59,713 / 39.9 / 0.582 / 1.789 | 60,100 / 56.8 / 0.570 / 1.792 | +1.5% | -0.2% |
-| moonflac | -O2 | 54,747 / 94.0 / 0.480 / 1.728 | 54,991 / 99.0 / 0.513 / 1.823 | 53,364 / 250.5 / 0.491 / 1.706 | +5.5% | +6.9% |
-| moonflac | -Oz | 51,551 / 155.6 / 0.616 / 1.699 | 51,540 / 156.4 / 0.610 / 1.698 | 51,690 / 331.2 / 0.485 / 1.728 | -0.02% | -1.7% |
+| moon-cel-gc | -O1 | 385,028 / 365.0 / 2.424 / 3.640 | 385,028 / 397.5 / 2.371 / 3.018 | 406,487 / 253.1 / 2.924 / 3.747 | -17.1% | -19.5% |
+| moon-cel-gc | -O2 | 368,765 / 886.4 / 2.264 / 2.940 | 368,765 / 919.7 / 2.159 / 2.710 | 382,007 / 1,317.6 / 2.903 / 3.267 | -7.8% | -17.0% |
+| moon-cel-gc | -Oz | 347,355 / 1,656.1 / 2.617 / 3.457 | 345,199 / 1,724.7 / 2.143 / 3.500 | 369,173 / 1,821.9 / 2.544 / 3.088 | +1.2% | +13.3% |
+| moon-cel-linear | -O1 | 508,102 / 316.6 / 1.516 / 7.233 | 508,102 / 329.2 / 1.321 / 6.893 | 519,163 / 334.2 / 1.308 / 7.535 | -4.7% | -8.5% |
+| moon-cel-linear | -O2 | 492,575 / 645.5 / 1.111 / 7.088 | 492,575 / 763.0 / 1.118 / 6.732 | 498,732 / 2,076.9 / 1.175 / 7.056 | -5.0% | -4.6% |
+| moon-cel-linear | -Oz | 458,950 / 1,597.9 / 1.098 / 7.100 | 427,562 / 1,474.2 / 1.112 / 7.187 | 454,582 / 2,895.9 / 1.062 / 6.740 | +1.2% | +6.6% |
+| mooncalc | -O1 | 619,480 / 532.3 / 5.765 / 1.986 | 619,480 / 557.1 / 5.936 / 2.103 | 635,156 / 448.9 / 6.175 / 2.309 | +5.9% | -8.9% |
+| mooncalc | -O2 | 589,434 / 1,403.8 / 5.510 / 2.088 | 589,434 / 1,323.7 / 5.367 / 1.931 | 597,462 / 1,466.2 / 5.609 / 2.168 | -7.5% | -10.9% |
+| mooncalc | -Oz | 568,480 / 2,658.7 / 6.010 / 2.037 | 561,136 / 2,631.6 / 5.363 / 2.033 | 580,829 / 1,790.1 / 5.866 / 2.151 | -0.2% | -5.5% |
+| a3dfm | -O1 | 311,437 / 190.5 / 1.580 / 1.410 | 311,437 / 180.9 / 1.540 / 1.340 | 309,371 / 215.7 / 1.510 / 1.567 | -4.9% | -14.5% |
+| a3dfm | -O2 | 291,297 / 406.2 / 1.407 / 1.378 | 291,297 / 407.7 / 1.379 / 1.282 | 293,911 / 924.1 / 1.400 / 1.418 | -7.0% | -9.6% |
+| a3dfm | -Oz | 258,689 / 1,447.5 / 1.477 / 1.561 | 258,123 / 1,372.9 / 1.698 / 1.554 | 282,505 / 1,210.0 / 1.415 / 1.443 | -0.4% | +7.7% |
+| moonflac | -O1 | 59,713 / 43.1 / 0.612 / 1.720 | 59,713 / 38.9 / 0.607 / 1.677 | 60,100 / 53.8 / 0.542 / 1.811 | -2.5% | -7.4% |
+| moonflac | -O2 | 54,991 / 103.7 / 0.509 / 1.691 | 54,991 / 96.0 / 0.540 / 1.648 | 53,364 / 252.0 / 0.564 / 1.734 | -2.5% | -5.0% |
+| moonflac | -Oz | 51,540 / 165.3 / 0.530 / 1.684 | 50,933 / 160.5 / 0.541 / 1.702 | 51,690 / 333.1 / 0.519 / 1.722 | +1.1% | -1.1% |
+| kernel-wasm | -O1 | 9,101 / 19.9 / 0.357 / 2.833 | 9,101 / 17.2 / 0.365 / 2.758 | 8,509 / 22.7 / 0.326 / 2.803 | -2.7% | -1.6% |
+| kernel-wasm | -O2 | 7,708 / 22.0 / 0.316 / 2.744 | 7,708 / 22.8 / 0.475 / 2.737 | 7,106 / 51.8 / 0.313 / 2.745 | -0.3% | -0.3% |
+| kernel-wasm | -Oz | 7,408 / 35.0 / 0.301 / 2.719 | 7,388 / 32.3 / 0.351 / 2.858 | 6,928 / 59.3 / 0.330 / 2.913 | +5.1% | -1.9% |
+| kernel-wasmgc | -O1 | 5,619 / 16.1 / 0.346 / 17.316 | 5,619 / 16.7 / 0.372 / 17.449 | 5,667 / 21.8 / 0.351 / 17.599 | +0.8% | -0.9% |
+| kernel-wasmgc | -O2 | 4,326 / 23.1 / 0.344 / 17.550 | 4,326 / 20.9 / 0.362 / 17.301 | 4,282 / 41.3 / 0.330 / 16.869 | -1.4% | +2.6% |
+| kernel-wasmgc | -Oz | 4,374 / 27.8 / 0.354 / 17.242 | 4,344 / 25.4 / 0.378 / 17.487 | 4,180 / 44.5 / 0.323 / 17.592 | +1.4% | -0.6% |
 
-The 3.655 ms W18 GC kernel cold median at `-O1` is unusually high for this small module. It is retained as observed. This run does not establish the cause.
+W19 adds two size-only transformations. It combines canonical booleans when the second operand is safe to evaluate and outlines repeated void branches with read-only local captures. On all 18 inputs, the W19 and W18 output hashes matched for both `-O1` and `-O2`. Hot timings for identical binaries vary between runs. All seven W19 `-O2` hot medians were lower in this sample. The `-Oz` linear CEL hot median rose from 7.100 to 7.187 ms. On the main 16 inputs W19 saved 103,357 bytes at `-Oz` and took 4.8% longer to optimize than W18. At `-Oz`, cutoff, MoonJLS and linear CEL now beat v133 by 464, 740 and 27,020 bytes respectively. Type payloads on the first two are still 332 and 145 bytes larger.
 
 ### W18 runtime diagnosis
 
@@ -1060,7 +1060,20 @@ This run covers the built-in and WAT editor flows at a desktop viewport. Export 
 
 `moon-wasm-opt component inspect FILE.wasm --format json` returns the structured report. Its default format is Markdown. `component wit FILE.wasm` prints the interface summary. `component validate FILE.wasm --format json` applies structural, index and selected type-kind checks and validates each embedded core module with the MoonBit core validator. Errors carry an absolute offset, section name and message. The JSON inspect report can also include an embedded module's semantic validation error. Browser uploads are recognized by the binary header.
 
-Component parsing bounds nested component, type and value traversal at 64 levels. Full component subtype compatibility, canonical ABI signatures, resource lifetimes and value consumption semantics remain outside the structural validator. The summary is intended for inspection. Complete standalone WIT reconstruction, component text assembly, linking, execution and optimization remain open. The external oracle covers the encodings emitted in the fixtures by wasm-tools 1.264.0. Gated proposal encodings can differ between that release and the evolving explainer. [Component oracle](../demo/verify_component.py)
+`optimize_component_bytes` and `opt-component IN.wasm --out OUT.wasm -Oz --report-format json` reuse the decoded section tree. Modules that fail the initial validation reject the input. Each candidate must pass static validation, preserve ordered import and export signatures (including recursive group identities), and shrink. Original offsets identify skipped modules. The optimizer copies unknown metadata verbatim. In preservation mode an opaque custom section blocks rewriting its subtree. In stripping mode outer metadata is still copied and any private offsets it contains may become stale.
+
+All 18 W19 outputs passed wasm-tools component validation, exact WIT comparison and Node probes of extracted cores. All ten invalid inputs were rejected. The two new fixtures have no custom sections, so their reductions exclude metadata removal. The first four retain `component-name` under `-O1` and are copied unchanged.
+
+| Fixture | Input B | -O1 B | -O2 B | -Oz B |
+| --- | ---: | ---: | ---: | ---: |
+| minimal | 268 | 268 | 219 | 219 |
+| interfaces | 1450 | 1450 | 1209 | 1209 |
+| nested | 393 | 393 | 334 | 334 |
+| qualified | 561 | 561 | 512 | 512 |
+| arithmetic | 133 | 116 | 108 | 108 |
+| gc-nested | 204 | 187 | 157 | 153 |
+
+Component parsing bounds nested component, type and value traversal at 64 levels. Full component subtype compatibility, canonical ABI signatures, resource lifetimes and value consumption semantics remain outside the structural validator. The summary is intended for inspection. Complete standalone WIT reconstruction, component text assembly, linking, component execution and cross-module optimization remain open. The external oracle covers the encodings emitted in the fixtures by wasm-tools 1.264.0. Gated proposal encodings can differ between that release and the evolving explainer. [Component oracle](../demo/verify_component.py)
 
 ## Next work
 

@@ -230,7 +230,7 @@ fn compact_if(
 }
 
 ///|
-fn pass_gc_compact(mod : WasmModule) -> WasmModule {
+fn pass_gc_compact(mod : WasmModule, predicates~ : Bool = false) -> WasmModule {
   let types = mod.flat_types()
   let codes = mod.codes.copy()
   let mut changed = false
@@ -247,8 +247,15 @@ fn pass_gc_compact(mod : WasmModule) -> WasmModule {
           Block(bt, b) => out.push(Block(bt, rewrite(b)))
           Loop(bt, b) => out.push(Loop(bt, rewrite(b)))
           TryTable(bt, cs, b) => out.push(TryTable(bt, cs, rewrite(b)))
-          If(bt, t, e) =>
-            compact_if(out, bt, rewrite(t), rewrite(e), mod, types, locals)
+          If(bt, t, e) => {
+            let yes = rewrite(t)
+            let no = rewrite(e)
+            if !(predicates &&
+              bt == Val(I32) &&
+              combine_predicates(out, yes, no, locals)) {
+              compact_if(out, bt, yes, no, mod, types, locals)
+            }
+          }
           LocalSet(x) => {
             let end = stackify_local(seq, j, x, mod, types)
             if end >= 0 {

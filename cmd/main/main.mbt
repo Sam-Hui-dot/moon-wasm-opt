@@ -8,6 +8,7 @@ let usage : String =
   #|moon-wasm-opt validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt inspect <FILE.wasm> [--top-k N] [--format text|json|md|svg] [--out FILE]
   #|moon-wasm-opt disasm <FILE.wasm> --func <IDX_OR_NAME> [--out FILE]
+  #|moon-wasm-opt opt-component <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--keep-custom] [--report-format text|json]
   #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--prune-unused-imports] [--report-format text|json|md|svg] [--report-out FILE]
   #|  --prune-unused-imports may suppress link errors. Use only with a host that satisfies all original imports and has side-effect-free lookups.
   #|moon-wasm-opt diff <BEFORE.wasm> <AFTER.wasm> [--top-k N] [--format text|json|md] [--out FILE]
@@ -232,6 +233,28 @@ async fn cmd_opt(args : Array[String]) -> Int32 {
     enable_dae~,
     prune_unused_imports~,
   )
+  if args[0] == "opt-component" {
+    if prune_unused_imports {
+      raise @moon-wasm-opt.WasmError::InvalidInput(
+        "opt-component always preserves imports",
+      )
+    }
+    let (output, report) = @moon-wasm-opt.optimize_component_bytes(
+      raw,
+      config=cfg,
+    )
+    let content = match report_format {
+      "text" => @moon-wasm-opt.render_component_opt_text(report)
+      "json" => @json.ToJson::to_json(report).stringify()
+      _ =>
+        raise @moon-wasm-opt.WasmError::InvalidInput(
+          "opt-component expects text or json",
+        )
+    }
+    @fs.write_file(dest, output, create_mode=CreateOrTruncate)
+    emit_text(content, report_out)
+    return 0
+  }
   let (opt_bytes, report) = @moon-wasm-opt.optimize_bytes(raw, config=cfg)
   @fs.write_file(dest, opt_bytes, create_mode=CreateOrTruncate)
   let rendered = match report_format {
@@ -502,7 +525,7 @@ async fn run(args : Array[String]) -> Int32 {
     Some("validate") => cmd_validate(args)
     Some("inspect") => cmd_inspect(args)
     Some("disasm") => cmd_disasm(args)
-    Some("opt") => cmd_opt(args)
+    Some("opt") | Some("opt-component") => cmd_opt(args)
     Some("diff") => cmd_diff(args)
     Some("roundtrip") => cmd_roundtrip(args)
     Some("synth") => cmd_synth(args)

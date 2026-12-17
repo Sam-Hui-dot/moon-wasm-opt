@@ -75,7 +75,12 @@ fn json_err(err : Error) -> String {
 ///|
 pub fn validate_wasm_b64(b64 : String) -> String {
   try {
-    @moon-wasm-opt.validate_bytes(decode_base64(b64))
+    let bytes = decode_base64(b64)
+    if @moon-wasm-opt.is_component_binary(bytes) {
+      @moon-wasm-opt.validate_component(bytes)
+    } else {
+      @moon-wasm-opt.validate_bytes(bytes)
+    }
     "{\"ok\":true}"
   } catch {
     err => json_err(err)
@@ -142,6 +147,21 @@ pub fn optimize_wasm_b64(
       strip_custom~,
       keep_names~,
     )
+    if @moon-wasm-opt.is_component_binary(raw) {
+      let (output, report) = @moon-wasm-opt.optimize_component_bytes(
+        raw,
+        config=cfg,
+      )
+      return @json.Json::object({
+        "ok": @json.ToJson::to_json(true),
+        "kind": @json.ToJson::to_json("component"),
+        "optimized_b64": @json.ToJson::to_json(encode_base64(output)),
+        "report": @json.ToJson::to_json(report),
+        "markdown": @json.ToJson::to_json(
+          @moon-wasm-opt.render_component_opt_text(report),
+        ),
+      }).stringify()
+    }
     let before_rep = @moon-wasm-opt.analyze_module(raw, top_k=30)
     let (opt_bytes, opt_rep) = @moon-wasm-opt.optimize_bytes(raw, config=cfg)
     let after_rep = @moon-wasm-opt.analyze_module(opt_bytes, top_k=30)

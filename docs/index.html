@@ -66,6 +66,7 @@
       <button id="demo-self-cli" class="primary">Self-Optimize CLI (Linear Wasm, 419 KB)</button>
       <button id="demo-self-gc">Self-Optimize Lib (WasmGC, 205 KB)</button>
       <button id="demo-kernel-wasm">Kernel (Linear Wasm)</button>
+      <button id="demo-component">Component (nested WasmGC)</button>
       <button id="demo-kernel-gc">Kernel (WasmGC)</button>
     </div>
   </header>
@@ -85,7 +86,7 @@
         <option value="O1">-O1 (Quick Peephole)</option>
       </select>
       <label style="font-size:12px"><input id="converge" type="checkbox" checked> --converge</label>
-      <label style="font-size:12px"><input id="strip-custom" type="checkbox" checked> Strip custom sections</label>
+      <label style="font-size:12px"><input id="strip-custom" type="checkbox" checked> Strip core custom sections</label>
       <label style="font-size:12px"><input id="keep-names" type="checkbox"> Keep name section</label>
       <button class="primary" id="run-btn">Optimize Now</button>
       <button id="dl-wasm">Download Optimized .wasm</button>
@@ -99,7 +100,9 @@
   </div>
 
   <section class="card" id="component-card" hidden>
-    <h2>Component inspection</h2>
+    <h2>Component optimization</h2>
+    <p>Only embedded modules can shrink. Component metadata stays intact. With -O1 or preserved custom sections, opaque metadata blocks changes in its subtree.</p>
+    <pre id="component-result" aria-live="polite"></pre>
     <p id="component-totals"></p>
     <h3>WIT interface summary</h3>
     <pre id="component-wit"></pre>
@@ -310,6 +313,12 @@
     $("fmt-badge").style.display = "none";
     $("component-card").hidden = true;
     $("dl-wasm").disabled = true;
+    const opts = {
+      preset: $("preset").value,
+      converge: $("converge").checked,
+      stripCustom: $("strip-custom").checked,
+      keepNames: $("keep-names").checked
+    };
     const header = atob(inputB64.slice(0, 12));
     if(header.startsWith("\0asm\r\0\x01\0")){
       $("validation").style.display = "none";
@@ -329,7 +338,15 @@
       $("component-wit").textContent = result.wit;
       $("component-bill").textContent = result.markdown;
       $("component-card").hidden = false;
-      setStatus("Inspected " + inputName, r.valid_core_modules !== r.core_module_count);
+      const optimized = globalThis.MoonWasmOpt.optimizeWasm(inputB64, opts);
+      $("component-result").textContent = optimized.ok ? optimized.markdown : optimized.error;
+      if(!optimized.ok){
+        setStatus("Optimization error: " + optimized.error, true);
+        return;
+      }
+      lastRes = optimized;
+      $("dl-wasm").disabled = false;
+      setStatus("Optimized " + inputName + " locally. Saved " + fmtB(optimized.report.saved_bytes) + ".");
       return;
     }
     const inputValidity = validateBinary(inputB64);
@@ -338,12 +355,6 @@
     showValidationResult("browser-input", "Input · WebAssembly.validate()", inputValidity.browser);
     showDiagnostic("input-diagnostic", inputValidity.moon.error);
     if(!inputValidity.moon.ok){ setStatus("Input rejected by the MoonBit validator.", true); return; }
-    const opts = {
-      preset: $("preset").value,
-      converge: $("converge").checked,
-      stripCustom: $("strip-custom").checked,
-      keepNames: $("keep-names").checked
-    };
     const t0 = performance.now();
     const res = globalThis.MoonWasmOpt.optimizeWasm(inputB64, opts);
     const ms = (performance.now() - t0).toFixed(1);
@@ -399,8 +410,8 @@
   });
   $("wat-optimize").addEventListener("click", () => assembleEditor(true));
   $("wat-load-output").addEventListener("click", () => {
-    if(!lastRes) {
-      $("wat-status").textContent = "Optimize a module to load its WAT.";
+    if(!lastRes || lastRes.kind === "component") {
+      $("wat-status").textContent = "Optimize a Core Wasm module to load its WAT.";
       return;
     }
     const result = globalThis.MoonWasmOpt.printWasm(lastRes.optimized_b64);
@@ -418,6 +429,7 @@
     const b64 = $("execute-module").value === "input" ? inputB64 : lastRes?.optimized_b64;
     const func = $("execute-func").value.trim();
     try {
+      if (lastRes?.kind === "component") throw new Error("Component execution is unavailable. Select a Core Wasm module.");
       if (!b64 || !func) throw new Error("Select a Core Wasm module and enter an export name.");
       const args = JSON.parse($("execute-args").value);
       if (!Array.isArray(args)) throw new Error("Arguments must be a JSON array.");
@@ -503,6 +515,7 @@
   $("demo-self-cli").addEventListener("click", () => loadDemo("self_cli_wasm", "moonbit-self-cli-wasm.wasm (moon-wasm-opt --release Linear Wasm)"));
   $("demo-self-gc").addEventListener("click", () => loadDemo("self_lib_wasmgc", "moonbit-self-lib-wasmgc.wasm (moon-wasm-opt --release WasmGC)"));
   $("demo-kernel-wasm").addEventListener("click", () => loadDemo("kernel_wasm", "moonbit-kernel-wasm.wasm (MoonBit --release Linear Wasm)"));
+  $("demo-component").addEventListener("click", () => loadDemo("component", "nested-gc.component.wasm"));
   $("demo-kernel-gc").addEventListener("click", () => loadDemo("kernel_wasmgc", "moonbit-kernel-wasmgc.wasm (MoonBit --release WasmGC)"));
 
   if(globalThis.MoonWasmOpt && globalThis.MOON_WASM_OPT_SAMPLES){

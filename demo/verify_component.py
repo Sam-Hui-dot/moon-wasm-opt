@@ -73,6 +73,127 @@ NESTED = """(component
 """
 
 
+REDUNDANT = """(module
+  (func (param i32) (result i32) local.get 0 i32.const 0 i32.add)
+  (func (export "compute") (param i32) (result i32)
+    local.get 0 call 0 i32.const 6 i32.const 7 i32.mul i32.add)
+  (func (result i32) i32.const 99))
+"""
+REDUNDANT_WIT = "package sprint:arithmetic; world arithmetic { export compute: func(x: s32) -> s32; }"
+
+GC_NESTED = """(component
+  (component $inner
+    (core module $m
+      (type $pair (struct (field i32) (field i32)))
+      (func (param (ref $pair)) (result i32)
+        local.get 0 struct.get $pair 0 local.get 0 struct.get $pair 1 i32.add)
+      (func (export "compute") (param i32) (result i32)
+        local.get 0 i32.const 6 i32.const 7 i32.mul struct.new $pair call 0
+        i32.const 0 i32.add)
+      (func (result i32) i32.const 97))
+    (core instance $i (instantiate $m))
+    (func (export "compute") (param "x" s32) (result s32)
+      (canon lift (core func $i "compute"))))
+  (instance $i (instantiate $inner))
+  (alias export $i "compute" (func $compute))
+  (export "compute" (func $compute)))
+"""
+
+PROBE = """
+const fs = require('fs');
+const samples = [-2147483648, -73, 0, 1, 42, 2147483647];
+const calls = [], instances = [];
+let shim;
+for (const file of process.argv.slice(1)) {
+  const mod = new WebAssembly.Module(fs.readFileSync(file));
+  const imports = Object.create(null);
+  const descriptors = WebAssembly.Module.imports(mod);
+  for (const {module, name, kind} of descriptors) {
+    const group = imports[module] ??= Object.create(null);
+    if (kind === 'function') group[name] = (...args) => { calls.push([module,name,args]); return 17; };
+    else if (kind === 'table' && shim) group[name] = shim;
+    else throw Error('unexpected import');
+  }
+  const api = new WebAssembly.Instance(mod, imports).exports;
+  if (api.$imports) shim = api.$imports;
+  instances.push([descriptors, api]);
+}
+// The fixup module initializes the shim table during instantiation.
+const values = instances.map(([imports, api]) => [imports, Object.entries(api).map(([name, item]) => [
+  name, typeof item === 'function' ? samples.map(x => item(x)) :
+        item instanceof WebAssembly.Table ? item.length : item.buffer.byteLength
+])]);
+console.log(JSON.stringify([values, calls]));
+"""
+
+
+def verify_optimization(cli, tool, path, work, before, nodes):
+    reference = run([tool, "component", "wit", str(path)]).stdout
+    require_shrink = path.stem in ("arithmetic", "gc-nested")
+    results = {}
+    for preset in ("-O1", "-O2", "-Oz"):
+        dest = work / f"{path.stem}{preset}.wasm"
+        label = dest.name
+        report = json.loads(run([cli, "opt-component", str(path), preset, "--out", str(dest),
+                                 "--report-format", "json"]).stdout)
+        run([tool, "validate", "--features", "component-model", str(dest)])
+        require(run([tool, "component", "wit", str(dest)]).stdout == reference, f"{label}: WIT changed")
+        after = dest.read_bytes()
+        require(report["before_bytes"] == len(before) and report["after_bytes"] == len(after)
+                and report["saved_bytes"] == len(before) - len(after) >= 0, f"{label}: size mismatch")
+        if require_shrink:
+            require(len(after) < len(before), f"{label}: expected real savings")
+        new_nodes = list(tree(json.loads(run([cli, "component", "inspect", str(dest),
+                                              "--format", "json"]).stdout)))
+        bounds = ranges(MODULE_ROW, run([tool, "objdump", str(dest)]).stdout)
+        modules = [item for node in tree(report) for item in node["core_modules"]]
+        skipped = sum(bool(item.get("skip_reason")) for item in modules)
+        require(report["core_module_count"] == len(modules) and report["skipped_count"] == skipped
+                and report["optimized_count"] == len(modules) - skipped
+                and report["child_component_count"] == len(nodes) - 1, f"{label}: incorrect tree counts")
+        if preset == "-O1" and any(s.get("name") == "component-name" for s in nodes[0]["sections"]):
+            require(after == before and all("component-name" in item.get("skip_reason", "") for item in modules),
+                    f"{label}: failed to protect component metadata")
+        measured = []
+        probes = [[], []]
+        for old, new, stats in zip(nodes, new_nodes, tree(report), strict=True):
+            require(stats["offset"] == old["offset"] and stats["after_bytes"] == new["total_bytes"],
+                    f"{label}: invalid component offset/length")
+            for a, b in zip(old["sections"], new["sections"], strict=True):
+                require(a["id"] == b["id"], f"{label}: section order changed")
+                if a["id"] not in (1, 4) or a["payload_bytes"] == b["payload_bytes"]:
+                    require(before[a["offset"]:a["payload_offset"] + a["payload_bytes"]] ==
+                            after[b["offset"]:b["payload_offset"] + b["payload_bytes"]],
+                            f"{label}: section {a['kind']} changed")
+            for a, b, item in zip(old["core_modules"], new["core_modules"], stats["core_modules"], strict=True):
+                require((item["offset"], item["before_bytes"], item["after_bytes"]) ==
+                        (a["offset"], a["bytes"], b["bytes"]) and b["bytes"] <= a["bytes"]
+                        and bool(item.get("skip_reason")) == (a["bytes"] == b["bytes"]),
+                        f"{label}: incorrect module report")
+                measured.append((b["offset"], b["bytes"]))
+                for side, (data, info) in enumerate(((before, a), (after, b))):
+                    core = work / f"probe-{len(measured)}-{side}.wasm"
+                    core.write_bytes(data[info["offset"]:info["offset"] + info["bytes"]])
+                    probes[side].append(str(core))
+                    if require_shrink:
+                        stripped = work / "stripped.wasm"
+                        run([tool, "strip", "--all", str(core), "-o", str(stripped)])
+                        if side == 0:
+                            original_size = stripped.stat().st_size
+                        else:
+                            require(stripped.stat().st_size < original_size, f"{label}: metadata-only savings")
+        observed = [run(["node", "-e", PROBE, *files]).stdout for files in probes]
+        require(observed[0] == observed[1], f"{label}: core behavior changed")
+        if require_shrink:
+            expected = [-2147483606, -31, 42, 43, 84, -2147483607]
+            require(json.loads(observed[0])[0] == [[[], [["compute", expected]]]],
+                    f"{label}: incorrect compute results")
+        require(sorted(measured) == bounds, f"{label}: output core offsets differ")
+        results[preset] = report
+        print(f"[OPT OK] {label}: {len(before)} -> {len(after)} B")
+    return results
+
+
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
@@ -139,7 +260,7 @@ def wit_declarations(document, world, side):
 def verify_component(cli, tool, path, work):
     file = str(path)
     source = path.read_bytes()
-    run([tool, "validate", file])
+    run([tool, "validate", "--features", "component-model", file])
     run([cli, "component", "validate", file, "--format", "json"])
     report = json.loads(run([cli, "component", "inspect", file, "--format", "json"]).stdout)
     wit = run([cli, "component", "wit", file]).stdout
@@ -188,6 +309,7 @@ def verify_component(cli, tool, path, work):
                 core["report"]["defined_func_count"] == (int(funcs[1]) if funcs else 0),
                 f"{path.name}: embedded core validation or function count differs")
     result = {
+        "optimization": verify_optimization(cli, tool, path, work, source, nodes),
         "fixture": path.stem,
         "bytes": len(source),
         "core_modules": [{"offset": m["offset"], "bytes": m["bytes"],
@@ -209,6 +331,9 @@ def verify_component(cli, tool, path, work):
 def verify_negative(cli, tool, path):
     oracle = run([tool, "validate", str(path)], check=False)
     result = run([cli, "component", "validate", str(path), "--format", "json"], check=False)
+    dest = path.with_suffix(".out.wasm")
+    rejected = run([cli, "opt-component", str(path), "--out", str(dest)], check=False)
+    require(rejected.returncode == 2 and not dest.exists(), f"{path.name}: optimizer accepted invalid input")
     detail = json.loads(result.stdout)
     require(oracle.returncode != 0 and result.returncode == 1 and detail["ok"] is False
             and isinstance(detail["offset"], int) and detail["section"] and detail["error"],
@@ -232,8 +357,15 @@ def main():
         interfaces = wrap(tool, work, "interfaces", INTERFACES, INTERFACES_WIT)
         nested = parse(tool, work, "nested", NESTED)
         qualified = wrap(tool, work, "qualified", QUALIFIED, QUALIFIED_WIT)
+        arithmetic = wrap(tool, work, "arithmetic", REDUNDANT, REDUNDANT_WIT)
+        gc_nested = parse(tool, work, "gc-nested", GC_NESTED)
+        # Exclude metadata savings and exercise O1 without opaque component-name sections.
+        for fixture in (arithmetic, gc_nested):
+            stripped = fixture.with_suffix(".stripped.wasm")
+            run([tool, "strip", "--all", str(fixture), "-o", str(stripped)])
+            stripped.replace(fixture)
         positive = [verify_component(cli, tool, path, work)
-                    for path in (minimal, interfaces, nested, qualified)]
+                    for path in (minimal, interfaces, nested, qualified, arithmetic, gc_nested)]
         invalid = parse(tool, work, "invalid-core", "(component (core module (func (result i32))))")
         negatives = [invalid]
         for name, binary in {

@@ -47,6 +47,8 @@ pub fn opt_config(level? : OptLevel, converge? : Bool, max_rounds? : Int32, stri
 
 pub fn optimize_bytes(Bytes, config? : OptConfig) -> (Bytes, OptReport) raise WasmError
 
+pub fn optimize_component_bytes(Bytes, config? : OptConfig) -> (Bytes, ComponentOptReport) raise ComponentError
+
 pub fn parse_wat_module(String) -> WasmModule raise WatError
 
 pub fn parse_wat_module_bytes(Bytes) -> WasmModule raise WatError
@@ -108,6 +110,8 @@ pub fn print_wat_module(WasmModule) -> String raise WasmError
 pub fn rebuild_name_custom_section(WasmModule) -> Array[CustomSection]
 
 pub fn render_component_markdown(ComponentReport) -> String
+
+pub fn render_component_opt_text(ComponentOptReport) -> String
 
 pub fn render_component_wit_summary(ComponentReport) -> String
 
@@ -247,6 +251,20 @@ pub(all) struct ComponentMember {
 }
 
 #derive(@debug.Debug, @json.ToJson)
+pub(all) struct ComponentOptReport {
+  offset : Int32
+  before_bytes : Int32
+  after_bytes : Int32
+  saved_bytes : Int32
+  core_module_count : Int32
+  optimized_count : Int32
+  skipped_count : Int32
+  child_component_count : Int32
+  core_modules : Array[EmbeddedCoreOptReport]
+  children : Array[ComponentOptReport]
+}
+
+#derive(@debug.Debug, @json.ToJson)
 pub(all) struct ComponentReport {
   offset : Int32
   total_bytes : Int32
@@ -320,6 +338,16 @@ pub(all) struct ElemSegment {
 pub fn ElemSegment::equal(Self, Self) -> Bool
 pub fn ElemSegment::not_equal(Self, Self) -> Bool
 pub fn ElemSegment::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct EmbeddedCoreOptReport {
+  offset : Int32
+  index : UInt32
+  is_wasmgc : Bool
+  before_bytes : Int32
+  after_bytes : Int32
+  skip_reason : String?
+}
 
 #derive(@debug.Debug, @json.ToJson)
 pub(all) struct EmbeddedCoreReport {

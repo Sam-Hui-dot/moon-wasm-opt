@@ -36,7 +36,14 @@ def main() -> None:
         "self_lib_wasmgc": "moonbit-self-lib-wasmgc.wasm",
         "self_cli_wasm": "moonbit-self-cli-wasm.wasm",
     }
-    encoded = {}
+    # wasm-tools parse + strip --all on GC_NESTED in verify_component.py.
+    # Keep the offline workbench build independent of the oracle toolchain.
+    encoded = {"component": (
+        "AGFzbQ0AAQAEngEAYXNtDQABAAFeAGFzbQEAAAABFgRfAn8AfwBgAWQAAX9gAX8Bf2AAAX8DBAMBAgMHCwEH"
+        "Y29tcHV0ZQABCikDDwAgAPsCAAAgAPsCAAFqCxEAIABBBkEHbPsAABAAQQBqCwUAQeEACwIEAQAAAAcIAUAB"
+        "AXh6AHoGDQEAAAEAB2NvbXB1dGUIBgEAAAAAAAsNAQAHY29tcHV0ZQEAAAUEAQAAAAYMAQEAAAdjb21wdXRl"
+        "Cw0BAAdjb21wdXRlAQAA"
+    )}
     for key, fname in sample_map.items():
         path = FIXTURES / fname
         encoded[key] = base64.b64encode(path.read_bytes()).decode("ascii")
@@ -61,6 +68,19 @@ def main() -> None:
         "  const optimized = M.validateWasm(res.optimized_b64);\n"
         "  if (!optimized.ok) throw new Error('output validation failed for ' + k + ': ' + optimized.error);\n"
         "  const bytes = Buffer.from(res.optimized_b64, 'base64');\n"
+        "  if (k === 'component') {\n"
+        "    const a = M.inspectWasm(b64), b = M.inspectWasm(res.optimized_b64);\n"
+        "    const core = b.report.children[0].core_modules[0];\n"
+        "    const detail = res.report.children[0].core_modules[0];\n"
+        "    const raw = bytes.subarray(core.offset, core.offset + core.bytes);\n"
+        "    const api = new WebAssembly.Instance(new WebAssembly.Module(raw)).exports;\n"
+        "    if (a.wit !== b.wit || res.kind !== 'component' || api.compute(7) !== 49 ||\n"
+        "        res.report.saved_bytes <= 0 || detail.before_bytes <= detail.after_bytes ||\n"
+        "        core.bytes !== detail.after_bytes || !res.markdown.includes('WasmGC'))\n"
+        "      throw new Error('component optimization failed');\n"
+        "    console.log('WEB_SMOKE_OK', k, a.report.total_bytes, '->', bytes.length);\n"
+        "    continue;\n"
+        "  }\n"
         "  if (!WebAssembly.validate(bytes)) throw new Error('WebAssembly.validate failed for ' + k);\n"
         "  if (res.report.saved_bytes <= 0) throw new Error('expected positive savings for ' + k);\n"
         "  console.log('WEB_SMOKE_OK', k, res.report.before_bytes, '->', res.report.after_bytes, 'saved=' + res.report.saved_pct + '%', 'funcs=' + res.report.before_funcs + '->' + res.report.after_funcs);\n"

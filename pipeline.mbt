@@ -808,7 +808,11 @@ pub fn optimize_bytes(
     config.enable_locals &&
     config.enable_peephole {
     let name = if is_gc { "wasmgc-compact" } else { "compact" }
-    ignore(run_module_pass(name, rounds_run, true, pass_gc_compact))
+    ignore(
+      run_module_pass(name, rounds_run, true, m => {
+        pass_gc_compact(m, predicates=config.level == Oz)
+      }),
+    )
   }
   if compact && config.enable_liveness && config.enable_locals {
     ignore(
@@ -836,6 +840,9 @@ pub fn optimize_bytes(
       cur = packed
       cur_len = packed_len
     }
+  }
+  if config.level == Oz && config.enable_outline {
+    keep_smaller("outline-branches", pass_outline_branches)
   }
   if config.enable_module_dce {
     // Even unreferenced imports participate in link-time checks.

@@ -105,7 +105,7 @@ W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = f
 
 本轮通用提速包括增量函数验证、函数体长度与脏标记复用、候选尺寸估算、定长局部计数表、循环活跃分析优化、数组容量复用，以及 DCE/ICF 后的精确失效传播。规范优化样本为 `219,924 → 176,780 B`（较 W19 增加 13 B，已记录，未为其添加特判）。
 
-### 1. W19 三档体积与耗时
+### 1. W19 三档体积与耗时（历史对照基线）
 
 W19 在固定 10 份和原外部 6 份上，`-O1`、`-O2`、`-Oz` 总体积分别比 Binaryen v133 小 **142,788、66,066、270,206 B**。`-Oz` 比 W18 再少 **103,357 B**。`-O2` 优化耗时相对 W18 为 -1.2%，相对 v133 为 -9.0%。`-Oz` 优化耗时比 W18 增加 4.8%，比 v133 高 53.3%。
 
@@ -256,8 +256,10 @@ assert_true(report.ok)
 
 **0.10.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布。此版包含 W16–W19 的新 API、CLI 子命令和优化改进。[0.10.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
 
+当前待发布版本为 **0.11.0**，包含 W20 优化与验证结果。
+
 ```powershell
-moon add Sam-Hui-dot/moon-wasm-opt@0.10.0
+moon add Sam-Hui-dot/moon-wasm-opt@0.11.0
 ```
 
 ```moonbit

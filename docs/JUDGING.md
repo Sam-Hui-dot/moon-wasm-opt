@@ -1,6 +1,6 @@
 # moon-wasm-opt · 12 月验收评审导览
 
-**0.10.0** 已在 Mooncakes 正式发布（对应 W19）。仓库 `main` 分支已完成 W20 通用提速迭代。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+**0.11.0** 是本次待发布版本，当前主实测结果为 W20。仓库 `main` 分支已完成 W20 通用提速迭代。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
 ## W20 实测摘要（2026-12-17）
 
@@ -30,6 +30,12 @@ W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = f
 在仓库根目录执行 `python3 demo/quickstart_verify.py`，Windows 也可用 `python demo/quickstart_verify.py`。准备 Python 3、Node.js 24 和包含 `moonrun` 的 MoonBit 工具链，首次安装先同步 CLI 依赖。脚本仅用 Python 标准库，不需要 C 编译器、Binaryen 或 wasm-tools。
 
 [脚本](../demo/quickstart_verify.py)先检查根库并构建 Wasm CLI。两个固定 kernel 均须匹配 SHA-256，`verify-equiv` 三档均返回 fib(10) = 55。`-Oz` 的独立输出须更小、通过 MoonBit 和 V8 校验，并在 V8 中逐项复核 4 个输入。最后一行应为 `PASS  2 pinned kernels` 加耗时。Windows 本次与其他验证并行，耗时 4.21 秒，冷构建与安装依赖可能超过 30 秒。完整回归见第 3 分钟。
+
+## 验证闭环实录：Harness / Oracle 实际拦截的代表性缺陷与回退
+
+- **c7ff85a**：Harness 对官方 spec `core/imports.wast` 第 137 行做对拍时发现，默认裁剪未使用导入会破坏 Wasm 链接检查。修复后将默认值改为 `prune_unused_imports = false`，并保留显式启用路径。
+- **3f026f7 / W20**：`-O2` 通用边界判断合并试验曾缩小 cutoff 1,190 B、MoonJLS 420 B。六进程加长 V8 热执行复测抓出 mooncalc (+3.3%) 与 moon-cel GC (+3.9%) 回退，试验遂撤回，W20 主结果不计入该改动。
+- **opt_w20_wbtest.mbt**：纯 MoonBit 解释器回归覆盖有符号边界的空接收者 trap，以及嵌套循环回边的活跃分析，作为局部缺陷的可复现回归夹具。
 
 ## 第 1 分钟 · 核对实现与规范覆盖
 
@@ -158,6 +164,6 @@ Remove-Item Env:MOON_BASELINE_CLI
 
 [固定组的三档轮换命令](../README.md#3-本地测试与对拍)以 W18 为基线，每档测三轮。固定组复验需备齐[哈希清单](../demo/w10-inputs.json)中的原件及[运行夹具](../README.md#3-本地测试与对拍)，使用 [verify_corpus.py](../demo/verify_corpus.py) 校验、[benchmark_rotating.py](../demo/benchmark_rotating.py) 轮换计时。[外部组复现说明](external-corpus.md#复现)列出原六份哈希，另见[社区增量组](external-corpus.md#社区增量组)。
 
-[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml) · [CI 配置](../.github/workflows/ci.yml) · [GitHub Pages Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) · [Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) · [0.10.0 发版回执](release-verification.json)
+[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml) · [CI 配置](../.github/workflows/ci.yml) · [GitHub Pages Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) · [Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) · [0.11.0 发版回执](release-verification.json)
 
 [Apache-2.0](../LICENSE) · [NOTICE](../NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [Pages LICENSE](LICENSE) · [Pages NOTICE](NOTICE) · [样本声明](../demo/fixtures/NOTICE)

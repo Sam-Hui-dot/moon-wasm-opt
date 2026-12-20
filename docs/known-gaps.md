@@ -1,6 +1,6 @@
 # Current coverage and remaining gaps
 
-The current release candidate is `0.11.0` (W20); `main` contains the W20 optimizer speedups while keeping all 54 fixed/external outputs byte-identical to W19. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The current published version is `0.11.0` (W20), containing the W20 optimizer speedups while keeping all 54 fixed/external outputs byte-identical to W19. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
 ## W20 实测摘要（2026-12-17）
 

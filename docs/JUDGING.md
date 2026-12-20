@@ -1,6 +1,6 @@
 # moon-wasm-opt · 12 月验收评审导览
 
-**0.11.0** 是本次待发布版本，当前主实测结果为 W20。仓库 `main` 分支已完成 W20 通用提速迭代。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+**0.11.0** 已在 Mooncakes 正式发布，当前主实测结果为 W20。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
 ## W20 实测摘要（2026-12-17）
 

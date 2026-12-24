@@ -1,8 +1,111 @@
 # Current coverage and remaining gaps
 
-The current published version is `0.11.0` (W20), containing the W20 optimizer speedups while keeping all 54 fixed/external outputs byte-identical to W19. The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The current published Mooncakes version is `0.11.0` (W20); **W21** is the latest verified state on `main` (version remains `0.11.0`). The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
-## W20 实测摘要（2026-12-17）
+## W21 实测摘要（2026-12-25，`main` 分支）
+
+W21 保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
+
+| 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 · 固定 10 | 1,472.8 | 1,505.4 | 1,746.2 | +2.2% | -13.8% | 2,573,388 | 2,567,624 | 2,667,937 | -5,764 | -100,313 | 9 / 1 |
+| -O1 · 外部 6 | 1,393.8 | 1,368.1 | 1,448.6 | -1.8% | -5.6% | 2,116,180 | 2,107,687 | 2,164,419 | -8,493 | -56,732 | 5 / 1 |
+| -O1 · 合计 16 | 2,866.6 | 2,873.4 | 3,194.7 | +0.2% | -10.1% | 4,689,568 | 4,675,311 | 4,832,356 | -14,257 | -157,045 | 14 / 2 |
+| -O1 · 增量 2 | 104.2 | 130.0 | 112.0 | +24.8% | +16.1% | 123,539 | 122,868 | 122,580 | -671 | +288 | 1 / 1 |
+| -O2 · 固定 10 | 3,403.8 | 4,228.2 | 6,227.8 | +24.2% | -32.1% | 2,407,893 | 2,378,586 | 2,449,135 | -29,307 | -70,549 | 7 / 3 |
+| -O2 · 外部 6 | 3,540.1 | 4,130.7 | 6,659.1 | +16.7% | -38.0% | 2,010,315 | 1,984,944 | 2,035,139 | -25,371 | -50,195 | 5 / 1 |
+| -O2 · 合计 16 | 6,943.8 | 8,358.9 | 12,886.9 | +20.4% | -35.1% | 4,418,208 | 4,363,530 | 4,484,274 | -54,678 | -120,744 | 12 / 4 |
+| -O2 · 增量 2 | 244.7 | 264.1 | 707.8 | +7.9% | -62.7% | 114,761 | 112,312 | 110,588 | -2,449 | +1,724 | 0 / 2 |
+| -Oz · 固定 10 | 6,623.3 | 7,011.9 | 8,411.6 | +5.9% | -16.6% | 2,121,214 | 2,101,634 | 2,294,238 | -19,580 | -192,604 | 8 / 2 |
+| -Oz · 外部 6 | 6,696.8 | 6,947.5 | 9,007.7 | +3.7% | -22.9% | 1,845,626 | 1,825,929 | 1,942,808 | -19,697 | -116,879 | 6 / 0 |
+| -Oz · 合计 16 | 13,320.1 | 13,959.3 | 17,419.3 | +4.8% | -19.9% | 3,966,840 | 3,927,563 | 4,237,046 | -39,277 | -309,483 | 14 / 2 |
+| -Oz · 增量 2 | 362.5 | 403.1 | 944.7 | +11.2% | -57.3% | 106,046 | 104,788 | 107,250 | -1,258 | -2,462 | 2 / 0 |
+
+## W21 fixed results
+
+On 2026-12-25 we built W20 (`d9c660f`) and W21 on Windows x64. Both native CLIs kept `prune_unused_imports = false`. Each tool optimized the same original once for warm-up and three times in rotating order. Cells show file bytes and median wall time in ms, including startup and I/O. Deltas subtract v133. Core bytes exclude custom sections and their headers. The [eight external applications](external-corpus.md#w21-外部实测) include two separately scored additions.
+
+| Input | Preset | W20 B / ms | W21 B / ms | v133 B / ms | Δ B | Δ core B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| moonbit-kernel-wasm.wasm | -O1 | 9,101 / 16.2 | 9,098 / 17.2 | 8,509 / 26.6 | +589 | +553 |
+| moonbit-kernel-wasmgc.wasm | -O1 | 5,619 / 15.2 | 5,606 / 17.5 | 5,667 / 24.2 | -61 | -97 |
+| moonbit-self-cli-wasm.wasm | -O1 | 334,530 / 243.3 | 334,415 / 182.7 | 339,214 / 212.8 | -4,799 | -4,849 |
+| moonbit-self-lib-wasmgc.wasm | -O1 | 169,833 / 110.4 | 169,317 / 112.8 | 174,119 / 122.8 | -4,802 | -4,852 |
+| moon-tla-wasm.wasm | -O1 | 648,060 / 374.6 | 647,322 / 379.0 | 688,606 / 462.5 | -41,284 | -41,329 |
+| moon-tla-wasm-gc.wasm | -O1 | 295,225 / 174.7 | 292,669 / 205.8 | 302,058 / 193.1 | -9,389 | -9,438 |
+| moon-zk-wasm.wasm | -O1 | 433,636 / 182.9 | 433,082 / 193.8 | 445,573 / 254.2 | -12,491 | -12,535 |
+| moon-zk-wasm-gc.wasm | -O1 | 17,947 / 20.3 | 17,903 / 21.0 | 17,968 / 33.3 | -65 | -113 |
+| moon-pprof-wasm.wasm | -O1 | 511,466 / 250.9 | 511,186 / 269.6 | 521,731 / 293.6 | -10,545 | -10,592 |
+| moon-pprof-wasm-gc.wasm | -O1 | 147,971 / 84.4 | 147,026 / 105.8 | 164,492 / 123.0 | -17,466 | -17,517 |
+| moonbit-kernel-wasm.wasm | -O2 | 7,708 / 34.4 | 7,585 / 25.9 | 7,106 / 62.5 | +479 | +550 |
+| moonbit-kernel-wasmgc.wasm | -O2 | 4,326 / 30.4 | 4,295 / 30.1 | 4,282 / 50.6 | +13 | +84 |
+| moonbit-self-cli-wasm.wasm | -O2 | 312,016 / 378.1 | 307,880 / 486.9 | 314,985 / 590.6 | -7,105 | -7,034 |
+| moonbit-self-lib-wasmgc.wasm | -O2 | 154,202 / 278.4 | 152,840 / 322.8 | 154,365 / 439.5 | -1,525 | -1,454 |
+| moon-tla-wasm.wasm | -O2 | 618,282 / 876.4 | 611,769 / 1,119.9 | 636,485 / 1,322.3 | -24,716 | -24,643 |
+| moon-tla-wasm-gc.wasm | -O2 | 274,092 / 511.4 | 269,946 / 624.9 | 274,549 / 962.8 | -4,603 | -4,530 |
+| moon-zk-wasm.wasm | -O2 | 408,987 / 420.0 | 403,926 / 515.6 | 414,762 / 721.9 | -10,836 | -10,763 |
+| moon-zk-wasm-gc.wasm | -O2 | 15,415 / 45.3 | 15,257 / 48.7 | 15,092 / 116.8 | +165 | +238 |
+| moon-pprof-wasm.wasm | -O2 | 477,183 / 558.7 | 471,190 / 755.0 | 478,382 / 1,014.4 | -7,192 | -7,119 |
+| moon-pprof-wasm-gc.wasm | -O2 | 135,682 / 270.5 | 133,898 / 298.5 | 149,127 / 946.5 | -15,229 | -15,156 |
+| moonbit-kernel-wasm.wasm | -Oz | 7,388 / 45.7 | 7,312 / 39.8 | 6,928 / 71.2 | +384 | +455 |
+| moonbit-kernel-wasmgc.wasm | -Oz | 4,344 / 46.8 | 4,315 / 24.8 | 4,180 / 52.7 | +135 | +206 |
+| moonbit-self-cli-wasm.wasm | -Oz | 272,919 / 812.7 | 270,563 / 892.4 | 287,204 / 776.5 | -16,641 | -16,570 |
+| moonbit-self-lib-wasmgc.wasm | -Oz | 145,772 / 525.7 | 144,069 / 599.9 | 150,256 / 555.1 | -6,187 | -6,116 |
+| moon-tla-wasm.wasm | -Oz | 525,887 / 1,668.3 | 521,464 / 1,711.8 | 593,526 / 1,927.5 | -72,062 | -71,989 |
+| moon-tla-wasm-gc.wasm | -Oz | 256,508 / 921.7 | 253,324 / 1,032.8 | 267,744 / 1,465.4 | -14,420 | -14,347 |
+| moon-zk-wasm.wasm | -Oz | 349,396 / 944.8 | 347,364 / 1,029.0 | 381,247 / 895.9 | -33,883 | -33,810 |
+| moon-zk-wasm-gc.wasm | -Oz | 14,478 / 63.4 | 14,393 / 54.6 | 14,814 / 144.2 | -421 | -348 |
+| moon-pprof-wasm.wasm | -Oz | 416,901 / 1,203.5 | 412,719 / 1,218.0 | 443,862 / 1,197.0 | -31,143 | -31,070 |
+| moon-pprof-wasm-gc.wasm | -Oz | 127,621 / 390.8 | 126,111 / 408.8 | 144,477 / 1,326.0 | -18,366 | -18,293 |
+
+W21 passed `moon fmt --check`, four-target `moon check/test --deny-warn` (`wasm` 190/190, `wasm-gc` 190/190, `js` 190/190, `native` 191/191), `quickstart_verify.py` (`3.70 s`), `verify_component.py` (6 accepted / 10 rejected), `verify_validate.py` (`6,031 / 6,031` agreed across 266 suites), `verify_spec.py` (114/114 suites, `219,924 → 176,427 B`, `-19.78%`), `verify_interp.py` (58,007 passed, 70 legacy EH skipped, 0 failed; 69 real + 8,640 synthetic calls), `build_web.py` (5/5 `WEB_SMOKE_OK`), and `verify_external.py --community` (72/72 validated, 24/24 probes matched). Full `verify_corpus.py`, `verify_wat.py`, `verify_property.py` and headless Playwright were not re-run in W21 (historical results remain below).
+
+## W21 V8 runtime
+
+Intel(R) Core(TM) Ultra 9 275HX, Node v24.14.1, V8 13.6.233.17-node.44 (`demo/benchmark_runtime.mjs` with `MOON_BASELINE_CLI` set to W20 `d9c660f`). Same protocol as W19: standalone CLI (1 warm-up + 3 timed), cold compile+instantiate in fresh processes (1 discarded + 7 measured), hot batches on persistent instance (7 warm-up + 14 measured), checking every batch outside the timer. Cells show **bytes / CLI ms / cold ms / hot ms per batch**.
+
+| Workload | Preset | W20 | W21 | v133 | Hot vs W20 | Hot vs v133 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| moon-cel-gc | -O1 | 385,028 / 215.6 / 2.833 / 3.150 | 383,160 / 263.7 / 2.973 / 3.082 | 406,487 / 239.2 / 3.893 / 3.520 | -2.1% | -12.4% |
+| moon-cel-gc | -O2 | 368,765 / 700.0 / 3.347 / 2.974 | 366,686 / 691.4 / 3.320 / 3.249 | 382,007 / 1,188.3 / 3.332 / 3.073 | +9.3% | +5.8% |
+| moon-cel-gc | -Oz | 345,199 / 1,196.2 / 3.027 / 3.199 | 342,965 / 1,245.4 / 2.867 / 2.863 | 369,173 / 1,710.4 / 4.330 / 2.842 | -10.5% | +0.8% |
+| moon-cel-linear | -O1 | 508,102 / 288.7 / 2.215 / 8.873 | 506,345 / 319.2 / 1.731 / 9.332 | 519,163 / 343.5 / 1.554 / 9.593 | +5.2% | -2.7% |
+| moon-cel-linear | -O2 | 492,575 / 611.8 / 2.022 / 9.742 | 486,144 / 798.4 / 1.457 / 10.156 | 498,732 / 1,953.2 / 1.389 / 9.297 | +4.3% | +9.2% |
+| moon-cel-linear | -Oz | 427,562 / 1,055.9 / 1.572 / 7.746 | 422,027 / 1,228.1 / 1.414 / 6.834 | 454,582 / 2,902.6 / 1.274 / 8.023 | -11.8% | -14.8% |
+| mooncalc | -O1 | 619,480 / 457.7 / 6.165 / 2.561 | 617,494 / 442.9 / 7.289 / 3.088 | 635,156 / 451.3 / 7.428 / 2.766 | +20.6% | +11.6% |
+| mooncalc | -O2 | 589,434 / 1,355.2 / 5.602 / 2.586 | 582,141 / 1,410.1 / 6.566 / 2.887 | 597,462 / 1,499.0 / 6.809 / 2.331 | +11.6% | +23.8% |
+| mooncalc | -Oz | 561,136 / 2,385.5 / 6.152 / 2.299 | 556,066 / 2,445.8 / 6.384 / 2.035 | 580,829 / 1,823.7 / 6.150 / 2.053 | -11.5% | -0.9% |
+| a3dfm | -O1 | 311,437 / 147.2 / 1.773 / 3.078 | 311,342 / 167.9 / 1.728 / 2.538 | 309,371 / 212.9 / 2.189 / 2.303 | -17.5% | +10.2% |
+| a3dfm | -O2 | 291,297 / 367.6 / 2.365 / 2.213 | 286,912 / 495.3 / 1.745 / 2.044 | 293,911 / 928.8 / 1.608 / 2.682 | -7.6% | -23.8% |
+| a3dfm | -Oz | 258,123 / 784.8 / 1.823 / 2.751 | 255,079 / 921.2 / 2.445 / 3.383 | 282,505 / 1,224.4 / 1.727 / 1.892 | +23.0% | +78.8% |
+| moonflac | -O1 | 59,713 / 40.9 / 1.068 / 2.351 | 58,738 / 43.8 / 0.853 / 2.431 | 60,100 / 58.3 / 0.799 / 1.969 | +3.4% | +23.5% |
+| moonflac | -O2 | 54,991 / 79.2 / 0.753 / 2.763 | 53,644 / 105.5 / 0.811 / 2.414 | 53,364 / 254.3 / 0.919 / 2.573 | -12.6% | -6.2% |
+| moonflac | -Oz | 50,933 / 145.7 / 0.984 / 2.954 | 50,104 / 152.2 / 0.800 / 2.301 | 51,690 / 327.3 / 0.702 / 2.173 | -22.1% | +5.9% |
+| kernel-wasm | -O1 | 9,101 / 19.5 / 0.300 / 4.286 | 9,098 / 19.8 / 0.379 / 5.501 | 8,509 / 28.5 / 0.381 / 4.254 | +28.4% | +29.3% |
+| kernel-wasm | -O2 | 7,708 / 27.0 / 0.609 / 4.508 | 7,585 / 27.3 / 0.405 / 4.261 | 7,106 / 63.8 / 0.295 / 4.606 | -5.5% | -7.5% |
+| kernel-wasm | -Oz | 7,388 / 31.7 / 0.326 / 4.914 | 7,312 / 33.6 / 0.329 / 4.951 | 6,928 / 72.1 / 0.306 / 5.129 | +0.8% | -3.5% |
+| kernel-wasmgc | -O1 | 5,619 / 19.3 / 0.613 / 22.609 | 5,606 / 23.5 / 0.426 / 22.163 | 5,667 / 29.4 / 0.360 / 21.800 | -2.0% | +1.7% |
+| kernel-wasmgc | -O2 | 4,326 / 26.7 / 0.412 / 21.482 | 4,295 / 23.6 / 0.316 / 22.036 | 4,282 / 48.4 / 0.396 / 20.375 | +2.6% | +8.2% |
+| kernel-wasmgc | -Oz | 4,344 / 29.1 / 0.440 / 20.943 | 4,315 / 31.2 / 0.520 / 23.042 | 4,180 / 52.2 / 0.427 / 21.658 | +10.0% | +6.4% |
+
+### W21 extended 6-process `-O2` V8 ablation & reverted `i32.or` experiment
+
+Because single-process 14-batch timings exhibit noticeable V8 tier-up and OS scheduling variance, W21 evaluated `-O2` changes using 6 fresh Node processes × 24 warm-up + 24 timed batches per workload (rotating starting variant per process, taking the median across processes):
+
+- **Reverted experiment (`i32.or` trap-guard merging at `-O2`)**: Folding `c1; if (result i32) [1] else [c2] end; if [unreachable] end` into `c1; c2; i32.or; if [unreachable] end` saved ~1.7 KB on `cutoff` and `MoonJLS`, but regressed V8 hot execution on `moonflac` (`+14.53%` vs Batch 1 / `+6.09%` vs W20, `2.049 → 2.174 ms`), `moon-cel-gc` (`+3.64%` vs Batch 1), and `mooncalc` (`+3.37%` vs W20, `2.224 → 2.299 ms`). Reverted and replaced with **split short-circuit trap guards** (`c1; if [unreachable] end; c2; if [unreachable] end`), preserving short-circuiting and TurboFan compare-branch fusion.
+- **Final W21 `-O2` 6-process extended V8 comparison** (all 7 workloads within `[-5.44%, +0.99%]` of W20):
+
+| Workload | W20 ms | Final W21 ms | v133 ms | W21 vs W20 | W21 vs v133 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| moon-cel-gc | 2.212 | 2.214 | 2.207 | +0.09% | +0.33% |
+| moon-cel-linear | 6.815 | 6.860 | 6.745 | +0.66% | +1.70% |
+| mooncalc | 1.520 | 1.535 | 1.496 | +0.99% | +2.60% |
+| a3dfm | 1.361 | 1.287 | 1.266 | -5.44% | +1.62% |
+| moonflac | 1.805 | 1.809 | 1.673 | +0.21% | +8.11% |
+| kernel-wasm | 4.608 | 4.598 | 4.558 | -0.24% | +0.88% |
+| kernel-wasmgc | 23.244 | 22.897 | 22.518 | -1.49% | +1.68% |
+
+## W20 历史基线（2026-12-17，对应已发布 `0.11.0`）
 
 W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档总耗时均低于 Binaryen v133：
 

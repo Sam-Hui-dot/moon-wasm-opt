@@ -164,20 +164,25 @@ fn prop_copies_seq(
   aliases~ : Map[UInt32, UInt32] = Map([]),
   consts~ : Map[UInt32, Instr] = Map([]),
   descend~ : Bool = false,
+  write_log~ : Array[UInt32] = [],
 ) -> Array[Instr] {
   // A block and both arms have one entry. Never carry facts across a
   // backedge, exception handler or join. Bound the cost of copying state.
   fn child(body : Array[Instr]) -> Array[Instr] {
-    if descend && !body.is_empty() && aliases.length() + consts.length() <= 16 {
+    if descend &&
+      !body.is_empty() &&
+      (!aliases.is_empty() || !consts.is_empty()) &&
+      aliases.length() + consts.length() <= 16 {
       prop_copies_seq(
         body,
         local_types,
-        aliases=aliases.copy(),
-        consts=consts.copy(),
+        aliases=if aliases.is_empty() { Map([]) } else { aliases.copy() },
+        consts=if consts.is_empty() { Map([]) } else { consts.copy() },
         descend~,
+        write_log~,
       )
     } else {
-      prop_copies_seq(body, local_types, descend~)
+      prop_copies_seq(body, local_types, descend~, write_log~)
     }
   }
 
@@ -195,6 +200,26 @@ fn prop_copies_seq(
     }
     for k in to_drop {
       aliases.remove(k)
+    }
+  }
+
+  fn invalidate_written(seq : Array[Instr]) -> Unit {
+    if aliases.is_empty() && consts.is_empty() {
+      return
+    }
+    for ins in seq {
+      match ins {
+        LocalSet(l) | LocalTee(l) => {
+          invalidate(l)
+          write_log.push(l)
+        }
+        Block(_, b) | Loop(_, b) | TryTable(_, _, b) => invalidate_written(b)
+        If(_, t, e) => {
+          invalidate_written(t)
+          invalidate_written(e)
+        }
+        _ => ()
+      }
     }
   }
 
@@ -232,25 +257,59 @@ fn prop_copies_seq(
   for raw_ins in instrs {
     match raw_ins {
       Block(bt, b) => {
+        let mark = write_log.length()
         let nb = child(b)
-        clear_state()
+        if descend {
+          if !aliases.is_empty() || !consts.is_empty() {
+            for k in mark..<write_log.length() {
+              invalidate(write_log[k])
+            }
+          }
+        } else {
+          clear_state()
+        }
         if !physical_equal(nb, b) {
           changed = true
         }
         out.push(Block(bt, nb))
       }
-      Loop(bt, b) => {
-        clear_state()
-        let nb = prop_copies_seq(b, local_types, descend~)
-        if !physical_equal(nb, b) {
-          changed = true
+      Loop(bt, b) =>
+        if descend {
+          if !aliases.is_empty() || !consts.is_empty() {
+            invalidate_written(b)
+            let nb = child(b)
+            if !physical_equal(nb, b) {
+              changed = true
+            }
+            out.push(Loop(bt, nb))
+          } else {
+            let nb = prop_copies_seq(b, local_types, descend~, write_log~)
+            if !physical_equal(nb, b) {
+              changed = true
+            }
+            out.push(Loop(bt, nb))
+          }
+        } else {
+          clear_state()
+          let nb = prop_copies_seq(b, local_types, descend~, write_log~)
+          if !physical_equal(nb, b) {
+            changed = true
+          }
+          out.push(Loop(bt, nb))
         }
-        out.push(Loop(bt, nb))
-      }
       If(bt, t, e) => {
+        let mark = write_log.length()
         let nt = child(t)
         let ne = child(e)
-        clear_state()
+        if descend {
+          if !aliases.is_empty() || !consts.is_empty() {
+            for k in mark..<write_log.length() {
+              invalidate(write_log[k])
+            }
+          }
+        } else {
+          clear_state()
+        }
         if !physical_equal(nt, t) || !physical_equal(ne, e) {
           changed = true
         }
@@ -258,7 +317,7 @@ fn prop_copies_seq(
       }
       TryTable(bt, cs, b) => {
         clear_state()
-        let nb = prop_copies_seq(b, local_types, descend~)
+        let nb = prop_copies_seq(b, local_types, descend~, write_log~)
         if !physical_equal(nb, b) {
           changed = true
         }
@@ -288,6 +347,9 @@ fn prop_copies_seq(
           }
         }
       LocalSet(dst) | LocalTee(dst) => {
+        if descend {
+          write_log.push(dst)
+        }
         let prev = if out.is_empty() {
           None
         } else {
@@ -315,17 +377,7 @@ fn prop_copies_seq(
         }
         out.push(raw_ins)
       }
-      Br(_)
-      | BrIf(_)
-      | BrTable(_, _)
-      | BrOnNull(_)
-      | BrOnNonNull(_)
-      | BrOnCast(_, _, _, _)
-      | BrOnCastFail(_, _, _, _)
-      | Return
-      | Unreachable
-      | Throw(_)
-      | ThrowRef => {
+      Br(_) | BrTable(_, _) | Return | Unreachable | Throw(_) | ThrowRef => {
         clear_state()
         out.push(raw_ins)
       }
@@ -615,11 +667,19 @@ fn has_local_write(seq : Array[Instr]) -> Bool {
 }
 
 ///|
-fn pass_local_dse_dirty(
+fn pass_local_dse_fast_dirty(
   mod : WasmModule,
   dirty : Array[Bool]?,
 ) -> (WasmModule, Array[Bool]) {
   local_dse_impl(mod, dirty, false)
+}
+
+///|
+fn pass_local_dse_dirty(
+  mod : WasmModule,
+  dirty : Array[Bool]?,
+) -> (WasmModule, Array[Bool]) {
+  local_dse_impl(mod, dirty, true)
 }
 
 ///|

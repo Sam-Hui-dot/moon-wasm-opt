@@ -320,3 +320,215 @@ pub fn pass_write_only_globals(mod : WasmModule) -> WasmModule {
     { ..mod, codes: new_codes, }
   }
 }
+
+///|
+fn count_global_refs_in_instrs(
+  instrs : Array[Instr],
+  counts : FixedArray[Int32],
+  imp_globals : UInt32,
+) -> Unit {
+  for ins in instrs {
+    match ins {
+      GlobalGet(g) | GlobalSet(g) =>
+        if g >= imp_globals {
+          let i = (g - imp_globals).reinterpret_as_int()
+          if i >= 0 && i < counts.length() {
+            counts[i] += 1
+          }
+        }
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        count_global_refs_in_instrs(b, counts, imp_globals)
+      If(_, t, e) => {
+        count_global_refs_in_instrs(t, counts, imp_globals)
+        count_global_refs_in_instrs(e, counts, imp_globals)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+fn collect_def_global_deps(
+  instrs : Array[Instr],
+  imp_globals : UInt32,
+  limit : Int32,
+  deps : Set[Int32],
+) -> Unit {
+  for ins in instrs {
+    match ins {
+      GlobalGet(g) if g >= imp_globals => {
+        let j = (g - imp_globals).reinterpret_as_int()
+        if j >= 0 && j < limit {
+          deps.insert(j)
+        }
+      }
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        collect_def_global_deps(b, imp_globals, limit, deps)
+      If(_, t, e) => {
+        collect_def_global_deps(t, imp_globals, limit, deps)
+        collect_def_global_deps(e, imp_globals, limit, deps)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Reorder module-defined globals by access frequency (respecting initializer dependencies)
+/// so hot globals occupy shorter ULEB128 index slots (< 128).
+fn pass_pack_global_indices(
+  mod : WasmModule,
+  allow_metadata : Bool,
+) -> WasmModule {
+  let n = mod.globals.length()
+  if n < 2 || !can_renumber(mod, allow_metadata) {
+    return mod
+  }
+  let imp_globals = mod.imported_global_count()
+  let total = imp_globals + n.reinterpret_as_uint()
+  // Only beneficial when defined globals straddle a ULEB128 width boundary (128 or 16384).
+  if uleb128_u32_len(imp_globals) == uleb128_u32_len(total - 1U) {
+    return mod
+  }
+  let scores = FixedArray::make(n, 0)
+  for fb in mod.codes {
+    count_global_refs_in_instrs(fb.body, scores, imp_globals)
+  }
+  for gd in mod.globals {
+    count_global_refs_in_instrs(gd.init, scores, imp_globals)
+  }
+  for tt in mod.tables {
+    if tt.init_expr is Some(ex) {
+      count_global_refs_in_instrs(ex, scores, imp_globals)
+    }
+  }
+  for el in mod.elements {
+    if el.offset is Some(ex) {
+      count_global_refs_in_instrs(ex, scores, imp_globals)
+    }
+    for ex in el.init_exprs {
+      count_global_refs_in_instrs(ex, scores, imp_globals)
+    }
+  }
+  for ds in mod.datas {
+    if ds.offset is Some(ex) {
+      count_global_refs_in_instrs(ex, scores, imp_globals)
+    }
+  }
+
+  let deps = mod.globals.mapi((i, gd) => {
+    let refs : Set[Int32] = Set([])
+    collect_def_global_deps(gd.init, imp_globals, i, refs)
+    let sorted = refs.to_array()
+    sorted.sort()
+    sorted
+  })
+  let seeds = Array::makei(n, i => i)
+  seeds.sort_by((a, b) => {
+    let cmp = scores[b].compare(scores[a])
+    if cmp == 0 {
+      a.compare(b)
+    } else {
+      cmp
+    }
+  })
+  let seen = Array::make(n, false)
+  let order : Array[Int32] = Array(capacity=n)
+  let pending : Array[(Int32, Bool)] = []
+  for seed in seeds {
+    if seen[seed] {
+      continue
+    }
+    pending.push((seed, false))
+    while pending.pop() is Some((i, leaving)) {
+      if leaving {
+        order.push(i)
+      } else if !seen[i] {
+        seen[i] = true
+        pending.push((i, true))
+        for j = deps[i].length() - 1; j >= 0; j = j - 1 {
+          if !seen[deps[i][j]] {
+            pending.push((deps[i][j], false))
+          }
+        }
+      }
+    }
+  }
+
+  // Predict ULEB128 byte delta before rebuilding any arrays
+  let mut delta = 0
+  let mut any_moved = false
+  for new_pos, old_i in order {
+    if new_pos != old_i {
+      any_moved = true
+    }
+    let old_w = uleb128_u32_len(imp_globals + old_i.reinterpret_as_uint())
+    let new_w = uleb128_u32_len(imp_globals + new_pos.reinterpret_as_uint())
+    if old_w != new_w {
+      delta += scores[old_i] * (new_w - old_w)
+    }
+  }
+  if !any_moved || delta >= 0 {
+    return mod
+  }
+
+  let global_map : Map[UInt32, UInt32] = Map([])
+  for new_pos, old_i in order {
+    if new_pos != old_i {
+      global_map[imp_globals + old_i.reinterpret_as_uint()] = imp_globals +
+        new_pos.reinterpret_as_uint()
+    }
+  }
+  let empty_map : Map[UInt32, UInt32] = Map([])
+  let new_globals = order.map(old_i => {
+    let gd = mod.globals[old_i]
+    {
+      global_type: gd.global_type,
+      init: remap_instrs(gd.init, empty_map, global_map, empty_map),
+    }
+  })
+  let new_codes = mod.codes.map(fb => {
+    let nb = remap_instrs(fb.body, empty_map, global_map, empty_map)
+    if nb == fb.body {
+      fb
+    } else {
+      { ..fb, body: nb, }
+    }
+  })
+  let new_exports = mod.exports.map(exp => {
+    match exp.kind {
+      Global => { ..exp, idx: global_map.get(exp.idx).unwrap_or(exp.idx), }
+      _ => exp
+    }
+  })
+  let new_tables = mod.tables.map(tt => {
+    ..tt,
+    init_expr: tt.init_expr.map(ex => {
+      remap_instrs(ex, empty_map, global_map, empty_map)
+    }),
+  })
+  let new_elements = mod.elements.map(el => {
+    ..el,
+    offset: el.offset.map(ex => {
+      remap_instrs(ex, empty_map, global_map, empty_map)
+    }),
+    init_exprs: el.init_exprs.map(ex => {
+      remap_instrs(ex, empty_map, global_map, empty_map)
+    }),
+  })
+  let new_datas = mod.datas.map(ds => {
+    ..ds,
+    offset: ds.offset.map(ex => {
+      remap_instrs(ex, empty_map, global_map, empty_map)
+    }),
+  })
+  {
+    ..mod,
+    globals: new_globals,
+    codes: new_codes,
+    exports: new_exports,
+    tables: new_tables,
+    elements: new_elements,
+    datas: new_datas,
+  }
+}

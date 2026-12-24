@@ -236,51 +236,243 @@ fn invalidate_cse_effects(
 }
 
 ///|
+fn cse_struct_field_valtype(
+  flat_types : Array[SubType],
+  tid : UInt32,
+  fid : UInt32,
+) -> ValType? {
+  let ti = tid.reinterpret_as_int()
+  let fi = fid.reinterpret_as_int()
+  if ti >= 0 && ti < flat_types.length() {
+    match flat_types[ti].comp {
+      Struct(fs) if fi >= 0 && fi < fs.length() =>
+        match fs[fi].storage {
+          Val(vt) => Some(vt)
+          _ => None
+        }
+      _ => None
+    }
+  } else {
+    None
+  }
+}
+
+///|
+fn collect_cse_region_effects(
+  instrs : Array[Instr],
+  write_log : Array[UInt32],
+  gens : FixedArray[Int32],
+) -> Unit {
+  for ins in instrs {
+    match ins {
+      LocalSet(l) | LocalTee(l) => write_log.push(l)
+      GlobalSet(_) => gens[1] += 1
+      MemOp(op, _) if is_mem_store_op(op) => gens[0] += 1
+      MemoryGrow(_) | MemoryCopy(_, _) | MemoryFill(_) | MemoryInit(_, _) =>
+        gens[0] += 1
+      StructSet(_, _)
+      | ArraySet(_)
+      | ArrayFill(_)
+      | ArrayCopy(_, _)
+      | ArrayInitData(_, _)
+      | ArrayInitElem(_, _) => gens[2] += 1
+      Call(_)
+      | CallIndirect(_, _)
+      | CallRef(_)
+      | ReturnCall(_)
+      | ReturnCallIndirect(_, _)
+      | ReturnCallRef(_)
+      | Throw(_)
+      | ThrowRef => {
+        gens[0] += 1
+        gens[1] += 1
+        gens[2] += 1
+      }
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        collect_cse_region_effects(b, write_log, gens)
+      If(_, t, e) => {
+        collect_cse_region_effects(t, write_log, gens)
+        collect_cse_region_effects(e, write_log, gens)
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+fn invalidate_cse_span(
+  avail : Map[CseExprKey, AvailExpr],
+  write_log : Array[UInt32],
+  mark : Int32,
+  kill_mem : Bool,
+  kill_mut_global : Bool,
+  kill_mut_heap : Bool,
+) -> Unit {
+  if avail.is_empty() {
+    return
+  }
+  if kill_mem || kill_mut_global || kill_mut_heap {
+    invalidate_cse_effects(avail, kill_mem, kill_mut_global, kill_mut_heap)
+  }
+  if avail.is_empty() || mark >= write_log.length() {
+    return
+  }
+  for k in mark..<write_log.length() {
+    invalidate_cse_local(avail, write_log[k])
+    if avail.is_empty() {
+      return
+    }
+  }
+}
+
+///|
 fn local_cse_seq(
   instrs : Array[Instr],
   mut_globals : Set[UInt32],
   flat_types : Array[SubType],
+  local_types : Array[ValType],
+  avail~ : Map[CseExprKey, AvailExpr] = Map([]),
+  write_log~ : Array[UInt32] = [],
+  gens~ : FixedArray[Int32] = FixedArray::make(3, 0),
 ) -> Array[Instr] {
   let out : Array[Instr] = Array(capacity=instrs.length())
-  let avail : Map[CseExprKey, AvailExpr] = Map([])
   let mut changed = false
+
+  fn child_avail() -> Map[CseExprKey, AvailExpr] {
+    if !avail.is_empty() && avail.length() <= 32 {
+      avail.copy()
+    } else {
+      Map([])
+    }
+  }
 
   for raw_ins in instrs {
     match raw_ins {
       Block(bt, b) => {
-        let nb = local_cse_seq(b, mut_globals, flat_types)
+        let mark = write_log.length()
+        let g0 = gens[0]
+        let g1 = gens[1]
+        let g2 = gens[2]
+        let nb = local_cse_seq(
+          b,
+          mut_globals,
+          flat_types,
+          local_types,
+          avail=child_avail(),
+          write_log~,
+          gens~,
+        )
         if !physical_equal(nb, b) {
           changed = true
         }
         out.push(Block(bt, nb))
-        avail.clear()
+        invalidate_cse_span(
+          avail,
+          write_log,
+          mark,
+          gens[0] != g0,
+          gens[1] != g1,
+          gens[2] != g2,
+        )
       }
-      Loop(bt, b) => {
-        let nb = local_cse_seq(b, mut_globals, flat_types)
-        if !physical_equal(nb, b) {
-          changed = true
+      Loop(bt, b) =>
+        if !avail.is_empty() {
+          let mark = write_log.length()
+          let g0 = gens[0]
+          let g1 = gens[1]
+          let g2 = gens[2]
+          collect_cse_region_effects(b, write_log, gens)
+          invalidate_cse_span(
+            avail,
+            write_log,
+            mark,
+            gens[0] != g0,
+            gens[1] != g1,
+            gens[2] != g2,
+          )
+          let nb = local_cse_seq(
+            b,
+            mut_globals,
+            flat_types,
+            local_types,
+            avail=child_avail(),
+            write_log~,
+            gens~,
+          )
+          if !physical_equal(nb, b) {
+            changed = true
+          }
+          out.push(Loop(bt, nb))
+        } else {
+          let nb = local_cse_seq(
+            b,
+            mut_globals,
+            flat_types,
+            local_types,
+            write_log~,
+            gens~,
+          )
+          if !physical_equal(nb, b) {
+            changed = true
+          }
+          out.push(Loop(bt, nb))
         }
-        out.push(Loop(bt, nb))
-        avail.clear()
-      }
       If(bt, t, e) => {
-        let nt = local_cse_seq(t, mut_globals, flat_types)
-        let ne = local_cse_seq(e, mut_globals, flat_types)
+        let mark = write_log.length()
+        let g0 = gens[0]
+        let g1 = gens[1]
+        let g2 = gens[2]
+        let nt = local_cse_seq(
+          t,
+          mut_globals,
+          flat_types,
+          local_types,
+          avail=child_avail(),
+          write_log~,
+          gens~,
+        )
+        let ne = local_cse_seq(
+          e,
+          mut_globals,
+          flat_types,
+          local_types,
+          avail=child_avail(),
+          write_log~,
+          gens~,
+        )
         if !physical_equal(nt, t) || !physical_equal(ne, e) {
           changed = true
         }
         out.push(If(bt, nt, ne))
-        avail.clear()
+        invalidate_cse_span(
+          avail,
+          write_log,
+          mark,
+          gens[0] != g0,
+          gens[1] != g1,
+          gens[2] != g2,
+        )
       }
       TryTable(bt, cs, b) => {
-        let nb = local_cse_seq(b, mut_globals, flat_types)
+        let nb = local_cse_seq(
+          b,
+          mut_globals,
+          flat_types,
+          local_types,
+          write_log~,
+          gens~,
+        )
         if !physical_equal(nb, b) {
           changed = true
         }
         out.push(TryTable(bt, cs, nb))
         avail.clear()
+        gens[0] += 1
+        gens[1] += 1
+        gens[2] += 1
       }
       LocalSet(dst) | LocalTee(dst) => {
+        write_log.push(dst)
         // Before invalidating `dst`, check if the preceding 3 or 2 instructions form a cacheable pure expression
         let n = out.length()
         let mut recorded : (CseExprKey, AvailExpr)? = None
@@ -312,19 +504,30 @@ fn local_cse_seq(
             match_cse_expr2(out[n - 2], out[n - 1], mut_globals, flat_types) {
             Some((k, dl1, rmem, rmg, rmh)) =>
               if dl1 != dst.reinterpret_as_int() {
-                recorded = Some(
-                  (
-                    k,
-                    {
-                      local_idx: dst,
-                      dep_local1: dl1,
-                      dep_local2: -1,
-                      reads_mem: rmem,
-                      reads_mut_global: rmg,
-                      reads_mut_heap: rmh,
-                    },
-                  ),
-                )
+                let type_ok = match out[n - 1] {
+                  StructGet(tid, fid) =>
+                    match cse_struct_field_valtype(flat_types, tid, fid) {
+                      Some(ft) =>
+                        local_types.get(dst.reinterpret_as_int()) == Some(ft)
+                      None => false
+                    }
+                  _ => true
+                }
+                if type_ok {
+                  recorded = Some(
+                    (
+                      k,
+                      {
+                        local_idx: dst,
+                        dep_local1: dl1,
+                        dep_local2: -1,
+                        reads_mem: rmem,
+                        reads_mut_global: rmg,
+                        reads_mut_heap: rmh,
+                      },
+                    ),
+                  )
+                }
               }
             None => ()
           }
@@ -339,6 +542,33 @@ fn local_cse_seq(
       _ => {
         out.push(raw_ins)
         if avail.is_empty() {
+          match raw_ins {
+            Call(_)
+            | CallIndirect(_, _)
+            | CallRef(_)
+            | ReturnCall(_)
+            | ReturnCallIndirect(_, _)
+            | ReturnCallRef(_)
+            | Throw(_)
+            | ThrowRef => {
+              gens[0] += 1
+              gens[1] += 1
+              gens[2] += 1
+            }
+            GlobalSet(_) => gens[1] += 1
+            MemOp(op, _) if is_mem_store_op(op) => gens[0] += 1
+            MemoryGrow(_)
+            | MemoryCopy(_, _)
+            | MemoryFill(_)
+            | MemoryInit(_, _) => gens[0] += 1
+            StructSet(_, _)
+            | ArraySet(_)
+            | ArrayFill(_)
+            | ArrayCopy(_, _)
+            | ArrayInitData(_, _)
+            | ArrayInitElem(_, _) => gens[2] += 1
+            _ => ()
+          }
           continue
         }
         // Check if the newly completed 3- or 2-instruction suffix matches an already-available local
@@ -387,30 +617,43 @@ fn local_cse_seq(
             | CallRef(_)
             | ReturnCall(_)
             | ReturnCallIndirect(_, _)
-            | ReturnCallRef(_) =>
+            | ReturnCallRef(_) => {
+              gens[0] += 1
+              gens[1] += 1
+              gens[2] += 1
               invalidate_cse_effects(avail, true, true, true)
-            GlobalSet(_) => invalidate_cse_effects(avail, false, true, false)
-            MemOp(op, _) if is_mem_store_op(op) =>
+            }
+            GlobalSet(_) => {
+              gens[1] += 1
+              invalidate_cse_effects(avail, false, true, false)
+            }
+            MemOp(op, _) if is_mem_store_op(op) => {
+              gens[0] += 1
               invalidate_cse_effects(avail, true, false, false)
+            }
             MemoryGrow(_)
             | MemoryCopy(_, _)
             | MemoryFill(_)
-            | MemoryInit(_, _) =>
+            | MemoryInit(_, _) => {
+              gens[0] += 1
               invalidate_cse_effects(avail, true, false, false)
+            }
             StructSet(_, _)
             | ArraySet(_)
             | ArrayFill(_)
             | ArrayCopy(_, _)
             | ArrayInitData(_, _)
-            | ArrayInitElem(_, _) =>
+            | ArrayInitElem(_, _) => {
+              gens[2] += 1
               invalidate_cse_effects(avail, false, false, true)
-            Br(_)
-            | BrIf(_)
-            | BrTable(_, _)
-            | Return
-            | Unreachable
-            | Throw(_)
-            | ThrowRef => avail.clear()
+            }
+            Throw(_) | ThrowRef => {
+              gens[0] += 1
+              gens[1] += 1
+              gens[2] += 1
+              avail.clear()
+            }
+            Br(_) | BrTable(_, _) | Return | Unreachable => avail.clear()
             _ => ()
           }
         }
@@ -469,7 +712,11 @@ fn pass_local_cse_dirty(
       None => true
     }
     if run {
-      let nb = local_cse_seq(fb.body, mut_globals, flat_types)
+      let local_types = match build_func_local_types(mod, i, flat_types) {
+        Some((_, lts)) => lts
+        None => []
+      }
+      let nb = local_cse_seq(fb.body, mut_globals, flat_types, local_types)
       if !physical_equal(nb, fb.body) && nb != fb.body {
         any = true
         out_changed[i] = true

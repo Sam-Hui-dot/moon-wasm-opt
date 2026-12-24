@@ -476,25 +476,18 @@ fn hoist_repeated_exprs_seq(
                 Struct(fs) if fi >= 0 && fi < fs.length() && !fs[fi].mutable =>
                   match fs[fi].storage {
                     Val(vt) => {
-                      // Must be defaultable (not non-null Ref) to declare as a Wasm local
-                      let defaultable = match vt {
-                        Ref(_) => false
-                        _ => true
-                      }
-                      if defaultable {
-                        let sz = 1 +
-                          uleb32_len(l) +
-                          2 +
-                          uleb32_len(tid) +
-                          uleb32_len(fid)
-                        let key = Field(b'\x02', tid, fid, Local(l))
-                        match occs.get(key) {
-                          Some((_, _, _, arr)) =>
-                            if arr.is_empty() || s >= arr[arr.length() - 1] + 2 {
-                              arr.push(s)
-                            }
-                          None => occs[key] = (vt, 2, sz, [s])
-                        }
+                      let sz = 1 +
+                        uleb32_len(l) +
+                        2 +
+                        uleb32_len(tid) +
+                        uleb32_len(fid)
+                      let key = Field(b'\x02', tid, fid, Local(l))
+                      match occs.get(key) {
+                        Some((_, _, _, arr)) =>
+                          if arr.is_empty() || s >= arr[arr.length() - 1] + 2 {
+                            arr.push(s)
+                          }
+                        None => occs[key] = (vt, 2, sz, [s])
                       }
                     }
                     _ => ()
@@ -550,8 +543,13 @@ fn hoist_repeated_exprs_seq(
         if cnt < 2 {
           continue
         }
-        // Check net byte savings: (cnt - 1) * (sz - 2) - 2 (LocalTee) - 2 (local decl worst-case) >= 2
-        let net_saved = (cnt - 1) * (sz - 2) - 4
+        // Check net byte savings: (cnt - 1) * (sz - 2) - 2 (LocalTee) - decl_cost >= 2
+        let decl_cost = match vt {
+          Ref(_) | RefNull(_) => 5
+          _ => 2
+        }
+        let overhead = 2 + decl_cost
+        let net_saved = (cnt - 1) * (sz - 2) - overhead
         if net_saved < 2 {
           continue
         }
@@ -572,7 +570,7 @@ fn hoist_repeated_exprs_seq(
           }
         }
         let vcnt = valid_pos.length()
-        if vcnt < 2 || (vcnt - 1) * (sz - 2) - 4 < 2 {
+        if vcnt < 2 || (vcnt - 1) * (sz - 2) - overhead < 2 {
           continue
         }
         let slots = match claimed {

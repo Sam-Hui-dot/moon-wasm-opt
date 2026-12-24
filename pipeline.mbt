@@ -645,7 +645,12 @@ pub fn optimize_bytes(
       }
     }
     if config.enable_liveness {
-      if run_dirty_pass("local-dse", round, 6, pass_local_dse_dirty) {
+      let dse_pass = if config.level == O1 {
+        pass_local_dse_fast_dirty
+      } else {
+        pass_local_dse_dirty
+      }
+      if run_dirty_pass("local-dse", round, 6, dse_pass) {
         any_change = true
         if config.enable_peephole {
           ignore(
@@ -821,6 +826,12 @@ pub fn optimize_bytes(
     if prefer_speed {
       replace_structs()
     }
+  } else if prefer_speed && config.enable_inline && config.enable_module_dce {
+    ignore(
+      run_module_pass("inline-signatures", rounds_run, General, m => {
+        pass_inline_gc_signatures(m, config)
+      }),
+    )
   }
 
   // Post-convergence outlining & similar-function merging (never interferes with inline/ICF convergence)
@@ -905,7 +916,11 @@ pub fn optimize_bytes(
   if compact && config.enable_liveness && config.enable_locals {
     ignore(
       run_module_pass("forward-operands", rounds_run, General, m => {
-        pass_forward_operands(m, structured=prefer_speed)
+        pass_forward_operands(
+          m,
+          structured=prefer_speed,
+          arithmetic=prefer_speed,
+        )
       }),
     )
   }
@@ -951,6 +966,9 @@ pub fn optimize_bytes(
     }
     keep_smaller("pack-func-indices", m => {
       pack_func_indices(m, config.level == O1)
+    })
+    keep_smaller("pack-global-indices", m => {
+      pass_pack_global_indices(m, config.level == O1)
     })
   }
   if is_gc && (config.level == O1 || prefer_speed || config.enable_outline) {

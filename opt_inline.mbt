@@ -305,12 +305,7 @@ fn pass_inline_with_budget(
     }
     // Shared callees with locals cannot use the multi-call path.
     let is_single_internal = calls == 1 && !retained.contains(fidx)
-    if (private_only && retained.contains(fidx)) ||
-      (
-        !prefer_speed &&
-        !is_single_internal &&
-        (params.length() > 4 || fb.locals.any(g => g.count != 0U))
-      ) {
+    if private_only && retained.contains(fidx) {
       return
     }
     if body_has_forbidden_inline_ops(fb.body, fidx) {
@@ -325,7 +320,39 @@ fn pass_inline_with_budget(
     }
 
     let icnt = count_instrs(fb.body)
+    let needs_wrap = body_has_return(fb.body) ||
+      instrs_branch_to_depth(fb.body, 0U) ||
+      (fb.body.last() is Some(last) && is_unconditional_terminator(last))
+    let nlocals = params.length() + non_param_locals.length()
+    let reads = FixedArray::make(nlocals, 0)
+    let writes = FixedArray::make(nlocals, 0)
+    count_local_rw_v2(fb.body, reads, writes)
+    let mut stack_prefix = -1
+    if (non_param_locals.is_empty() || private_only) &&
+      !needs_wrap &&
+      fb.body.length() >= params.length() {
+      stack_prefix = 0
+      for pi in 0..<params.length() {
+        let l = pi.reinterpret_as_uint()
+        if fb.body[pi] != LocalGet(l) || reads[pi] != 1 || writes[pi] != 0 {
+          break
+        }
+        stack_prefix += 1
+      }
+    }
+    let is_stack_thunk = non_param_locals.is_empty() &&
+      stack_prefix == params.length() &&
+      fb.body.length() - stack_prefix <= max_multi_instrs
+    if !prefer_speed &&
+      !is_single_internal &&
+      !is_stack_thunk &&
+      (params.length() > 4 || fb.locals.any(g => g.count != 0U)) {
+      return
+    }
+
     let eligible = if is_single_internal && icnt <= max_single_instrs {
+      true
+    } else if is_stack_thunk {
       true
     } else if non_param_locals.is_empty() &&
       params.length() <= 4 &&
@@ -343,9 +370,6 @@ fn pass_inline_with_budget(
       return
     }
 
-    let needs_wrap = body_has_return(fb.body) ||
-      instrs_branch_to_depth(fb.body, 0U) ||
-      (fb.body.last() is Some(last) && is_unconditional_terminator(last))
     let result_bt : BlockType = match results {
       [] => Empty
       [r] => Val(r)
@@ -372,23 +396,6 @@ fn pass_inline_with_budget(
       }
     } else {
       0
-    }
-    let nlocals = params.length() + non_param_locals.length()
-    let reads = FixedArray::make(nlocals, 0)
-    let writes = FixedArray::make(nlocals, 0)
-    count_local_rw_v2(fb.body, reads, writes)
-    let mut stack_prefix = -1
-    if (non_param_locals.is_empty() || private_only) &&
-      !needs_wrap &&
-      fb.body.length() >= params.length() {
-      stack_prefix = 0
-      for pi in 0..<params.length() {
-        let l = pi.reinterpret_as_uint()
-        if fb.body[pi] != LocalGet(l) || reads[pi] != 1 || writes[pi] != 0 {
-          break
-        }
-        stack_prefix += 1
-      }
     }
     candidates[fidx] = {
       params,
@@ -785,10 +792,15 @@ fn pass_inline_gc_signatures(
   } else {
     coalesced
   }
-  let cfg = if private_only && config.enable_simplify_cfg {
-    pass_simplify_cfg_dirty(folded, Some(dirty)).0
+  let gc_cleaned = if !after_outline && config.enable_wasmgc {
+    pass_wasmgc_opt_dirty(folded, Some(dirty)).0
   } else {
     folded
+  }
+  let cfg = if private_only && config.enable_simplify_cfg {
+    pass_simplify_cfg_dirty(gc_cleaned, Some(dirty)).0
+  } else {
+    gc_cleaned
   }
   let simplified = if config.enable_locals {
     pass_local_opt_dirty(cfg, Some(dirty)).0

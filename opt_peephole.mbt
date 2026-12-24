@@ -562,6 +562,14 @@ fn peephole_seq(
       other => other
     }
     out.push(raw_ins)
+    if raw_ins is LocalTee(x) {
+      let n = out.length()
+      if n >= 2 && (out[n - 2] == LocalGet(x) || out[n - 2] == LocalTee(x)) {
+        ignore(out.pop())
+        local_changed = true
+      }
+      continue
+    }
     // These suffixes cannot finish any rewrite in the window.
     if raw_ins
       is (I32Const(_)
@@ -570,7 +578,6 @@ fn peephole_seq(
       | F64Const(_)
       | GlobalGet(_)
       | GlobalSet(_)
-      | LocalTee(_)
       | Call(_)
       | MemOp(_, _)
       | StructGet(_, _)
@@ -584,6 +591,119 @@ fn peephole_seq(
     while reduced && !out.is_empty() {
       reduced = false
       let n = out.length()
+      // 7-instruction window: bit rotation idioms -> i32.rotl/rotr, i64.rotl/rotr
+      if n >= 7 {
+        match
+          (
+            out[n - 7],
+            out[n - 6],
+            out[n - 5],
+            out[n - 4],
+            out[n - 3],
+            out[n - 2],
+            out[n - 1],
+          ) {
+          (
+            LocalGet(x)
+            | LocalTee(x) as first,
+            I32Const(s1),
+            NumOp(op1),
+            LocalGet(y),
+            I32Const(s2),
+            NumOp(op2),
+            NumOp(comb),
+          ) if x == y && (comb == b'\x72' || comb == b'\x6A') => {
+            let k1 = s1 & 31
+            let k2 = s2 & 31
+            if k1 > 0 && k2 > 0 && k1 + k2 == 32 {
+              if op1 == b'\x74' && op2 == b'\x76' {
+                out.truncate(n - 7)
+                out.push(first)
+                out.push(I32Const(k1))
+                out.push(NumOp(b'\x77'))
+                local_changed = true
+                reduced = true
+                continue
+              } else if op1 == b'\x76' && op2 == b'\x74' {
+                out.truncate(n - 7)
+                out.push(first)
+                out.push(I32Const(k1))
+                out.push(NumOp(b'\x78'))
+                local_changed = true
+                reduced = true
+                continue
+              }
+            }
+          }
+          (
+            LocalGet(x)
+            | LocalTee(x) as first,
+            I64Const(s1),
+            NumOp(op1),
+            LocalGet(y),
+            I64Const(s2),
+            NumOp(op2),
+            NumOp(comb),
+          ) if x == y && (comb == b'\x84' || comb == b'\x7C') => {
+            let k1 = s1 & 63L
+            let k2 = s2 & 63L
+            if k1 > 0L && k2 > 0L && k1 + k2 == 64L {
+              if op1 == b'\x86' && op2 == b'\x88' {
+                out.truncate(n - 7)
+                out.push(first)
+                out.push(I64Const(k1))
+                out.push(NumOp(b'\x89'))
+                local_changed = true
+                reduced = true
+                continue
+              } else if op1 == b'\x88' && op2 == b'\x86' {
+                out.truncate(n - 7)
+                out.push(first)
+                out.push(I64Const(k1))
+                out.push(NumOp(b'\x8A'))
+                local_changed = true
+                reduced = true
+                continue
+              }
+            }
+          }
+          _ => ()
+        }
+      }
+      // Boolean select folding: [0, 1, cond..., select] -> [cond..., i32.eqz],
+      // [1, 0, bool_cond..., select] -> [bool_cond...]
+      if n >= 4 && out[n - 1] == Select {
+        let c_start = match context {
+          Some((mod, types)) => stack_value_start(out, n - 1, mod, types)
+          None => pure_stack_value_start(out, n - 1)
+        }
+        if c_start >= 2 {
+          match (out[c_start - 2], out[c_start - 1]) {
+            (I32Const(0), I32Const(1)) => {
+              for k in c_start..<(n - 1) {
+                out[k - 2] = out[k]
+              }
+              out.truncate(n - 3)
+              out.push(NumOp(b'\x45'))
+              local_changed = true
+              reduced = true
+              continue
+            }
+            (I32Const(1), I32Const(0)) if is_guaranteed_bool_producer(
+                out[n - 2],
+              ) => {
+              for k in c_start..<(n - 1) {
+                out[k - 2] = out[k]
+              }
+              out.truncate(n - 3)
+              local_changed = true
+              reduced = true
+              continue
+            }
+            _ => ()
+          }
+        }
+      }
       // 4-instruction window: [pure v1, pure v2, i32.const c, select] -> [v1 or v2]
       if n >= 4 {
         match (out[n - 4], out[n - 3], out[n - 2], out[n - 1]) {

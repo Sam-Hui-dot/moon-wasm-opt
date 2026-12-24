@@ -705,9 +705,101 @@ fn wasmgc_opt_seq(
         continue
       }
       let n = out.length()
-      // 3-instruction window: i32.const c; ref.i31; i31.get_s/u -> constant i32
+      // Dead StructGet* / ArrayLen followed by Drop:
+      // non-null receiver -> eliminate the load entirely; nullable -> RefAsNonNull + Drop
+      if n >= 2 &&
+        out[n - 1] == Drop &&
+        out[n - 2]
+        is (StructGet(_, _) | StructGetS(_, _) | StructGetU(_, _) | ArrayLen) {
+        let known_nn = if n >= 3 {
+          match
+            static_ref_of_instr(
+              out[n - 3],
+              local_types,
+              global_types,
+              flat_types,
+              mod,
+            ) {
+            Some((true, _)) => true
+            _ =>
+              match out[n - 3] {
+                LocalGet(x) => dyn_nonnull.contains(x)
+                _ => false
+              }
+          }
+        } else {
+          false
+        }
+        if known_nn {
+          ignore(out.pop())
+          ignore(out.pop())
+          if is_pure_single_push(out[out.length() - 1]) {
+            ignore(out.pop())
+          } else {
+            out.push(Drop)
+          }
+          reduced = true
+          continue
+        } else {
+          ignore(out.pop())
+          ignore(out.pop())
+          out.push(RefAsNonNull)
+          out.push(Drop)
+          reduced = true
+          continue
+        }
+      }
+      // Redundant RefAsNonNull before instructions that accept nullable refs and trap on null
+      if n >= 4 {
+        match (out[n - 4], out[n - 3], out[n - 2], out[n - 1]) {
+          (RefAsNonNull, a1, a2, ArraySet(_) as op) if is_pure_single_push(a1) &&
+            is_pure_single_push(a2) => {
+            out.truncate(n - 4)
+            out.push(a1)
+            out.push(a2)
+            out.push(op)
+            reduced = true
+            continue
+          }
+          (
+            RefAsNonNull,
+            LocalGet(l) as lg,
+            StructGet(_, _)
+            | StructGetS(_, _)
+            | StructGetU(_, _)
+            | ArrayLen as getter,
+            ArrayGet(_)
+            | ArrayGetS(_)
+            | ArrayGetU(_)
+            | StructSet(_, _) as op,
+          ) if local_types.get(l.reinterpret_as_int()) is Some(Ref(_)) => {
+            out.truncate(n - 4)
+            out.push(lg)
+            out.push(getter)
+            out.push(op)
+            reduced = true
+            continue
+          }
+          _ => ()
+        }
+      }
       if n >= 3 {
         match (out[n - 3], out[n - 2], out[n - 1]) {
+          (
+            RefAsNonNull,
+            arg,
+            ArrayGet(_)
+            | ArrayGetS(_)
+            | ArrayGetU(_)
+            | StructSet(_, _) as op,
+          ) if is_pure_single_push(arg) => {
+            out.truncate(n - 3)
+            out.push(arg)
+            out.push(op)
+            reduced = true
+            continue
+          }
+          // 3-instruction window: i32.const c; ref.i31; i31.get_s/u -> constant i32
           (I32Const(c), RefI31, I31GetS) => {
             ignore(out.pop())
             ignore(out.pop())
@@ -730,6 +822,19 @@ fn wasmgc_opt_seq(
 
       if n >= 2 {
         match (out[n - 2], out[n - 1]) {
+          (
+            RefAsNonNull,
+            StructGet(_, _)
+            | StructGetS(_, _)
+            | StructGetU(_, _)
+            | ArrayLen
+            | RefCast(_) as op,
+          ) => {
+            out.truncate(n - 2)
+            out.push(op)
+            reduced = true
+            continue
+          }
           // Devirtualize direct RefFunc + CallRef / ReturnCallRef
           (RefFunc(fidx), CallRef(_)) => {
             ignore(out.pop())
@@ -918,6 +1023,11 @@ fn has_ref_optimization_target(instrs : Array[Instr]) -> Bool {
         }
       ArrayLen if i > 0 =>
         if instrs[i - 1] is ArrayNewFixed(_, _) {
+          return true
+        }
+      Drop if i > 0 =>
+        if instrs[i - 1]
+          is (StructGet(_, _) | StructGetS(_, _) | StructGetU(_, _) | ArrayLen) {
           return true
         }
       Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>

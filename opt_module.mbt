@@ -284,6 +284,66 @@ fn is_declarative(elem : ElemSegment) -> Bool {
 }
 
 ///|
+fn instrs_use_memory(instrs : Array[Instr]) -> Bool {
+  for ins in instrs {
+    match ins {
+      MemOp(_, _)
+      | SimdMemOp(_, _)
+      | SimdMemLaneOp(_, _, _)
+      | MemorySize(_)
+      | MemoryGrow(_)
+      | MemoryCopy(_, _)
+      | MemoryFill(_)
+      | MemoryInit(_, _) => return true
+      Block(_, b) | Loop(_, b) | TryTable(_, _, b) =>
+        if instrs_use_memory(b) {
+          return true
+        }
+      If(_, t, e) =>
+        if instrs_use_memory(t) || instrs_use_memory(e) {
+          return true
+        }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+fn can_drop_unused_single_memory(
+  mod : WasmModule,
+  live_funcs : Map[UInt32, Bool],
+  imp_funcs : UInt32,
+) -> Bool {
+  if mod.memories.length() != 1 || mod.memories[0].min > 1UL {
+    return false
+  }
+  for imp in mod.imports {
+    if imp.desc is Mem(_) {
+      return false
+    }
+  }
+  for exp in mod.exports {
+    if exp.kind == Mem {
+      return false
+    }
+  }
+  for ds in mod.datas {
+    // Active data segments write to linear memory at instantiation
+    if ds.offset is Some(_) {
+      return false
+    }
+  }
+  for i, fb in mod.codes {
+    let f = imp_funcs + i.reinterpret_as_uint()
+    if live_funcs.contains(f) && instrs_use_memory(fb.body) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Pass 5: Whole-module call-graph reachability GC eliminating dead functions, dead globals, and unused type groups.
 pub fn pass_module_dce(mod : WasmModule) -> WasmModule {
   eliminate_dead_definitions(mod)
@@ -478,8 +538,10 @@ fn eliminate_dead_definitions(
     }
   }
 
+  let drop_memory = can_drop_unused_single_memory(mod, live_funcs, imp_funcs)
   // Early exit if nothing can be removed
-  if live_funcs.length() == imp_funcs.reinterpret_as_int() + mod.codes.length() &&
+  if !drop_memory &&
+    live_funcs.length() == imp_funcs.reinterpret_as_int() + mod.codes.length() &&
     live_globals.length() ==
     imp_globals.reinterpret_as_int() + mod.globals.length() &&
     live_groups.length() == mod.type_groups.length() {
@@ -737,7 +799,11 @@ fn eliminate_dead_definitions(
     imports: new_imports,
     func_types: new_func_types,
     tables: new_tables,
-    memories: mod.memories,
+    memories: if drop_memory {
+      []
+    } else {
+      mod.memories
+    },
     tags: new_tags,
     globals: new_globals,
     exports: new_exports,

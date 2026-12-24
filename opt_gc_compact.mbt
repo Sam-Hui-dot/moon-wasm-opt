@@ -153,7 +153,9 @@ fn compact_if(
   }
   let t = yes[yes.length() - 1]
   let e = no[no.length() - 1]
-  if (t == e || is_unconditional_terminator(t) || e is Br(_)) &&
+  if (
+      t == e || is_unconditional_terminator(t) || is_unconditional_terminator(e)
+    ) &&
     !instrs_branch_to_depth(yes, 0U) &&
     !instrs_branch_to_depth(no, 0U) {
     // A bare branch from a parameterless arm cannot carry values.
@@ -166,6 +168,8 @@ fn compact_if(
       if out.last() is Some(NumOp(op)) && invert_int_cmp(op) is Some(inv) {
         ignore(out.pop())
         out.push(NumOp(inv))
+      } else if out.last() == Some(NumOp(b'\x45')) {
+        ignore(out.pop())
       } else {
         out.push(NumOp(b'\x45'))
       }
@@ -177,6 +181,27 @@ fn compact_if(
       out.push(If(Empty, yes, []))
       out.append(dec_branch_depths(no, 1U))
       return
+    }
+    if is_unconditional_terminator(e) {
+      if out.last() is Some(NumOp(op)) && invert_int_cmp(op) is Some(inv) {
+        ignore(out.pop())
+        out.push(NumOp(inv))
+        out.push(If(Empty, no, []))
+        out.append(dec_branch_depths(yes, 1U))
+        return
+      }
+      if out.last() == Some(NumOp(b'\x45')) {
+        ignore(out.pop())
+        out.push(If(Empty, no, []))
+        out.append(dec_branch_depths(yes, 1U))
+        return
+      }
+      if bt is Val(Ref(_) | RefNull(_)) {
+        out.push(NumOp(b'\x45'))
+        out.push(If(Empty, no, []))
+        out.append(dec_branch_depths(yes, 1U))
+        return
+      }
     }
     if t == e {
       let input = match t {
@@ -253,7 +278,21 @@ fn pass_gc_compact(mod : WasmModule, predicates~ : Bool = false) -> WasmModule {
             if !(predicates &&
               bt == Val(I32) &&
               combine_predicates(out, yes, no, locals)) {
-              compact_if(out, bt, yes, no, mod, types, locals)
+              // Split short-circuit trap guard without i32.or:
+              // `c1; if (result i32) [1] else [c2] end; if [unreachable] end`
+              // -> `c1; if [unreachable] end; c2; if [unreachable] end`
+              // Preserves short-circuiting and fused branch comparison in V8 while
+              // removing the value-producing if/else phi and `i32.const 1`.
+              if bt == Val(I32) &&
+                yes is [I32Const(1)] &&
+                !no.is_empty() &&
+                !instrs_branch_to_depth(no, 0U) &&
+                seq.get(j + 1) == Some(If(Empty, [Unreachable], [])) {
+                out.push(If(Empty, [Unreachable], []))
+                out.append(dec_branch_depths(no, 1U))
+              } else {
+                compact_if(out, bt, yes, no, mod, types, locals)
+              }
             }
           }
           LocalSet(x) => {
@@ -445,7 +484,10 @@ fn pass_forward_operands(
       build_func_local_types(mod, i, types) is Some((params, locals)) else {
       continue
     }
-    let live = eliminate_dead_local_writes(body, locals)
+    let live = peephole_seq(
+      eliminate_dead_local_writes(body, locals),
+      context=Some((mod, types)),
+    )
     let next = optimize_func_locals({ ..fb, body: live, }, params)
     if func_body_len(next) < func_body_len(fb) {
       codes[i] = next

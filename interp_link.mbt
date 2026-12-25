@@ -1,12 +1,12 @@
 ///|
 /// A shared address space for linked modules. Registration changes future
 /// lookups only. Existing imports retain the original function or cell.
-pub struct InterpStore {
-  priv owner : Ref[Unit]
-  priv pool : TypeInterner
-  priv modules : Array[InterpModule]
-  priv registered : Map[String, InterpModule]
-  priv extern_refs : Map[String, InterpValue]
+struct InterpStore {
+  owner : Ref[Unit]
+  pool : TypeInterner
+  modules : Array[InterpModule]
+  registered : Map[String, InterpModule]
+  extern_refs : Map[String, InterpValue]
 }
 
 ///|

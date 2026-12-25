@@ -13,9 +13,9 @@ pub(all) enum InterpValue {
 
 ///|
 /// An opaque, identity-bearing reference. References belong to their store.
-pub struct InterpRef {
-  priv owner : Ref[Unit]
-  priv kind : InterpRefKind
+struct InterpRef {
+  owner : Ref[Unit]
+  kind : InterpRefKind
 }
 
 ///|

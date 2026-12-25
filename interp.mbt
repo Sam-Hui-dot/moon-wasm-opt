@@ -1,8 +1,8 @@
 ///|
 /// Mutable state of one instantiated module. Each host invocation receives fresh fuel.
-pub struct InterpInstance {
-  priv store : InterpStore
-  priv state : InterpModule
+struct InterpInstance {
+  store : InterpStore
+  state : InterpModule
 }
 
 ///|

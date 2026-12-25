@@ -84,7 +84,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 
 ### W21 实测摘要（2026-12-25，`main` 分支）
 
-当前 Mooncakes 正式发布版本仍为 **`0.11.0`**（W20）；W21 位于 `main` 分支，保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
+当前 Mooncakes 正式发布版本为 **`0.12.0`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -278,10 +278,10 @@ assert_true(report.ok)
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
-**0.11.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布（对应 W20 通用提速与验证闭环实录；W21 优化推进位于 `main` 分支，版本号保持 `0.11.0` 未改动）。[0.11.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
+**0.12.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布（涵盖 W21 优化推进与 `moon 0.1.20261218` 兼容）。[0.12.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
 
 ```powershell
-moon add Sam-Hui-dot/moon-wasm-opt@0.11.0
+moon add Sam-Hui-dot/moon-wasm-opt@0.12.0
 ```
 
 ```moonbit

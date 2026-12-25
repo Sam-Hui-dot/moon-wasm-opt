@@ -1,6 +1,6 @@
 # Current coverage and remaining gaps
 
-The current published Mooncakes version is `0.11.0` (W20); **W21** is the latest verified state on `main` (version remains `0.11.0`). The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The current published Mooncakes version is `0.12.0` (including **W21** and `moon 0.1.20261218` compatibility). The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
 ## W21 实测摘要（2026-12-25，`main` 分支）
 

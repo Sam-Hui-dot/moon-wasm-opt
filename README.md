@@ -26,8 +26,8 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 
 ## 核心能力（仓库源码）
 
-- **完整的 Wasm 2.0 + WasmGC 无损二进制编解码器**（`types.mbt`, `leb128.mbt`, `decoder.mbt`, `encoder.mbt`）
-  - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）与自定义段（含 `name` 符号表解析与同步重编码）；
+- **Wasm 2.0 + WasmGC 二进制编解码器**（`types.mbt`, `leb128.mbt`, `decoder.mbt`, `encoder.mbt`）
+  - 覆盖全部 13 个标准段（含 WasmGC `rec` / `sub` / `sub final` / `struct` / `array` / `func` 复合类型、`Tag`、`DataCount`、全部 8 种 `Element` 与 3 种 `Data` 段形态）。直接解码再编码时，自定义段载荷无损保留。编码器将所有自定义段统一写在标准段之后，不保证原始段序或整个文件逐字节一致；
   - 覆盖核心控制流、变量、表、内存、数值、引用、`0xFC` bulk-memory / 饱和转换、`0xFB` WasmGC（`struct.*` / `array.*` / `ref.test` / `ref.cast` / `br_on_cast` / `i31`）、`try_table` 异常处理与 `0xFD` SIMD 指令。
 - **纯 MoonBit 静态规范验证器**检查段顺序与索引、常量表达式、iso-recursive 类型等价和子类型、多态操作数栈、非空局部变量初始化与多值控制流。支持 WasmGC、核心 SIMD 与 relaxed SIMD、`try_table`、tail call、bulk memory、memory64 和 multi-memory。函数体诊断带函数索引和二进制字节偏移。
 - **Core Wasm 与 WasmGC 参考解释器**复用二进制解码和规范验证。支持多模块链接、32/64 位内存与表、多值控制流、尾调用、GC 对象、引用与强转、`try_table`、SIMD 与 relaxed SIMD。执行采用显式调用帧和控制帧，燃料、调用深度和 guest trap 通过结构化 `Trap` 返回。命令行和浏览器可运行同一个纯 MoonBit 核心。 [解释器边界](docs/known-gaps.md#reference-interpreter)
@@ -37,7 +37,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   - **全程序与表达式优化**
     - `wasmgc-type-refine`（`opt_type_refine.mbt`）：全程序不可变结构体字段常量传播（`GUFA-Const`）、任意非尾部写后不读结构体字段安全重排裁剪、未逃逸内部函数非空形参收紧与块内非空流传播（消除冗余 `ref.as_non_null`/`ref.is_null`/`br_on_null`）；
     - `wasmgc-struct-inference`（`opt_gc_struct_inference.mbt`）汇总私有结构体的构造点，收紧不可变引用字段。具有单一目标的闭包可改为直接调用，包括无写入的私有可变字段和封闭递归组。改写保留接收者求值和空引用 trap。
-    - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按精确 LEB128 字节收益门禁的多出现纯表达式/不可变 `struct.get`/大常数自动提炼（`Cost-Gated Hoisting`）；
+    - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按预计字节收益提炼重复出现的纯表达式、不可变 `struct.get` 和大常数（`Cost-Gated Hoisting`）。指令编码增量按实际 LEB128 长度精确计算，新增局部变量的声明成本按类型固定估算（`Ref` / `RefNull` 为 5 B，其余为 2 B）；
     - `merge-similar` 与 `merge-similar-calls` 共享结构相同的函数体。数值与 SIMD 字面量、同型不可变全局读取、同签名直接调用和同型 `ref.func` 可作为差异槽位。共享同一实参向量的槽位复用形参。导出与表项保留原函数身份，可消除的单次直接调用绕过 thunk。
     - `outline-sequences` 对直线指令区域滚动扫描，`-Oz` 在两个后端均用 8、12、16、24、32、48 指令窗口，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，先用编码收益上界排除不可能回本的短序列，再复用类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
   - **结构体、局部表达式与控制流**
@@ -103,7 +103,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
 
 - **三档体积与耗时**：相对 W20，W21 在合计 16 份上 `-O1` / `-O2` / `-Oz` 分别再缩减 **14,257 B / 54,678 B / 39,277 B**，对 Binaryen v133 的总体积领先扩大至 **-157,045 B / -120,744 B / -309,483 B**（去 Custom 差分别为 **-157,779 / -119,710 / -308,449 B**），同时三档合计 16 份优化器总耗时均快于 v133（`-10.1% / -35.1% / -19.9%`）。`-Oz` 保持外部 8/8 全胜（外部 6 + 增量 2）。
 - **`-O2` 落后外部样本收窄**：`MoonLean GC` 在默认保留未使用导入（911 B）的前提下由 `+3,590 B` 翻转为 **`-246 B`** 领先 v133；`moonflac GC` 由 `+1,627 B` 降至 **`+280 B`**；增量组 `cutoff` 由 `+2,875 B` 降至 **`+1,248 B`**、`MoonJLS` 由 `+1,298 B` 降至 **`+476 B`**（`MoonJLS -O1` 亦翻转为 `-41 B`）。
-- **W21 落地通用 Pass**：零 Set 分配单趟 `O(N)` 跨块 `local-cse` 与 `prop_copies_seq`、高频定义全局索引紧凑化（`pack-global-indices`）、不可变非空 `struct.get` 直线提炼（`cse-v2`）、冗余 `ref.as_non_null` 与死读 GC 清理（保留空引用 trap）、`i32`/`i64` 旋转移位与布尔 `select` 窥孔、对称 `else` 终结展平与**短路拆分 trap 守卫**、未导出零引用单内存裁剪、多参数纯栈转发 thunk 内联，以及线性 Wasm `-O2` 的 `inline-signatures` 与算术操作数前传。
+- **W21 落地通用 Pass**：跨块 `local-cse` 与 `prop_copies_seq` 通过共享写入日志减少子块写集合分配，`local-cse` 还用计数器记录副作用。频繁写入时，反复扫描表达式表或别名表以使条目失效，最坏时间复杂度可达 `O(N²)`。其他改进包括高频定义全局索引紧凑化（`pack-global-indices`）、不可变非空 `struct.get` 直线提炼（`cse-v2`）、冗余 `ref.as_non_null` 与死读 GC 清理（保留空引用 trap）、`i32`/`i64` 旋转移位与布尔 `select` 窥孔、对称 `else` 终结展平与**短路拆分 trap 守卫**、未导出零引用单内存裁剪、多参数纯栈转发 thunk 内联，以及线性 Wasm `-O2` 的 `inline-signatures` 与算术操作数前传。
 - **已撤回的 `-O2` 试验**：曾试验在 `-O2` 将短路 trap 守卫合并为 `i32.or`，虽可进一步缩减 `cutoff`/`MoonJLS`，但 6 进程加长 V8 热执行消融显示 `moonflac` 较 Batch 1 退化 **+14.53%**（较 W20 `+6.09%`）、`moon-cel-gc` 较 Batch 1 退化 `+3.64%`、`mooncalc` 较 W20 退化 `+3.37%`，已果断撤回并改为保持短路与比较分支融合的拆分守卫，详细数据见 [已知差距](docs/known-gaps.md#w21-fixed-results) 与 [外部语料](docs/external-corpus.md#w21-外部实测)。
 
 ### W20 历史基线（2026-12-17，对应已发布 `0.11.0`）
@@ -452,4 +452,4 @@ python demo/profile_w4.py --baseline-cli /path/to/7d244da/main
 ## License & Third-Party Notices
 
 - Project license: [Apache-2.0](LICENSE)
-- Upstream & compiled artifact notices (`moonbitlang/core` Apache-2.0 §4(d) & embedded Go/V8/fdlibm/musl/FreeBSD/Zlib notices for `demo/fixtures/*.wasm` and `docs/moon-wasm-opt.js`): see [NOTICE](NOTICE), [demo/fixtures/NOTICE](demo/fixtures/NOTICE), [docs/NOTICE](docs/NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Upstream & compiled artifact notices (`moonbitlang/core` Apache-2.0 §4(d) & embedded BSD-3-Clause (Golang, V8), BSD-2-Clause (FreeBSD), MIT (musl), and Sun fdlibm notices for `demo/fixtures/*.wasm` and `docs/moon-wasm-opt.js`): see [NOTICE](NOTICE), [demo/fixtures/NOTICE](demo/fixtures/NOTICE), [docs/NOTICE](docs/NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

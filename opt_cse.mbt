@@ -76,9 +76,17 @@ fn is_mem_load_op(op : Byte) -> Bool {
 }
 
 ///|
-fn is_mem_store_op(op : Byte) -> Bool {
-  let b = op.to_int()
-  b >= 0x36 && b <= 0x3E
+fn cse_writes_memory(ins : Instr) -> Bool {
+  match ins {
+    MemOp(op, _) => op >= b'\x36' && op <= b'\x3E'
+    MemoryGrow(_)
+    | MemoryCopy(_, _)
+    | MemoryFill(_)
+    | MemoryInit(_, _)
+    | SimdMemOp(0x0BU, _) => true
+    SimdMemLaneOp(op, _, _) => op >= 0x58U && op <= 0x5BU
+    _ => false
+  }
 }
 
 ///|
@@ -267,9 +275,7 @@ fn collect_cse_region_effects(
     match ins {
       LocalSet(l) | LocalTee(l) => write_log.push(l)
       GlobalSet(_) => gens[1] += 1
-      MemOp(op, _) if is_mem_store_op(op) => gens[0] += 1
-      MemoryGrow(_) | MemoryCopy(_, _) | MemoryFill(_) | MemoryInit(_, _) =>
-        gens[0] += 1
+      _ if cse_writes_memory(ins) => gens[0] += 1
       StructSet(_, _)
       | ArraySet(_)
       | ArrayFill(_)
@@ -556,11 +562,7 @@ fn local_cse_seq(
               gens[2] += 1
             }
             GlobalSet(_) => gens[1] += 1
-            MemOp(op, _) if is_mem_store_op(op) => gens[0] += 1
-            MemoryGrow(_)
-            | MemoryCopy(_, _)
-            | MemoryFill(_)
-            | MemoryInit(_, _) => gens[0] += 1
+            _ if cse_writes_memory(raw_ins) => gens[0] += 1
             StructSet(_, _)
             | ArraySet(_)
             | ArrayFill(_)
@@ -627,14 +629,7 @@ fn local_cse_seq(
               gens[1] += 1
               invalidate_cse_effects(avail, false, true, false)
             }
-            MemOp(op, _) if is_mem_store_op(op) => {
-              gens[0] += 1
-              invalidate_cse_effects(avail, true, false, false)
-            }
-            MemoryGrow(_)
-            | MemoryCopy(_, _)
-            | MemoryFill(_)
-            | MemoryInit(_, _) => {
+            _ if cse_writes_memory(raw_ins) => {
               gens[0] += 1
               invalidate_cse_effects(avail, true, false, false)
             }

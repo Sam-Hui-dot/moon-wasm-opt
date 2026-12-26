@@ -146,6 +146,76 @@ fn count_instrs(instrs : Array[Instr]) -> Int32 {
 }
 
 ///|
+// any, eq, i31, struct, array and the bottom types none, noextern, nofunc.
+// Plain funcref, externref and exception references do not imply WasmGC.
+fn gc_abstract_type(code : Byte) -> Bool {
+  (code >= b'\x6A' && code <= b'\x6E') || (code >= b'\x71' && code <= b'\x73')
+}
+
+///|
+fn gc_ref_type(v : ValType) -> Bool {
+  match v {
+    ShortRef(code) | RefNull(Abstract(code)) | Ref(Abstract(code)) =>
+      gc_abstract_type(code)
+    _ => false
+  }
+}
+
+///|
+fn instrs_use_wasmgc(instrs : Array[Instr]) -> Bool {
+  for ins in instrs {
+    match ins {
+      Block(bt, body) | Loop(bt, body) | TryTable(bt, _, body) =>
+        if (bt is Val(v) && gc_ref_type(v)) || instrs_use_wasmgc(body) {
+          return true
+        }
+      If(bt, t, e) =>
+        if (bt is Val(v) && gc_ref_type(v)) ||
+          instrs_use_wasmgc(t) ||
+          instrs_use_wasmgc(e) {
+          return true
+        }
+      SelectTyped(types) if types.any(gc_ref_type) => return true
+      RefNull(Abstract(code)) if gc_abstract_type(code) => return true
+      RefEq
+      | StructNew(_)
+      | StructNewDefault(_)
+      | StructGet(_, _)
+      | StructGetS(_, _)
+      | StructGetU(_, _)
+      | StructSet(_, _)
+      | ArrayNew(_)
+      | ArrayNewDefault(_)
+      | ArrayNewFixed(_, _)
+      | ArrayNewData(_, _)
+      | ArrayNewElem(_, _)
+      | ArrayGet(_)
+      | ArrayGetS(_)
+      | ArrayGetU(_)
+      | ArraySet(_)
+      | ArrayLen
+      | ArrayFill(_)
+      | ArrayCopy(_, _)
+      | ArrayInitData(_, _)
+      | ArrayInitElem(_, _)
+      | RefTest(_)
+      | RefTestNull(_)
+      | RefCast(_)
+      | RefCastNull(_)
+      | BrOnCast(_, _, _, _)
+      | BrOnCastFail(_, _, _, _)
+      | AnyConvertExtern
+      | ExternConvertAny
+      | RefI31
+      | I31GetS
+      | I31GetU => return true
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
 fn module_uses_wasmgc(mod : WasmModule) -> Bool {
   for g in mod.type_groups {
     if g.explicit_rec {
@@ -154,11 +224,38 @@ fn module_uses_wasmgc(mod : WasmModule) -> Bool {
     for st in g.subtypes {
       match st.comp {
         Struct(_) | Array(_) => return true
-        _ => ()
+        Func(params, results) =>
+          if st.explicit_sub ||
+            params.any(gc_ref_type) ||
+            results.any(gc_ref_type) {
+            return true
+          }
       }
     }
   }
-  false
+  for imp in mod.imports {
+    match imp.desc {
+      Global(g) if gc_ref_type(g.val_type) => return true
+      Table(t) if gc_ref_type(t.elem_type) => return true
+      _ => ()
+    }
+  }
+  fn uses_gc(expr : Array[Instr]?) -> Bool {
+    expr is Some(body) && instrs_use_wasmgc(body)
+  }
+  mod.globals.any(g => {
+    gc_ref_type(g.global_type.val_type) || instrs_use_wasmgc(g.init)
+  }) ||
+  mod.tables.any(t => gc_ref_type(t.elem_type) || uses_gc(t.init_expr)) ||
+  mod.elements.any(el => {
+    (el.ref_type is Some(v) && gc_ref_type(v)) ||
+    uses_gc(el.offset) ||
+    el.init_exprs.any(instrs_use_wasmgc)
+  }) ||
+  mod.datas.any(d => uses_gc(d.offset)) ||
+  mod.codes.any(f => {
+    f.locals.any(l => gc_ref_type(l.val_type)) || instrs_use_wasmgc(f.body)
+  })
 }
 
 ///|

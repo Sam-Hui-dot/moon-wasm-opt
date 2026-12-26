@@ -6,7 +6,7 @@
 
 - **Scope**: precompiled MoonBit WebAssembly / WasmGC fixtures (`demo/fixtures/*.wasm`) and compiled browser playground JavaScript bundle (`docs/moon-wasm-opt.js`)
 - **Upstream**: https://github.com/moonbitlang/core
-- **License**: Apache-2.0 (see [`LICENSE`](LICENSE), [`docs/LICENSE`](docs/LICENSE), and [`demo/fixtures/LICENSE`](demo/fixtures/LICENSE)) plus embedded BSD-3-Clause (Golang, V8, FreeBSD), MIT (musl / Arm Limited / Rich Felker), Sun fdlibm, and Zlib (Orson Peters) components.
+- **License**: Apache-2.0 (see [`LICENSE`](LICENSE), [`docs/LICENSE`](docs/LICENSE), and [`demo/fixtures/LICENSE`](demo/fixtures/LICENSE)) plus embedded BSD-3-Clause (Golang, V8), BSD-2-Clause (FreeBSD), MIT (musl / Arm Limited / Rich Felker), and Sun fdlibm components.
 - **Verbatim Attribution**: See [`NOTICE`](NOTICE) (also mirrored in [`docs/NOTICE`](docs/NOTICE) and [`demo/fixtures/NOTICE`](demo/fixtures/NOTICE)).
 
 ## 2. `moonbitlang/async`

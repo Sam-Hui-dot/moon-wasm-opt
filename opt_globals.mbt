@@ -374,6 +374,57 @@ fn collect_def_global_deps(
 }
 
 ///|
+// Keep other subsections byte-for-byte, including padded length encodings.
+// A name map must be strictly ordered both before and after renumbering.
+fn remap_packed_global_names(
+  payload : Bytes,
+  global_map : Map[UInt32, UInt32],
+  total : UInt32,
+) -> Bytes raise WasmError {
+  let r = BinReader::new(payload)
+  let mut result : Bytes? = None
+  while !r.eof() {
+    let start = r.pos
+    let id = r.read_byte()
+    let len = r.read_count()
+    let end = r.pos + len
+    let sub = BinReader::slice(payload, r.pos, end)
+    r.pos = end
+    if id != b'\x07' {
+      continue
+    }
+    guard result is None else {
+      raise InvalidBinary("duplicate global name subsection")
+    }
+    let count = sub.read_count()
+    let entries : Array[(UInt32, String)] = []
+    let mut prev = 0U
+    for i in 0..<count {
+      let idx = sub.read_u32()
+      guard idx < total && (i == 0 || idx > prev) else {
+        raise InvalidBinary("invalid global name index")
+      }
+      prev = idx
+      entries.push((global_map.get(idx).unwrap_or(idx), sub.read_name()))
+    }
+    guard sub.eof() else { raise InvalidBinary("trailing global name data") }
+    entries.sort_by((a, b) => a.0.compare(b.0))
+    let names = BinWriter::new()
+    names.write_u32(count.reinterpret_as_uint())
+    for entry in entries {
+      names.write_u32(entry.0)
+      names.write_name(entry.1)
+    }
+    let out = BinWriter::new()
+    out.write_bytes(payload[:start].to_owned())
+    out.write_section(id, names)
+    out.write_bytes(payload[end:].to_owned())
+    result = Some(out.to_bytes())
+  }
+  result.unwrap_or(payload)
+}
+
+///|
 /// Reorder module-defined globals by access frequency (respecting initializer dependencies)
 /// so hot globals occupy shorter ULEB128 index slots (< 128).
 fn pass_pack_global_indices(
@@ -479,6 +530,16 @@ fn pass_pack_global_indices(
         new_pos.reinterpret_as_uint()
     }
   }
+  let custom_sections = mod.custom_sections.map(cs => {
+    if cs.name == "name" {
+      let payload = remap_packed_global_names(cs.payload, global_map, total)
+      { ..cs, payload, }
+    } else {
+      cs
+    }
+  }) catch {
+    _ => return mod
+  }
   let empty_map : Map[UInt32, UInt32] = Map([])
   let new_globals = order.map(old_i => {
     let gd = mod.globals[old_i]
@@ -525,6 +586,7 @@ fn pass_pack_global_indices(
   {
     ..mod,
     globals: new_globals,
+    custom_sections,
     codes: new_codes,
     exports: new_exports,
     tables: new_tables,

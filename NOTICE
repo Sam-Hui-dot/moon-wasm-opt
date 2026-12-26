@@ -11,8 +11,8 @@ This repository redistributes precompiled MoonBit WebAssembly / WasmGC fixtures 
 MoonBit toolchain and link/bundle portions of `moonbitlang/core` (Apache-2.0,
 https://github.com/moonbitlang/core), `moonbitlang/async` (Apache-2.0,
 https://github.com/moonbitlang/async, for the CLI wasm fixture), and embedded
-third-party components (including Go stdlib BSD-3-Clause, V8 BSD-3-Clause,
-fdlibm, musl/MIT, FreeBSD, and Zlib components). In compliance with Apache-2.0
+third-party components (including Golang and V8 under BSD-3-Clause, FreeBSD
+under BSD-2-Clause, Sun fdlibm, and musl under MIT). In compliance with Apache-2.0
 Section 4(d) and the respective upstream licenses, the verbatim `NOTICE` from
 `moonbitlang/core` is preserved below:
 

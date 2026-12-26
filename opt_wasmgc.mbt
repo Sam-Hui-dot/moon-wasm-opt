@@ -749,7 +749,8 @@ fn wasmgc_opt_seq(
           continue
         }
       }
-      // Redundant RefAsNonNull before instructions that accept nullable refs and trap on null
+      // Only subsume RefAsNonNull when the consumer also traps with
+      // NullReference. RefCast traps with a different kind on null.
       if n >= 4 {
         match (out[n - 4], out[n - 3], out[n - 2], out[n - 1]) {
           (RefAsNonNull, a1, a2, ArraySet(_) as op) if is_pure_single_push(a1) &&
@@ -827,8 +828,7 @@ fn wasmgc_opt_seq(
             StructGet(_, _)
             | StructGetS(_, _)
             | StructGetU(_, _)
-            | ArrayLen
-            | RefCast(_) as op,
+            | ArrayLen as op,
           ) => {
             out.truncate(n - 2)
             out.push(op)

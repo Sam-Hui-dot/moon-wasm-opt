@@ -3,14 +3,15 @@
 import argparse
 import json
 import re
-import shutil
 import tempfile
+import time
 from pathlib import Path
 
-from verify_oracle import OUT, ROOT, run
+from component_fixtures import HEADER, PRESETS, parse, real_components, stripped_size, tools
+from verify_oracle import (FIXTURES, OUT, run, verify_kernel_equivalence,
+                           verify_self_gc_equivalence, verify_wasi_cases, verify_wasi_equivalence)
 
 
-HEADER = b"\0asm\x0d\0\x01\0"
 CORE_HEADER = b"\0asm\x01\0\0\0"
 MODULE_ROW = re.compile(r"^\s+module\s+\|\s+(0x[\da-f]+)\s+-\s+(0x[\da-f]+)", re.M)
 COMPONENT_ROW = re.compile(r"^\s+component\s+\|\s+(0x[\da-f]+)\s+-\s+(0x[\da-f]+)", re.M)
@@ -127,16 +128,65 @@ console.log(JSON.stringify([values, calls]));
 """
 
 
-def verify_optimization(cli, tool, path, work, before, nodes):
+def verify_real(name, probes, label):
+    (first, second), (new_first, new_second) = [[Path(p) for p in side] for side in probes]
+
+    def original(path, filename):
+        require(path.read_bytes() == (FIXTURES / filename).read_bytes(), f"{label}: changed {filename}")
+
+    if name == "linear":
+        original(first, "moonbit-kernel-wasm.wasm")
+        verify_kernel_equivalence(first, new_first, label)
+        linked = """
+const fs = require('fs');
+function load(file, imports) {
+  return new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(file)), imports).exports;
+}
+const kernel = load(process.argv[1], {});
+const {compute} = load(process.argv[2], {kernel});
+console.log(JSON.stringify([0, 1, 10, 25].map(n => compute(n))));
+"""
+        for files in probes:
+            require(json.loads(run(["node", "-e", linked, *files]).stdout) == [0, 1, 55, 75025],
+                    f"{label}: linked adapter results differ")
+    elif name == "self-gc":
+        original(first, "moonbit-self-lib-wasmgc.wasm")
+        original(second, "moonbit-kernel-wasmgc.wasm")
+        verify_self_gc_equivalence(first, new_first, label)
+        verify_kernel_equivalence(second, new_second, label)
+    elif name == "wasi-cli":
+        original(second, "moonbit-self-cli-wasm.wasm")
+        host = Path(__file__).resolve().with_name("component_cli.cjs")
+        shims = {second: first, new_second: new_first}
+
+        def node_runner(command):
+            return ["node", "--no-warnings", host, shims[command], command]
+
+        verify_wasi_cases(second, new_second, "Node WASI + MoonBit shim", node_runner)
+        require(verify_wasi_equivalence(second, new_second).startswith("5/5"), f"{label}: CLI cases skipped")
+    else:
+        raise ValueError(f"no runtime probe for {name}")
+
+
+def wiring(node):
+    return (node["imports"], node["exports"],
+            [{k: v for k, v in edge.items() if k != "offset"} for edge in node["dependencies"]])
+
+
+def verify_optimization(cli, tool, path, work, before, nodes, real):
     reference = run([tool, "component", "wit", str(path)]).stdout
     require_shrink = path.stem in ("arithmetic", "gc-nested")
     results = {}
-    for preset in ("-O1", "-O2", "-Oz"):
+    if real:
+        names = {s.get("name") for s in nodes[0]["sections"]}
+        require({"component-name", "producers"} <= names, f"{real}: missing metadata")
+        original_stripped = stripped_size(tool, path, work)
+    for preset in PRESETS:
         dest = work / f"{path.stem}{preset}.wasm"
         label = dest.name
         report = json.loads(run([cli, "opt-component", str(path), preset, "--out", str(dest),
                                  "--report-format", "json"]).stdout)
-        run([tool, "validate", "--features", "component-model", str(dest)])
+        run([tool, "validate", "--features", "all", str(dest)])
         require(run([tool, "component", "wit", str(dest)]).stdout == reference, f"{label}: WIT changed")
         after = dest.read_bytes()
         require(report["before_bytes"] == len(before) and report["after_bytes"] == len(after)
@@ -151,14 +201,22 @@ def verify_optimization(cli, tool, path, work, before, nodes):
         require(report["core_module_count"] == len(modules) and report["skipped_count"] == skipped
                 and report["optimized_count"] == len(modules) - skipped
                 and report["child_component_count"] == len(nodes) - 1, f"{label}: incorrect tree counts")
-        if preset == "-O1" and any(s.get("name") == "component-name" for s in nodes[0]["sections"]):
-            require(after == before and all("component-name" in item.get("skip_reason", "") for item in modules),
-                    f"{label}: failed to protect component metadata")
+        gc = sum(m["is_wasmgc"] for m in modules)
+        require((report["linear_count"], report["wasmgc_count"]) == (len(modules) - gc, gc)
+                and report["core_before_bytes"] == nodes[0]["core_bytes"]
+                and report["core_after_bytes"] == new_nodes[0]["core_bytes"], f"{label}: incorrect totals")
+        if preset == "-O1":
+            require(all("component-name" not in (m.get("skip_reason") or "") for m in modules),
+                    f"{label}: component names blocked optimization")
+            if real:
+                require(all(m.get("skip_reason") in (None, "no size reduction") for m in modules),
+                        f"{label}: unexpected preservation-mode skip")
         measured = []
         probes = [[], []]
         for old, new, stats in zip(nodes, new_nodes, tree(report), strict=True):
             require(stats["offset"] == old["offset"] and stats["after_bytes"] == new["total_bytes"],
                     f"{label}: invalid component offset/length")
+            require(wiring(old) == wiring(new), f"{label}: component wiring changed")
             for a, b in zip(old["sections"], new["sections"], strict=True):
                 require(a["id"] == b["id"], f"{label}: section order changed")
                 if a["id"] not in (1, 4) or a["payload_bytes"] == b["payload_bytes"]:
@@ -168,6 +226,9 @@ def verify_optimization(cli, tool, path, work, before, nodes):
             for a, b, item in zip(old["core_modules"], new["core_modules"], stats["core_modules"], strict=True):
                 require((item["offset"], item["before_bytes"], item["after_bytes"]) ==
                         (a["offset"], a["bytes"], b["bytes"]) and b["bytes"] <= a["bytes"]
+                        and item["saved_bytes"] == a["bytes"] - b["bytes"]
+                        and item["index"] == a["index"] == b["index"]
+                        and item["is_wasmgc"] == a["report"]["is_wasmgc"]
                         and bool(item.get("skip_reason")) == (a["bytes"] == b["bytes"]),
                         f"{label}: incorrect module report")
                 measured.append((b["offset"], b["bytes"]))
@@ -182,8 +243,20 @@ def verify_optimization(cli, tool, path, work, before, nodes):
                             original_size = stripped.stat().st_size
                         else:
                             require(stripped.stat().st_size < original_size, f"{label}: metadata-only savings")
-        observed = [run(["node", "-e", PROBE, *files]).stdout for files in probes]
-        require(observed[0] == observed[1], f"{label}: core behavior changed")
+        if real:
+            stripped = stripped_size(tool, dest, work)
+            require(stripped < original_stripped, f"{label}: metadata-only savings")
+            require(report["wasmgc_count"] == (2 if real == "self-gc" else 0),
+                    f"{label}: incorrect core classification")
+            app_indices = {"linear": (0,), "self-gc": (0, 1), "wasi-cli": (1,)}
+            for i in app_indices[real]:
+                require(stripped_size(tool, probes[1][i], work) < stripped_size(tool, probes[0][i], work),
+                        f"{label}: application core {i} failed to shrink")
+            report.update(stripped_before=original_stripped, stripped_after=stripped)
+            verify_real(real, probes, label)
+        else:
+            observed = [run(["node", "-e", PROBE, *files]).stdout for files in probes]
+            require(observed[0] == observed[1], f"{label}: core behavior changed")
         if require_shrink:
             expected = [-2147483606, -31, 42, 43, 84, -2147483607]
             require(json.loads(observed[0])[0] == [[[], [["compute", expected]]]],
@@ -197,14 +270,6 @@ def verify_optimization(cli, tool, path, work, before, nodes):
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
-
-
-def parse(tool, work, name, wat):
-    source = work / (name + ".wat")
-    source.write_text(wat, encoding="utf-8")
-    output = work / (name + ".wasm")
-    run([tool, "parse", str(source), "-o", str(output)])
-    return output
 
 
 def wrap(tool, work, name, wat, wit):
@@ -257,10 +322,10 @@ def wit_declarations(document, world, side):
     return entries
 
 
-def verify_component(cli, tool, path, work):
+def verify_component(cli, tool, path, work, real=None):
     file = str(path)
     source = path.read_bytes()
-    run([tool, "validate", "--features", "component-model", file])
+    run([tool, "validate", "--features", "all", file])
     run([cli, "component", "validate", file, "--format", "json"])
     report = json.loads(run([cli, "component", "inspect", file, "--format", "json"]).stdout)
     wit = run([cli, "component", "wit", file]).stdout
@@ -309,7 +374,7 @@ def verify_component(cli, tool, path, work):
                 core["report"]["defined_func_count"] == (int(funcs[1]) if funcs else 0),
                 f"{path.name}: embedded core validation or function count differs")
     result = {
-        "optimization": verify_optimization(cli, tool, path, work, source, nodes),
+        "optimization": verify_optimization(cli, tool, path, work, source, nodes, real),
         "fixture": path.stem,
         "bytes": len(source),
         "core_modules": [{"offset": m["offset"], "bytes": m["bytes"],
@@ -346,11 +411,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=OUT / "component-results.json")
     args = parser.parse_args()
-    release = ROOT / "_build" / "native" / "release" / "build" / "cmd" / "main"
-    cli = next((str(release / n) for n in ("main.exe", "main") if (release / n).is_file()), None)
-    tool = shutil.which("wasm-tools")
-    if cli is None or tool is None:
-        parser.error("build the native release CLI and put wasm-tools on PATH")
+    cli, tool = tools(parser)
+    start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="moon-component-") as tmp:
         work = Path(tmp)
         minimal = wrap(tool, work, "minimal", MINIMAL, MINIMAL_WIT)
@@ -359,13 +421,15 @@ def main():
         qualified = wrap(tool, work, "qualified", QUALIFIED, QUALIFIED_WIT)
         arithmetic = wrap(tool, work, "arithmetic", REDUNDANT, REDUNDANT_WIT)
         gc_nested = parse(tool, work, "gc-nested", GC_NESTED)
-        # Exclude metadata savings and exercise O1 without opaque component-name sections.
+        # Exclude metadata savings and exercise O1 on the original metadata-free controls.
         for fixture in (arithmetic, gc_nested):
             stripped = fixture.with_suffix(".stripped.wasm")
             run([tool, "strip", "--all", str(fixture), "-o", str(stripped)])
             stripped.replace(fixture)
         positive = [verify_component(cli, tool, path, work)
                     for path in (minimal, interfaces, nested, qualified, arithmetic, gc_nested)]
+        for name, path in real_components(tool, work).items():
+            positive.append(verify_component(cli, tool, path, work, name))
         invalid = parse(tool, work, "invalid-core", "(component (core module (func (result i32))))")
         negatives = [invalid]
         for name, binary in {
@@ -387,7 +451,7 @@ def main():
     args.out.write_text(json.dumps({"wasm_tools": run([tool, "--version"]).stdout.strip(),
                                     "valid": positive, "rejected": rejected}, indent=2) +
                         "\n", encoding="utf-8")
-    print(f"Component oracle: {len(positive)} accepted, {len(rejected)} rejected. Results: {args.out}")
+    print(f"Component oracle: {len(positive)} accepted, {len(rejected)} rejected. Elapsed: {time.perf_counter() - start:.2f}s. Results: {args.out}")
 
 
 if __name__ == "__main__":

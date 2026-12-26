@@ -458,6 +458,11 @@ fn ComponentReader::component_type(
       { signature, members: Some(scope.exports), value_type: None, }
     }
     0x3f => {
+      guard depth == 0 else {
+        raise InvalidBinary(
+          "resource definition inside a component or instance type",
+        )
+      }
       ignore(read_val_type(r))
       if r.component_option() {
         let destructor = r.read_u32()
@@ -736,7 +741,15 @@ fn ComponentReader::canonical(self : ComponentReader) -> Unit raise WasmError {
       ignore(self.canonical_index("lower", 1))
       self.canonical_options()
     }
-    2 | 3 | 4 | 0x0e | 0x13 | 0x14 | 0x15 | 0x1a | 0x1b | 0x2e | 0x2f =>
+    2 | 3 | 4 => {
+      let resource = self.canonical_index("canonical-type", 3)
+      guard resource.signature == "resource" else {
+        raise InvalidBinary(
+          "canonical resource operation requires a resource type",
+        )
+      }
+    }
+    0x0e | 0x13 | 0x14 | 0x15 | 0x1a | 0x1b | 0x2e | 0x2f =>
       ignore(self.canonical_index("canonical-type", 3))
     0x05 | 0x0d | 0x1e | 0x1f | 0x22 | 0x23 | 0x24 | 0x25 | 0x26 | 0x28 => ()
     0x06 => ignore(r.component_option())

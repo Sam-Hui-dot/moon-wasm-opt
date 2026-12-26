@@ -78,7 +78,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   30. `pool-integers` 在尺寸档和 `-O1` 中用私有不可变全局存放高频长整数。计入声明与索引成本，只接受静态验证通过且整文件更小的候选。`-O2` 保留立即数。
   31. `-Oz` 的 `outline-branches` 将重复的无返回值分支提取为私有函数。条件先求值，局部读取按类型捕获，分支内的调用、内存操作与陷阱保持原有顺序。整模块通过静态验证且编码更小时才采用。`compact` 同时将可安全提前计算的 0/1 判断合并为按位与或，读取结构体字段时要求局部引用静态非空。
 
-保留除 `name`、`producers`、`license` 以外的自定义段时，导入清理和类型、函数索引重排都会跳过。`-O1` 同时关闭会提前删除类型或函数的去重、模块 DCE、DAE 和 ICF。自定义段中的代码偏移仍可能因指令优化失效。
+W22 分支保留除 `name`、`producers`、`license`、`target_features` 以外的自定义段时，导入清理和类型、函数索引重排都会跳过。`-O1` 同时关闭会提前删除类型或函数的去重、模块 DCE、DAE 和 ICF。自定义段中的代码偏移仍可能因指令优化失效。
 
 ## 实测验证结果
 
@@ -225,6 +225,38 @@ W21 外部八份 72/72 个输出全部通过 MoonBit、V8 与 `wasm-tools 1.264.
 W19 本地构建产物通过五项 Node 烟测和九项无头 Playwright 交互回归。Edge 159.0.4402.55 下四份 Core Wasm 和 WasmGC 样本通过浏览器与 MoonBit 双重验证。回归还覆盖 WAT 反汇编、汇编、双引擎执行、组件上传及截断诊断。嵌套组件在 `-Oz` 下由 204 B 减至 153 B，内嵌 WasmGC 模块由 94 B 减至 44 B，下载后验证通过。控制台错误、页面异常、请求失败和非 200 HTTP 响应均为零。 [本地复现](docs/JUDGING.md#本地构建产物无头-playwright-实测)
 
 ### 6. Component Model 对拍
+
+#### W22 真实多模块 Component 实测
+
+`wave2/w22-real-components` 分支，已发布版本仍为 `0.12.1`。六份组件共 2,381,606 B，含 8 个 Linear、4 个 WasmGC 模块。表中输出计整个组件，净省等于输入和输出分别执行 `wasm-tools strip --all` 后的字节差，含段长变化。去元数据输入合计 2,379,869 B。
+
+| Component | 输入 B | -O1 输出 / 净省 B | -O2 输出 / 净省 B | -Oz 输出 / 净省 B |
+| --- | ---: | ---: | ---: | ---: |
+| Linear kernel + fib adapter | 10,561 | 9,374 / 1,187 | 7,836 / 2,593 | 7,563 / 2,866 |
+| Self library + nested GC kernel | 211,058 | 175,266 / 35,792 | 157,478 / 53,352 | 148,727 / 62,103 |
+| WASI CLI + host shim | 421,942 | 337,334 / 84,608 | 310,785 / 111,022 | 273,468 / 148,339 |
+| moon-tla CLI + host shim | 825,355 | 650,241 / 175,114 | 614,674 / 210,549 | 524,369 / 300,854 |
+| moon-zk CLI + host shim | 539,529 | 436,207 / 103,322 | 407,037 / 132,361 | 350,475 / 188,923 |
+| moon-tla + moon-zk GC probes | 373,161 | 310,802 / 62,359 | 285,432 / 87,486 | 267,946 / 104,972 |
+
+前三行由 [CI 脚本](demo/verify_component.py) 用仓库的四份 Apache-2.0 夹具现场组装。保留原有 6 个正例和 10 个负例，9 个正例的 27 份输出全部通过 `wasm-tools validate --features all`，WIT 文本逐份一致。三份新组件的每个应用模块在三档下剥离元数据后都缩小了。CLI 主模块保留元数据时由 419,023 B 减至 334,415 B。
+
+[规范中的 component-name](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md#name-section) 按组件内的声明类别和索引命名。只替换内嵌模块的内容时，这些索引保持不变。W22 的 `-O1` 原样保留该段，遇到未知组件自定义段仍跳过所在子树。文本和 JSON 报告保留输入偏移，增加分类计数、Core 前后字节合计和各模块净省字节。
+
+后三行取自本机 `demo/out/corpus/` 的 moon-tla 与 moon-zk。使用 [W10 哈希清单](demo/w10-inputs.json) 核对八份原件，运行 `moon build --target native --release cmd/main`，将 wasm-tools 和 Binaryen v133 加入 PATH，再运行 `python demo/verify_component.py` 和 `python demo/benchmark_component.py`。后者独立于 CI，产物与报告留在忽略目录。
+
+| 档位 | 路径 | 输出 B | 总省 B | 缩减 | 去元数据净省 B | 首次 ms | 轮换 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 | opt-component | 1,919,224 | 462,382 | 19.41% | 462,382 | 3,734.7 | 3,491.9 |
+| -O1 | 拆包 + v133 + 重打包 | 1,990,793 | 390,813 | 16.41% | 390,388 | 2,830.2 | 2,518.9 |
+| -O2 | opt-component | 1,783,242 | 598,364 | 25.12% | 597,363 | 8,013.3 | 8,314.6 |
+| -O2 | 拆包 + v133 + 重打包 | 1,830,674 | 550,932 | 23.13% | 550,507 | 6,619.6 | 7,083.6 |
+| -Oz | opt-component | 1,572,548 | 809,058 | 33.97% | 808,057 | 11,948.6 | 12,745.8 |
+| -Oz | 拆包 + v133 + 重打包 | 1,714,947 | 666,659 | 27.99% | 666,234 | 9,853.0 | 9,401.8 |
+
+Windows x64，MoonBit CLI `0.1.20261126`，wasm-tools 1.227.1，Node 24.14.1。v133 直接读六份组件均在偏移 8 拒绝输入。表中 v133 路径计入 Python 拆包、逐模块启动 wasm-opt、重算嵌套段长和写回。首次与后续三轮均启动新进程，轮换列为逐文件中位数之和。最终构建三档的总输出均更小，轮换耗时均更长。前一次构建复测的字节数相同，耗时排名相反，不能据此推断稳定的速度优势。运行检查覆盖提取出的 Core，CLI 的宿主适配仅供测试。[逐文件对照和边界](docs/known-gaps.md#w22-component-benchmarks)
+
+#### W19 合成夹具历史基线
 
 [组件对拍](demo/verify_component.py) 用 wasm-tools 1.264.0 的 `parse`、`component embed` 和 `component new` 生成 6 个正例。三档共 18 份产物全部通过 `wasm-tools validate --features component-model`，`wasm-tools component wit` 文本逐份相同。脚本另核对段原文、模块边界、Node 中的导入与导出调用结果。10 个负例全部被检查器和优化器拒绝。表中计整个组件。
 

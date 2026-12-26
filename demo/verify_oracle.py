@@ -189,6 +189,10 @@ def verify_wasi_equivalence(orig_wasm: Path, opt_wasm: Path) -> str:
         print(f"[WASI {host}] {orig_wasm.name}")
         return host
 
+    return verify_wasi_cases(orig_wasm, opt_wasm, host, runner)
+
+
+def verify_wasi_cases(orig_wasm, opt_wasm, host, runner):
     cases = [
         (["--help"], 0, None),
         (["unknown-command"], 2, None),

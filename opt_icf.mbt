@@ -375,7 +375,8 @@ fn count_function_operands(
 // Unknown payloads may contain indices in any space.
 fn can_renumber(mod : WasmModule, allow_metadata : Bool) -> Bool {
   mod.custom_sections.all(cs => {
-    allow_metadata && cs.name is ("name" | "producers" | "license")
+    allow_metadata &&
+    cs.name is ("name" | "producers" | "license" | "target_features")
   })
 }
 

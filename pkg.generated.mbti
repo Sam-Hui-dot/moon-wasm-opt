@@ -257,6 +257,10 @@ pub(all) struct ComponentOptReport {
   after_bytes : Int32
   saved_bytes : Int32
   core_module_count : Int32
+  linear_count : Int32
+  wasmgc_count : Int32
+  core_before_bytes : Int32
+  core_after_bytes : Int32
   optimized_count : Int32
   skipped_count : Int32
   child_component_count : Int32
@@ -346,6 +350,7 @@ pub(all) struct EmbeddedCoreOptReport {
   is_wasmgc : Bool
   before_bytes : Int32
   after_bytes : Int32
+  saved_bytes : Int32
   skip_reason : String?
 }
 

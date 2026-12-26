@@ -7,6 +7,7 @@ pub(all) struct EmbeddedCoreOptReport {
   is_wasmgc : Bool
   before_bytes : Int32
   after_bytes : Int32
+  saved_bytes : Int32
   skip_reason : String?
 }
 
@@ -19,6 +20,10 @@ pub(all) struct ComponentOptReport {
   after_bytes : Int32
   saved_bytes : Int32
   core_module_count : Int32
+  linear_count : Int32
+  wasmgc_count : Int32
+  core_before_bytes : Int32
+  core_after_bytes : Int32
   optimized_count : Int32
   skipped_count : Int32
   child_component_count : Int32
@@ -146,9 +151,17 @@ fn rewrite_component(
 ) -> (Bytes, ComponentOptReport) {
   let mut blocked = inherited
   if !config.strip_custom && blocked is None {
+    // Binary.md#name-section maps sorts to indices in this component,
+    // never to offsets or private indices in a core module. Rewriting
+    // a payload leaves every declaration in the same index space.
     for section in node.sections {
       if section.name is Some(name) &&
-        !(name is ("name" | "producers" | "license")) {
+        !(name
+        is ("component-name"
+        | "name"
+        | "producers"
+        | "license"
+        | "target_features")) {
         blocked = Some(
           "opaque component custom section '\{name}' at byte \{section.offset}",
         )
@@ -160,6 +173,8 @@ fn rewrite_component(
   let cores : Array[EmbeddedCoreOptReport] = []
   let children = []
   let mut optimized = 0
+  let mut gc_count = 0
+  let mut core_after = 0
   let mut cursor = node.offset
   for section in node.sections {
     let start = section.payload_offset
@@ -179,8 +194,13 @@ fn rewrite_component(
           is_wasmgc: core.report.is_wasmgc,
           before_bytes: core.bytes,
           after_bytes: result.length(),
+          saved_bytes: core.bytes - result.length(),
           skip_reason,
         })
+        core_after += result.length()
+        if core.report.is_wasmgc {
+          gc_count += 1
+        }
         if skip_reason is None {
           optimized += 1
         }
@@ -194,6 +214,8 @@ fn rewrite_component(
           blocked,
         )
         children.push(child)
+        gc_count += child.wasmgc_count
+        core_after += child.core_after_bytes
         optimized += child.optimized_count
         result
       }
@@ -223,6 +245,10 @@ fn rewrite_component(
       after_bytes: result.length(),
       saved_bytes: node.total_bytes - result.length(),
       core_module_count: node.core_module_count,
+      linear_count: node.core_module_count - gc_count,
+      wasmgc_count: gc_count,
+      core_before_bytes: node.core_bytes,
+      core_after_bytes: core_after,
       optimized_count: optimized,
       skipped_count: node.core_module_count - optimized,
       child_component_count: node.child_component_count,
@@ -254,13 +280,13 @@ pub fn render_component_opt_text(report : ComponentOptReport) -> String {
   let out = StringBuilder()
   fn visit(r : ComponentOptReport) -> Unit {
     out.write_string(
-      "Component at \{r.offset}: \{r.before_bytes} B -> \{r.after_bytes} B, \{r.optimized_count} optimized, \{r.skipped_count} skipped, \{r.child_component_count} nested\n",
+      "Component at \{r.offset}: \{r.before_bytes} B -> \{r.after_bytes} B (saved \{r.saved_bytes} B), \{r.core_module_count} cores (\{r.linear_count} Linear, \{r.wasmgc_count} WasmGC, \{r.core_before_bytes} B -> \{r.core_after_bytes} B), \{r.optimized_count} optimized, \{r.skipped_count} skipped, \{r.child_component_count} nested\n",
     )
     for core in r.core_modules {
-      let kind = if core.is_wasmgc { "WasmGC" } else { "Core" }
+      let kind = if core.is_wasmgc { "WasmGC" } else { "Linear" }
       let reason = core.skip_reason.map_or("", s => " (skipped: \{s})")
       out.write_string(
-        "  \{kind} #\{core.index} at \{core.offset}: \{core.before_bytes} B -> \{core.after_bytes} B\{reason}\n",
+        "  \{kind} #\{core.index} at \{core.offset}: \{core.before_bytes} B -> \{core.after_bytes} B (saved \{core.saved_bytes} B)\{reason}\n",
       )
     }
     for child in r.children {

@@ -1,13 +1,13 @@
 {
   "package": "Sam-Hui-dot/moon-wasm-opt",
-  "version": "0.12.0",
-  "published_commit": "5dcf11733277ee102cea83011dcb17ec200fff45",
-  "published_at_utc": "2026-12-26T08:02:36.355761Z",
-  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-wasm-opt/0.12.0.zip",
-  "zip_bytes": 431097,
-  "zip_sha256": "43b28b179dfd8b8fcbc7fcaf8175951496a14ebafa8452be1f35da05f8193bf9",
+  "version": "0.12.1",
+  "published_commit": "231f0330c968939ee23bb5955b5803983e2c647d",
+  "published_at_utc": "2026-12-26T14:20:46.611771Z",
+  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-wasm-opt/0.12.1.zip",
+  "zip_bytes": 434891,
+  "zip_sha256": "d4929a5a0ed81b55318191e11bf8dc296131bb761452f77c795b002fc67afda6",
   "zip_file_count": 126,
-  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-wasm-opt/0.12.0",
+  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-wasm-opt/0.12.1",
   "manifest_checksum_matches": true,
   "zip_contents_match_package_list": true,
   "contains_demo": false,
@@ -30,17 +30,17 @@
   ],
   "pre_publish_actions": {
     "ci": {
-      "url": "https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/runs/51832708017",
+      "url": "https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/runs/51957599032",
       "status": "completed",
       "conclusion": "success"
     },
     "pages": {
-      "url": "https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/runs/51832708047",
+      "url": "https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/runs/51957599022",
       "status": "completed",
       "conclusion": "success"
     }
   },
   "consumer_command": "moon test --deny-warn --target <target>",
   "consumer_import": "Sam-Hui-dot/moon-wasm-opt @lib in import block for \"test\"",
-  "verified_at_utc": "2026-12-26T08:04:00Z"
+  "verified_at_utc": "2026-12-26T14:23:15Z"
 }

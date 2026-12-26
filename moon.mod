@@ -1,6 +1,6 @@
 name = "Sam-Hui-dot/moon-wasm-opt"
 
-version = "0.12.0"
+version = "0.12.1"
 
 license = "Apache-2.0"
 

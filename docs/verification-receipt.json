@@ -1,11 +1,10 @@
 {
   "payload": {
     "schema": 1,
-    "branch": "wave3/w24-component-runtime-and-receipt",
-    "source_commit": "60602ecdf72c4a2e306309c3c9afdbf2de2725b4",
+    "source_commit": "bc0b0006044b48748f3aa9e4e2ca4d95bf1f49d6",
     "tools": {
-      "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
-      "moonc": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moon": "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+      "moonc": "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
       "node": "v24.14.1",
       "jco": "1.44.0",
       "jco_lock_sha256": "b27369861751baafa155ebbd022e9d9fb67141766a0201f95ce397bdbab31b5f",
@@ -19,19 +18,19 @@
       ],
       "v8": "13.6.233.17-node.44",
       "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
-      "cli_sha256": "d553c766b76c8a6cd286be3e3d98a070c89e7e2143eff4f3afea5c7b9aded9aa",
-      "w22_cli_sha256": "176bd3e54496bcc95077b74d08baa57bcf1c89a8d2c6b2c9e0f86d2bd78cc3c2"
+      "cli_sha256": "c3c87eae3508102521f8872e5a772d037de6f1c294a0c46f7a0b3a543319ef31",
+      "w22_cli_sha256": "444c1edb30d96b068e37b116db73650db087fcc01b7542658519ec9a5bcdea45"
     },
     "core": {
       "-O1": {
         "fixed16": {
           "moon": {
             "bytes": 4661429,
-            "ms": 2346.5393
+            "ms": 2375.5674
           },
           "v133": {
             "bytes": 4832356,
-            "ms": 2964.2023
+            "ms": 2959.9746
           },
           "wins": 14,
           "files": 16
@@ -39,11 +38,11 @@
         "external8": {
           "moon": {
             "bytes": 2221314,
-            "ms": 1208.516
+            "ms": 1193.5499
           },
           "v133": {
             "bytes": 2286999,
-            "ms": 1442.8646
+            "ms": 1434.8844
           },
           "wins": 7,
           "files": 8
@@ -53,11 +52,11 @@
         "fixed16": {
           "moon": {
             "bytes": 4344394,
-            "ms": 7027.2404
+            "ms": 6632.6099
           },
           "v133": {
             "bytes": 4484274,
-            "ms": 11839.1554
+            "ms": 11700.8859
           },
           "wins": 13,
           "files": 16
@@ -65,11 +64,11 @@
         "external8": {
           "moon": {
             "bytes": 2084300,
-            "ms": 3771.1692
+            "ms": 3402.3794
           },
           "v133": {
             "bytes": 2145727,
-            "ms": 6735.9994
+            "ms": 6676.0192
           },
           "wins": 8,
           "files": 8
@@ -79,11 +78,11 @@
         "fixed16": {
           "moon": {
             "bytes": 3915238,
-            "ms": 14382.6825
+            "ms": 10276.215
           },
           "v133": {
             "bytes": 4237046,
-            "ms": 17696.347
+            "ms": 15517.7284
           },
           "wins": 14,
           "files": 16
@@ -91,11 +90,11 @@
         "external8": {
           "moon": {
             "bytes": 1922443,
-            "ms": 5918.0763
+            "ms": 5694.4889
           },
           "v133": {
             "bytes": 2050058,
-            "ms": 8955.9501
+            "ms": 9175.9895
           },
           "wins": 8,
           "files": 8
@@ -112,40 +111,40 @@
       },
       "batch_ms": {
         "moon-cel-gc": {
-          "baseline": 2.47045,
-          "moon": 2.42905,
-          "v133": 2.493075,
-          "vs_w22_pct": -1.676
+          "baseline": 1.653175,
+          "moon": 1.68145,
+          "v133": 1.6619,
+          "vs_w22_pct": 1.71
         },
         "moonflac": {
-          "baseline": 3.175925,
-          "moon": 3.127575,
-          "v133": 3.126325,
-          "vs_w22_pct": -1.522
+          "baseline": 2.7207,
+          "moon": 2.781775,
+          "v133": 2.742825,
+          "vs_w22_pct": 2.245
         },
         "cutoff": {
-          "baseline": 3.196025,
-          "moon": 3.2099,
-          "v133": 3.19175,
-          "vs_w22_pct": 0.434
+          "baseline": 2.9129,
+          "moon": 2.94305,
+          "v133": 2.9149,
+          "vs_w22_pct": 1.035
         },
         "MoonJLS": {
-          "baseline": 3.30395,
-          "moon": 3.342925,
-          "v133": 3.317,
-          "vs_w22_pct": 1.18
+          "baseline": 2.8415,
+          "moon": 2.910775,
+          "v133": 2.9903,
+          "vs_w22_pct": 2.438
         },
         "kernel-wasmgc": {
-          "baseline": 3.972825,
-          "moon": 3.996175,
-          "v133": 3.8151,
-          "vs_w22_pct": 0.588
+          "baseline": 3.732725,
+          "moon": 3.713825,
+          "v133": 3.5326,
+          "vs_w22_pct": -0.506
         },
         "self-lib-wasmgc": {
-          "baseline": 2.935875,
-          "moon": 2.995425,
-          "v133": 2.96535,
-          "vs_w22_pct": 2.028
+          "baseline": 2.485975,
+          "moon": 2.518075,
+          "v133": 2.5642,
+          "vs_w22_pct": 1.291
         }
       }
     },
@@ -337,36 +336,36 @@
             "moon": {
               "bytes": 9374,
               "stripped": 9129,
-              "median_ms": 19.0465
+              "median_ms": 15.4082
             },
             "split": {
               "bytes": 8760,
               "stripped": 8576,
-              "median_ms": 43.9661
+              "median_ms": 38.2858
             }
           },
           "-O2": {
             "moon": {
               "bytes": 7832,
               "stripped": 7719,
-              "median_ms": 24.0703
+              "median_ms": 22.546
             },
             "split": {
               "bytes": 7357,
               "stripped": 7173,
-              "median_ms": 71.7175
+              "median_ms": 64.9845
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 7567,
               "stripped": 7454,
-              "median_ms": 32.2069
+              "median_ms": 27.3477
             },
             "split": {
               "bytes": 7179,
               "stripped": 6995,
-              "median_ms": 86.134
+              "median_ms": 73.3613
             }
           }
         },
@@ -405,36 +404,36 @@
             "moon": {
               "bytes": 174451,
               "stripped": 174044,
-              "median_ms": 113.2694
+              "median_ms": 108.786
             },
             "split": {
               "bytes": 180129,
               "stripped": 179808,
-              "median_ms": 135.9761
+              "median_ms": 128.9496
             }
           },
           "-O2": {
             "moon": {
               "bytes": 156663,
               "stripped": 156484,
-              "median_ms": 304.5849
+              "median_ms": 281.308
             },
             "split": {
               "bytes": 158990,
               "stripped": 158669,
-              "median_ms": 456.3649
+              "median_ms": 448.9995
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 148677,
               "stripped": 148498,
-              "median_ms": 513.4204
+              "median_ms": 498.0083
             },
             "split": {
               "bytes": 154779,
               "stripped": 154458,
-              "median_ms": 582.8704
+              "median_ms": 568.9018
             }
           }
         },
@@ -461,36 +460,36 @@
             "moon": {
               "bytes": 337289,
               "stripped": 337041,
-              "median_ms": 216.794
+              "median_ms": 172.7864
             },
             "split": {
               "bytes": 341899,
               "stripped": 341715,
-              "median_ms": 241.4186
+              "median_ms": 223.509
             }
           },
           "-O2": {
             "moon": {
               "bytes": 310608,
               "stripped": 310495,
-              "median_ms": 569.2616
+              "median_ms": 420.4612
             },
             "split": {
               "bytes": 317660,
               "stripped": 317476,
-              "median_ms": 625.4246
+              "median_ms": 564.8824
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 273414,
               "stripped": 273301,
-              "median_ms": 1006.4698
+              "median_ms": 715.5659
             },
             "split": {
               "bytes": 289879,
               "stripped": 289695,
-              "median_ms": 791.4584
+              "median_ms": 714.5044
             }
           }
         },
@@ -517,36 +516,36 @@
             "moon": {
               "bytes": 649673,
               "stripped": 649428,
-              "median_ms": 590.321
+              "median_ms": 365.6633
             },
             "split": {
               "bytes": 691291,
               "stripped": 691105,
-              "median_ms": 487.1143
+              "median_ms": 448.3663
             }
           },
           "-O2": {
             "moon": {
               "bytes": 613152,
               "stripped": 613039,
-              "median_ms": 1004.489
+              "median_ms": 912.7095
             },
             "split": {
               "bytes": 639160,
               "stripped": 638974,
-              "median_ms": 1305.0896
+              "median_ms": 1238.444
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 523523,
               "stripped": 523410,
-              "median_ms": 1939.3071
+              "median_ms": 1395.1464
             },
             "split": {
               "bytes": 596201,
               "stripped": 596015,
-              "median_ms": 1989.1897
+              "median_ms": 1768.7137
             }
           }
         },
@@ -573,36 +572,36 @@
             "moon": {
               "bytes": 436039,
               "stripped": 435795,
-              "median_ms": 274.7437
+              "median_ms": 201.4656
             },
             "split": {
               "bytes": 448458,
               "stripped": 448272,
-              "median_ms": 286.6955
+              "median_ms": 262.0514
             }
           },
           "-O2": {
             "moon": {
               "bytes": 406576,
               "stripped": 406463,
-              "median_ms": 582.034
+              "median_ms": 454.1516
             },
             "split": {
               "bytes": 417637,
               "stripped": 417451,
-              "median_ms": 733.5724
+              "median_ms": 702.8662
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 350328,
               "stripped": 350215,
-              "median_ms": 1033.7575
+              "median_ms": 813.375
             },
             "split": {
               "bytes": 384122,
               "stripped": 383936,
-              "median_ms": 891.3687
+              "median_ms": 844.6719
             }
           }
         },
@@ -644,36 +643,36 @@
             "moon": {
               "bytes": 307582,
               "stripped": 307234,
-              "median_ms": 241.1457
+              "median_ms": 189.7887
             },
             "split": {
               "bytes": 320256,
               "stripped": 320005,
-              "median_ms": 241.1684
+              "median_ms": 214.0006
             }
           },
           "-O2": {
             "moon": {
               "bytes": 281576,
               "stripped": 281471,
-              "median_ms": 638.1793
+              "median_ms": 531.3338
             },
             "split": {
               "bytes": 289870,
               "stripped": 289619,
-              "median_ms": 1019.866
+              "median_ms": 976.2942
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 264699,
               "stripped": 264594,
-              "median_ms": 927.148
+              "median_ms": 830.9237
             },
             "split": {
               "bytes": 282787,
               "stripped": 282536,
-              "median_ms": 1480.3397
+              "median_ms": 1427.3393
             }
           }
         }
@@ -685,16 +684,16 @@
           "moon": {
             "bytes": 1914408,
             "stripped": 1912671,
-            "first_ms": 1522.9938999909791,
-            "median_ms": 1455.3203000032227,
+            "first_ms": 1066.1476999957813,
+            "median_ms": 1053.8981499994406,
             "saved": 467198,
             "net_saved": 467198
           },
           "split": {
             "bytes": 1990793,
             "stripped": 1989481,
-            "first_ms": 1476.0307000105968,
-            "median_ms": 1436.3391500010039,
+            "first_ms": 1292.480500007514,
+            "median_ms": 1315.1626500039129,
             "saved": 390813,
             "net_saved": 390388
           }
@@ -703,16 +702,16 @@
           "moon": {
             "bytes": 1776407,
             "stripped": 1775671,
-            "first_ms": 3214.4276999897556,
-            "median_ms": 3122.619100005977,
+            "first_ms": 2619.9897000042256,
+            "median_ms": 2622.510000004695,
             "saved": 605199,
             "net_saved": 604198
           },
           "split": {
             "bytes": 1830674,
             "stripped": 1829362,
-            "first_ms": 4266.629599995213,
-            "median_ms": 4212.035199994716,
+            "first_ms": 4033.1273000047076,
+            "median_ms": 3996.4708000006794,
             "saved": 550932,
             "net_saved": 550507
           }
@@ -721,16 +720,16 @@
           "moon": {
             "bytes": 1568208,
             "stripped": 1567472,
-            "first_ms": 5304.6615999992355,
-            "median_ms": 5452.309799995419,
+            "first_ms": 4242.59360000724,
+            "median_ms": 4280.367099996511,
             "saved": 813398,
             "net_saved": 812397
           },
           "split": {
             "bytes": 1714947,
             "stripped": 1713635,
-            "first_ms": 5692.445399996359,
-            "median_ms": 5821.360800007824,
+            "first_ms": 5430.51469999773,
+            "median_ms": 5397.492300005979,
             "saved": 666659,
             "net_saved": 666234
           }
@@ -761,36 +760,36 @@
             "moon": {
               "bytes": 13563,
               "stripped": 12447,
-              "median_ms": 17.4461
+              "median_ms": 14.8709
             },
             "split": {
               "bytes": 13012,
               "stripped": 12313,
-              "median_ms": 54.7701
+              "median_ms": 51.8915
             }
           },
           "-O2": {
             "moon": {
               "bytes": 12505,
               "stripped": 12456,
-              "median_ms": 22.131
+              "median_ms": 20.9419
             },
             "split": {
               "bytes": 12872,
               "stripped": 12173,
-              "median_ms": 116.5006
+              "median_ms": 110.7092
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 11784,
               "stripped": 11735,
-              "median_ms": 26.1887
+              "median_ms": 25.7808
             },
             "split": {
               "bytes": 12808,
               "stripped": 12109,
-              "median_ms": 136.7934
+              "median_ms": 136.5789
             }
           }
         },
@@ -832,36 +831,36 @@
             "moon": {
               "bytes": 59062,
               "stripped": 46103,
-              "median_ms": 17.9229
+              "median_ms": 18.2788
             },
             "split": {
               "bytes": 47645,
               "stripped": 42840,
-              "median_ms": 159.7553
+              "median_ms": 151.3836
             }
           },
           "-O2": {
             "moon": {
               "bytes": 43444,
               "stripped": 43395,
-              "median_ms": 43.7092
+              "median_ms": 44.094
             },
             "split": {
               "bytes": 46834,
               "stripped": 42029,
-              "median_ms": 344.6852
+              "median_ms": 343.7643
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 39501,
               "stripped": 39452,
-              "median_ms": 66.9771
+              "median_ms": 66.3218
             },
             "split": {
               "bytes": 45476,
               "stripped": 40671,
-              "median_ms": 486.1967
+              "median_ms": 478.8484
             }
           }
         },
@@ -897,36 +896,36 @@
             "moon": {
               "bytes": 129756,
               "stripped": 85275,
-              "median_ms": 22.5479
+              "median_ms": 21.8576
             },
             "split": {
               "bytes": 85196,
               "stripped": 62776,
-              "median_ms": 167.9241
+              "median_ms": 154.7794
             }
           },
           "-O2": {
             "moon": {
               "bytes": 64417,
               "stripped": 64368,
-              "median_ms": 60.456
+              "median_ms": 61.2425
             },
             "split": {
               "bytes": 83449,
               "stripped": 61029,
-              "median_ms": 360.2475
+              "median_ms": 355.1898
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 58494,
               "stripped": 58445,
-              "median_ms": 89.7517
+              "median_ms": 88.5983
             },
             "split": {
               "bytes": 80843,
               "stripped": 58423,
-              "median_ms": 497.9613
+              "median_ms": 497.5451
             }
           }
         },
@@ -967,36 +966,36 @@
             "moon": {
               "bytes": 74223,
               "stripped": 53010,
-              "median_ms": 19.5376
+              "median_ms": 20.0061
             },
             "split": {
               "bytes": 58295,
               "stripped": 47878,
-              "median_ms": 167.2963
+              "median_ms": 147.2765
             }
           },
           "-O2": {
             "moon": {
               "bytes": 48549,
               "stripped": 48500,
-              "median_ms": 47.7754
+              "median_ms": 46.7223
             },
             "split": {
               "bytes": 57450,
               "stripped": 47033,
-              "median_ms": 356.976
+              "median_ms": 342.5645
             }
           },
           "-Oz": {
             "moon": {
               "bytes": 44428,
               "stripped": 44379,
-              "median_ms": 71.7578
+              "median_ms": 67.618
             },
             "split": {
               "bytes": 55918,
               "stripped": 45501,
-              "median_ms": 488.8014
+              "median_ms": 473.409
             }
           }
         }
@@ -1008,16 +1007,16 @@
           "moon": {
             "bytes": 276604,
             "stripped": 196835,
-            "first_ms": 159.08080000372138,
-            "median_ms": 77.45445000909967,
+            "first_ms": 89.43630000430858,
+            "median_ms": 75.01344999400317,
             "saved": 5799,
             "net_saved": 5118
           },
           "split": {
             "bytes": 204148,
             "stripped": 165807,
-            "first_ms": 555.0246000057086,
-            "median_ms": 549.7458000027109,
+            "first_ms": 511.84310000098776,
+            "median_ms": 505.33099999665865,
             "saved": 78255,
             "net_saved": 36146
           }
@@ -1026,16 +1025,16 @@
           "moon": {
             "bytes": 168915,
             "stripped": 168719,
-            "first_ms": 185.3798999945866,
-            "median_ms": 174.07159999856958,
+            "first_ms": 179.74170001252787,
+            "median_ms": 173.00060000343365,
             "saved": 113488,
             "net_saved": 33234
           },
           "split": {
             "bytes": 200605,
             "stripped": 162264,
-            "first_ms": 1181.4871999886236,
-            "median_ms": 1178.4093999958714,
+            "first_ms": 1168.065799996839,
+            "median_ms": 1152.2277000076429,
             "saved": 81798,
             "net_saved": 39689
           }
@@ -1044,16 +1043,16 @@
           "moon": {
             "bytes": 154207,
             "stripped": 154011,
-            "first_ms": 261.5899999946123,
-            "median_ms": 254.675349995523,
+            "first_ms": 291.7282999987947,
+            "median_ms": 248.31890000132262,
             "saved": 128196,
             "net_saved": 47942
           },
           "split": {
             "bytes": 195045,
             "stripped": 156704,
-            "first_ms": 1593.0182999945828,
-            "median_ms": 1609.752849995857,
+            "first_ms": 1571.0074999951757,
+            "median_ms": 1586.3813500000106,
             "saved": 87358,
             "net_saved": 45249
           }
@@ -1067,24 +1066,24 @@
             "moon": {
               "bytes": 1914408,
               "stripped": 1912671,
-              "first_ms": 1493.1592000066303,
-              "median_ms": 1332.5579000083962,
+              "first_ms": 1023.5304999878281,
+              "median_ms": 1029.5330000080867,
               "saved": 467198,
               "net_saved": 467198
             },
             "baseline": {
               "bytes": 1919224,
               "stripped": 1917487,
-              "first_ms": 1646.6717999937828,
-              "median_ms": 1474.414500000421,
+              "first_ms": 1200.252199996612,
+              "median_ms": 1215.3098000053433,
               "saved": 462382,
               "net_saved": 462382
             },
             "split": {
               "bytes": 1990793,
               "stripped": 1989481,
-              "first_ms": 1474.319300010393,
-              "median_ms": 1389.1816999894218,
+              "first_ms": 1294.8085999960313,
+              "median_ms": 1309.0627000055974,
               "saved": 390813,
               "net_saved": 390388
             }
@@ -1093,24 +1092,24 @@
             "moon": {
               "bytes": 1776407,
               "stripped": 1775671,
-              "first_ms": 3171.8269000048167,
-              "median_ms": 3312.8213999953005,
+              "first_ms": 2553.5512999995262,
+              "median_ms": 2499.9044999931357,
               "saved": 605199,
               "net_saved": 604198
             },
             "baseline": {
               "bytes": 1783242,
               "stripped": 1782506,
-              "first_ms": 3286.694100010209,
-              "median_ms": 3180.6621000068844,
+              "first_ms": 2612.8989000062575,
+              "median_ms": 2575.5024000027333,
               "saved": 598364,
               "net_saved": 597363
             },
             "split": {
               "bytes": 1830674,
               "stripped": 1829362,
-              "first_ms": 4239.022400004615,
-              "median_ms": 4185.246500004723,
+              "first_ms": 3960.6055000040215,
+              "median_ms": 3954.791500007559,
               "saved": 550932,
               "net_saved": 550507
             }
@@ -1119,24 +1118,24 @@
             "moon": {
               "bytes": 1568208,
               "stripped": 1567472,
-              "first_ms": 5382.245499997225,
-              "median_ms": 5871.624300008989,
+              "first_ms": 4249.696999992011,
+              "median_ms": 4221.342299999378,
               "saved": 813398,
               "net_saved": 812397
             },
             "baseline": {
               "bytes": 1572548,
               "stripped": 1571812,
-              "first_ms": 5074.014099991473,
-              "median_ms": 5258.260000009614,
+              "first_ms": 4207.346800001687,
+              "median_ms": 4089.2445999998017,
               "saved": 809058,
               "net_saved": 808057
             },
             "split": {
               "bytes": 1714947,
               "stripped": 1713635,
-              "first_ms": 5655.313100003696,
-              "median_ms": 5744.540899999265,
+              "first_ms": 5400.376299992786,
+              "median_ms": 5375.142299999425,
               "saved": 666659,
               "net_saved": 666234
             }
@@ -1149,24 +1148,24 @@
             "moon": {
               "bytes": 276604,
               "stripped": 196835,
-              "first_ms": 95.15749999991385,
-              "median_ms": 100.16629999154247,
+              "first_ms": 89.16540000791429,
+              "median_ms": 75.47730000078445,
               "saved": 5799,
               "net_saved": 5118
             },
             "baseline": {
               "bytes": 276604,
               "stripped": 196835,
-              "first_ms": 98.31880000274396,
-              "median_ms": 100.21789999882458,
+              "first_ms": 85.40429999266053,
+              "median_ms": 79.27339999878313,
               "saved": 5799,
               "net_saved": 5118
             },
             "split": {
               "bytes": 204148,
               "stripped": 165807,
-              "first_ms": 658.2247000042116,
-              "median_ms": 580.9730000037234,
+              "first_ms": 515.1696000029915,
+              "median_ms": 509.9947000053362,
               "saved": 78255,
               "net_saved": 36146
             }
@@ -1175,24 +1174,24 @@
             "moon": {
               "bytes": 168915,
               "stripped": 168719,
-              "first_ms": 325.7731000048807,
-              "median_ms": 200.4594999962137,
+              "first_ms": 184.89290000434266,
+              "median_ms": 180.6660999864107,
               "saved": 113488,
               "net_saved": 33234
             },
             "baseline": {
               "bytes": 168933,
               "stripped": 168737,
-              "first_ms": 230.49960000207648,
-              "median_ms": 214.1976999992039,
+              "first_ms": 188.52480000350624,
+              "median_ms": 184.3444999976782,
               "saved": 113470,
               "net_saved": 33216
             },
             "split": {
               "bytes": 200605,
               "stripped": 162264,
-              "first_ms": 1238.707099997555,
-              "median_ms": 1314.0504000039073,
+              "first_ms": 1147.377300003427,
+              "median_ms": 1145.109200006118,
               "saved": 81798,
               "net_saved": 39689
             }
@@ -1201,24 +1200,24 @@
             "moon": {
               "bytes": 154207,
               "stripped": 154011,
-              "first_ms": 291.6092000014032,
-              "median_ms": 277.89070001017535,
+              "first_ms": 259.80169999820646,
+              "median_ms": 250.31709999893792,
               "saved": 128196,
               "net_saved": 47942
             },
             "baseline": {
               "bytes": 154210,
               "stripped": 154014,
-              "first_ms": 354.21369999676244,
-              "median_ms": 317.06129999656696,
+              "first_ms": 266.9460000033723,
+              "median_ms": 261.9166000004043,
               "saved": 128193,
               "net_saved": 47939
             },
             "split": {
               "bytes": 195045,
               "stripped": 156704,
-              "first_ms": 1773.7802999981795,
-              "median_ms": 1757.0475000029546,
+              "first_ms": 1580.488500003412,
+              "median_ms": 1557.8705000007176,
               "saved": 87358,
               "net_saved": 45249
             }
@@ -1245,73 +1244,73 @@
         "-O1": {
           "moon": {
             "per_file_median_ms": {
-              "linear": 17.51480000166339,
-              "moon-tla": 590.3209999996761,
-              "moon-zk": 246.399849998852,
-              "pair-gc": 238.6503999987326,
-              "self-gc": 115.16249999840511,
-              "wasi-cli": 206.5148500005307
+              "linear": 15.086999999766704,
+              "moon-tla": 363.96215000058874,
+              "moon-zk": 200.99869999830844,
+              "pair-gc": 192.25865000043996,
+              "self-gc": 108.78595000031055,
+              "wasi-cli": 169.8925999990024
             },
-            "sum_ms": 1414.56339999786
+            "sum_ms": 1050.9850499984168
           },
           "split": {
             "per_file_median_ms": {
-              "linear": 44.60165000273264,
-              "moon-tla": 491.7201499993098,
-              "moon-zk": 276.9858999963617,
-              "pair-gc": 230.86699999475968,
-              "self-gc": 137.492600002588,
-              "wasi-cli": 234.90735000086715
+              "linear": 38.66384999855654,
+              "moon-tla": 448.3662500024366,
+              "moon-zk": 262.05140000092797,
+              "pair-gc": 215.2815500012366,
+              "self-gc": 127.73770000057993,
+              "wasi-cli": 223.50904999984778
             },
-            "sum_ms": 1416.574649996619
+            "sum_ms": 1315.6098000035854
           }
         },
         "-O2": {
           "moon": {
             "per_file_median_ms": {
-              "linear": 24.15004999784287,
-              "moon-tla": 1020.2833999974246,
-              "moon-zk": 582.0340499994927,
-              "pair-gc": 625.16880000112,
-              "self-gc": 310.8661999976903,
-              "wasi-cli": 524.8200499991071
+              "linear": 22.096649998275097,
+              "moon-tla": 876.7101999983424,
+              "moon-zk": 454.1515500022797,
+              "pair-gc": 531.7328999990423,
+              "self-gc": 279.29874999972526,
+              "wasi-cli": 416.1430499952985
             },
-            "sum_ms": 3087.3225499926775
+            "sum_ms": 2580.1330999929633
           },
           "split": {
             "per_file_median_ms": {
-              "linear": 70.05290000233799,
-              "moon-tla": 1288.4131999999227,
-              "moon-zk": 732.7566499952809,
-              "pair-gc": 1005.5570499971509,
-              "self-gc": 453.62110000132816,
-              "wasi-cli": 618.381699998281
+              "linear": 64.72360000043409,
+              "moon-tla": 1232.9070000014326,
+              "moon-zk": 700.1378499990096,
+              "pair-gc": 974.0388999998686,
+              "self-gc": 446.8489999999292,
+              "wasi-cli": 564.8823999981687
             },
-            "sum_ms": 4168.782599994302
+            "sum_ms": 3983.538749998843
           }
         },
         "-Oz": {
           "moon": {
             "per_file_median_ms": {
-              "linear": 31.070100001670653,
-              "moon-tla": 1939.3071000013151,
-              "moon-zk": 1033.7574500008486,
-              "pair-gc": 940.2842499985127,
-              "self-gc": 515.2007499964384,
-              "wasi-cli": 907.9929500003345
+              "linear": 27.347749997716164,
+              "moon-tla": 1403.6061000006157,
+              "moon-zk": 816.0339999958524,
+              "pair-gc": 828.5596999958216,
+              "self-gc": 490.14360000001034,
+              "wasi-cli": 704.5731500038528
             },
-            "sum_ms": 5367.61259999912
+            "sum_ms": 4270.264299993869
           },
           "split": {
             "per_file_median_ms": {
-              "linear": 80.16260000295006,
-              "moon-tla": 1881.5492499961692,
-              "moon-zk": 891.3687000022037,
-              "pair-gc": 1480.339699999604,
-              "self-gc": 584.232900000643,
-              "wasi-cli": 779.0990000030433
+              "linear": 73.09639999948558,
+              "moon-tla": 1768.7137000029907,
+              "moon-zk": 846.7225000022154,
+              "pair-gc": 1431.1193499961519,
+              "self-gc": 565.6583000018145,
+              "wasi-cli": 714.5043500022439
             },
-            "sum_ms": 5696.752150004613
+            "sum_ms": 5399.814600004902
           }
         }
       },
@@ -1324,16 +1323,16 @@
             "moon": {
               "bytes": 1914408,
               "stripped": 1912671,
-              "first_ms": 1527.8236999947694,
-              "median_ms": 1730.816599992977,
+              "first_ms": 1056.1774999951012,
+              "median_ms": 1089.8216999921715,
               "saved": 467198,
               "net_saved": 467198
             },
             "split": {
               "bytes": 1990793,
               "stripped": 1989481,
-              "first_ms": 1433.0334000042058,
-              "median_ms": 1447.243199996592,
+              "first_ms": 1385.0063999925624,
+              "median_ms": 1332.0606000052067,
               "saved": 390813,
               "net_saved": 390388
             }
@@ -1342,16 +1341,16 @@
             "moon": {
               "bytes": 1776407,
               "stripped": 1775671,
-              "first_ms": 2931.8358000018634,
-              "median_ms": 2899.789300005068,
+              "first_ms": 2581.8989999970654,
+              "median_ms": 2636.744399991585,
               "saved": 605199,
               "net_saved": 604198
             },
             "split": {
               "bytes": 1830674,
               "stripped": 1829362,
-              "first_ms": 4349.887900003523,
-              "median_ms": 4102.7110000068205,
+              "first_ms": 3951.2033999926643,
+              "median_ms": 3992.362500001036,
               "saved": 550932,
               "net_saved": 550507
             }
@@ -1360,16 +1359,16 @@
             "moon": {
               "bytes": 1568208,
               "stripped": 1567472,
-              "first_ms": 4473.10720000678,
-              "median_ms": 4742.193800004316,
+              "first_ms": 4380.818000012368,
+              "median_ms": 4296.299300003739,
               "saved": 813398,
               "net_saved": 812397
             },
             "split": {
               "bytes": 1714947,
               "stripped": 1713635,
-              "first_ms": 5446.597200003453,
-              "median_ms": 5500.83300001279,
+              "first_ms": 5403.538899998239,
+              "median_ms": 5463.476800003264,
               "saved": 666659,
               "net_saved": 666234
             }
@@ -1382,16 +1381,16 @@
             "moon": {
               "bytes": 276604,
               "stripped": 196835,
-              "first_ms": 113.3652000062284,
-              "median_ms": 79.52379999915138,
+              "first_ms": 81.27979999699164,
+              "median_ms": 70.07590000284836,
               "saved": 5799,
               "net_saved": 5118
             },
             "split": {
               "bytes": 204148,
               "stripped": 165807,
-              "first_ms": 634.349599997222,
-              "median_ms": 566.3125999926706,
+              "first_ms": 544.7443000011845,
+              "median_ms": 514.2283000022871,
               "saved": 78255,
               "net_saved": 36146
             }
@@ -1400,16 +1399,16 @@
             "moon": {
               "bytes": 168915,
               "stripped": 168719,
-              "first_ms": 198.40329998987727,
-              "median_ms": 187.15879999945173,
+              "first_ms": 184.32980000943644,
+              "median_ms": 173.79900000378257,
               "saved": 113488,
               "net_saved": 33234
             },
             "split": {
               "bytes": 200605,
               "stripped": 162264,
-              "first_ms": 1216.4206000088598,
-              "median_ms": 1213.3866000003763,
+              "first_ms": 1156.0405000054743,
+              "median_ms": 1158.8554000045406,
               "saved": 81798,
               "net_saved": 39689
             }
@@ -1418,16 +1417,16 @@
             "moon": {
               "bytes": 154207,
               "stripped": 154011,
-              "first_ms": 349.60339999815915,
-              "median_ms": 270.1070999901276,
+              "first_ms": 269.3252000026405,
+              "median_ms": 248.68050000077346,
               "saved": 128196,
               "net_saved": 47942
             },
             "split": {
               "bytes": 195045,
               "stripped": 156704,
-              "first_ms": 1654.189699998824,
-              "median_ms": 1646.8408000000636,
+              "first_ms": 1594.871699999203,
+              "median_ms": 1589.039499995124,
               "saved": 87358,
               "net_saved": 45249
             }
@@ -1438,20 +1437,20 @@
     "tests": {
       "targets": {
         "wasm": {
-          "test": 211,
-          "whitebox": 2
+          "test": 213,
+          "whitebox": 4
         },
         "wasm-gc": {
-          "test": 211,
-          "whitebox": 2
+          "test": 213,
+          "whitebox": 4
         },
         "js": {
-          "test": 211,
-          "whitebox": 2
+          "test": 213,
+          "whitebox": 4
         },
         "native": {
-          "test": 212,
-          "whitebox": 2
+          "test": 214,
+          "whitebox": 4
         }
       },
       "web_smoke": 5,
@@ -1510,8 +1509,9 @@
       "synthetic_calls": 480,
       "fixture_calls": 69,
       "property": {
-        "node": "v24.14.1",
+        "cli_sha256": "c3c87eae3508102521f8872e5a772d037de6f1c294a0c46f7a0b3a543319ef31",
         "wasm_tools": "wasm-tools 1.227.1 (3b3e1ac6c 2025-03-07)",
+        "node": "v24.14.1",
         "start_seed": 0,
         "cases_per_profile": 20,
         "max_functions": 8,
@@ -1561,24 +1561,24 @@
       }
     },
     "evidence_sha256": {
-      "w24/fixed.json": "b9fec7a983b43fe7ddc6715f734a5006c74bc88b31e7dc513b4cf8dd51e76a77",
-      "w24/external.json": "0020e063fda33be94f93affa2dda2daed590018513e25a9aaf2752f576c10900",
-      "w24/O1.json": "6ce8fcbf607ad15b4d5a2655bf267a97ca19830f39cc4b210e2b91ec3b0c18cc",
-      "w24/O2.json": "048d4f4b3d2a5acf6da8b21b41fdf9706c4faeefaf6e2e6a90e063dcc57a8ec3",
-      "w24/Oz.json": "f0d7cee43420377cc17644ed51fd42ea7ad5baf84e1aacc507bcaf4144ec2c87",
-      "w24/hot.json": "2e816f0b5ed0e3ae1b57a14fa00b8435a6c92d1e725fe0902bde28bf2fde5902",
-      "component-results.json": "26443f5faa05332f68e27352bf5093e570e0a0f5137f5aecea02d84d8db1472c",
-      "validate-spec-results.json": "dc5fe541283bdeb151fabbe1aaedf6b5f3f5f8f69563628602d20a20772b6d6d",
-      "wat-spec-results.json": "bc368899b830ab09cc8bce0b1a95858014923a2379c3a43de8c573e35cb79709",
-      "interp-results.json": "841212187b4014046d404b84234f52d7b93d52d7277a3aec93626dfee8604c00",
-      "property-results.json": "fb90ea9267945e805be788fe63f4c8ffd56f477b72856ad5d28c80e1dcec6240",
-      "w24/balanced-components.json": "bc251884a43fb7f7d2df40fe003082c8e94a5882709b5bf9541e134a7e0e7616",
-      "w24/w23-protocol.json": "cd0ff16bb07cdb3b444a24183b99ad8ed85eb58bbd198f598309d6efb635521a",
-      "w24/ci-component.json": "87381b4222962f876dc61bbb2d238323e8f13756a291ba38ada16d50cae2430c",
-      "component-benchmark.json": "40d36a3c66b58a12b2d8013b0d2014e56151ac19822c3a47bb70292a51c3c20e",
-      "w24/gates.log": "f17616c70c3b1cac0ed3f971e185b9ccd163edff90e52ca6f3266999bcb5a119",
-      "spec-summary.md": "610a4b48e4b7fff602f5741c8297d75f117d06e2c73f21daf44cd60140f38b85"
+      "w24/fixed.json": "31fb961556b1f28db2825147c5a46b64fb9e6243bd678aa83afa6e47168ebba9",
+      "w24/external.json": "721890a285b8e47ac08669ae61fe686b7ff7133ba6908c4f3c88fffd3f60be82",
+      "w24/O1.json": "eace42cf4d889c5bf4abca40b8f223f208536ff84a96a8adb7069f22089c6eeb",
+      "w24/O2.json": "7f3056fcac566d2730c1b13a2e125eaf0dbdc9a46dc6351b140ed616d525e4cf",
+      "w24/Oz.json": "b42499cfdef5cc2235ba2636a164e0e0a2f287d893d4a2ef6fb5e384c8024803",
+      "w24/hot.json": "5a96e900948b07d7537372aa0582f885a564bb595e304692c73ea542c3130676",
+      "component-results.json": "10a38b03620fea69953082d537d6ce8608f00c36acc86272513237ac9295231c",
+      "validate-spec-results.json": "873dd1769dffe84b49ca4b1b62b9ecc4defd8eb6ef5d0d1e9ce33ca39a95ed3c",
+      "wat-spec-results.json": "2e01569dcc53266a204e0db79bfb6cfcae5f6d92deb6cfccad8228eef719ffbd",
+      "interp-results.json": "b9adbf8a893e74374132751b21ddfd94e64f45ef7b8408ee7b023ae500681c0c",
+      "property-results.json": "024d49793f5bf0edf6d4fb23e00c30dda924110a89cc169b95f7555b480971ea",
+      "w24/balanced-components.json": "8d7bb8af059fac5c6634ba2a5a82cd2fb6e269c65f3ebfe973680105067467b2",
+      "w24/w23-protocol.json": "d618a19ce28b1b1976619945f5ce93a6ef82a8dc201bbf975e1692507e005e5a",
+      "w24/ci-component.json": "5104c58b8893fc72c890103c73aae197eb670e5afb1a6283ed85d632779a642d",
+      "component-benchmark.json": "3e4a1c44d6292798d88026b973e8dd2074f6e4d40f4671184caa8bea2b285cab",
+      "w24/gates.log": "cd86b9e781dc98e7824804a220039d87ea47507a2f3c4eb9068b292365b4f981",
+      "spec-summary.md": "d436e39bd66a4bb2e05f07c372f9f68149f7368fd4937593a4acfbc445668e57"
     }
   },
-  "payload_sha256": "5efe9080b72a3cb12afc8d9e3deb54ea3c6a5324f3f4cabe4a2dace5afe8cf77"
+  "payload_sha256": "68df06cfce817f444ed18e1cfda04551c2d3d37f2b44608f12f9a4a4eec65d9f"
 }

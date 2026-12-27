@@ -213,3 +213,41 @@ jobs:
             demo/out/validate-spec-results.json
             demo/out/wat-spec-results.json
           if-no-files-found: ignore
+
+  cross-os:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      MOON_WORK: 'off'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install MoonBit on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install MoonBit on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:CI = '1'
+          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+          "$env:USERPROFILE\.moon\bin" >> $env:GITHUB_PATH
+      - name: Check and test all targets, then build the native CLI
+        shell: bash
+        run: |
+          moon version --all
+          moon update
+          moon fmt --check
+          for target in wasm wasm-gc js native; do
+            moon check --deny-warn --target "$target"
+            moon test --deny-warn --target "$target"
+          done
+          moon build --target native --release --deny-warn cmd/main

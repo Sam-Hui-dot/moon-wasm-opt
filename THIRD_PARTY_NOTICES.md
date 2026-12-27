@@ -14,3 +14,11 @@
 - **Scope**: precompiled CLI WebAssembly fixture (`demo/fixtures/moonbit-self-cli-wasm.wasm`)
 - **Upstream**: https://github.com/moonbitlang/async
 - **License**: Apache-2.0 (Copyright International Digital Economy Academy; full Apache-2.0 text in [`LICENSE`](LICENSE) and [`demo/fixtures/LICENSE`](demo/fixtures/LICENSE)).
+
+## Optional Verification-Only Assets (Not Redistributed)
+
+The component checks install [`@bytecodealliance/jco@1.44.0`](https://www.npmjs.com/package/@bytecodealliance/jco/v/1.44.0) with `npm ci --ignore-scripts` using [the pinned lockfile](demo/jco/package-lock.json) in the Git-ignored `demo/out/jco/` directory.
+
+The [verification helper](demo/component_runtime.py) downloads four [Bytecode Alliance jco runtime components](https://github.com/bytecodealliance/jco/tree/c9ce440d506442098c0b360d6fec70091e934771/packages/jco-transpile/test/fixtures/components/runtime) (`adder`, `strings`, `lists`, and `resources`) into the Git-ignored `demo/out/upstream/` directory. It checks each component and the [upstream license](https://github.com/bytecodealliance/jco/blob/c9ce440d506442098c0b360d6fec70091e934771/packages/jco-transpile/LICENSE) (Apache-2.0 WITH LLVM-exception) against pinned SHA-256 digests before use.
+
+These temporary verification dependencies and binaries are distributed with neither this repository nor the Mooncakes package.

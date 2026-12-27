@@ -148,7 +148,14 @@ fn ComponentReader::instance(
     }
     tag => raise InvalidBinary("unknown instance form \{tag}")
   }
-  ignore(self.scope.add(kind, { signature, members, value_type: None, }))
+  ignore(
+    self.scope.add(kind, {
+      signature,
+      members,
+      value_type: None,
+      resource_owner: None,
+    }),
+  )
 }
 
 ///|
@@ -455,7 +462,12 @@ fn ComponentReader::component_type(
         }
       }
       let signature = if tag == 0x41 { "component" } else { "interface" }
-      { signature, members: Some(scope.exports), value_type: None, }
+      {
+        signature,
+        members: Some(scope.exports),
+        value_type: None,
+        resource_owner: None,
+      }
     }
     0x3f => {
       guard depth == 0 else {
@@ -463,13 +475,15 @@ fn ComponentReader::component_type(
           "resource definition inside a component or instance type",
         )
       }
-      ignore(read_val_type(r))
+      guard r.read_byte() == b'\x7f' else {
+        raise InvalidBinary("resource representation must be i32")
+      }
       if r.component_option() {
         let destructor = r.read_u32()
         ignore(self.scope.get(0x100, destructor))
         self.edge("resource-destructor", 0x100, destructor)
       }
-      component_item("resource")
+      { ..component_item("resource"), resource_owner: Some(self.scope.owner), }
     }
     _ => self.defined_type(tag)
   }
@@ -545,6 +559,7 @@ fn ComponentReader::core_type(self : ComponentReader) -> Unit raise WasmError {
         signature: "core module",
         members: Some(members),
         value_type: None,
+        resource_owner: None,
       }),
     )
   } else {
@@ -747,6 +762,14 @@ fn ComponentReader::canonical(self : ComponentReader) -> Unit raise WasmError {
         raise InvalidBinary(
           "canonical resource operation requires a resource type",
         )
+      }
+      if tag != 3 {
+        guard resource.resource_owner is Some(owner) &&
+          physical_equal(owner, self.scope.owner) else {
+          raise InvalidBinary(
+            "resource.new and resource.rep require a locally defined resource",
+          )
+        }
       }
     }
     0x0e | 0x13 | 0x14 | 0x15 | 0x1a | 0x1b | 0x2e | 0x2f =>

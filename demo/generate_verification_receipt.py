@@ -16,8 +16,7 @@ from verify_interp import PIN
 from verify_oracle import ROOT, OUT, run
 
 RECEIPT = ROOT / "docs/verification-receipt.json"
-BRANCH = "wave3/w24-component-runtime-and-receipt"
-FIXED = json.loads((ROOT / "demo/w10-inputs.json").read_text())["inputs"]
+FIXED = json.loads((ROOT / "demo/w10-inputs.json").read_text(encoding="utf-8"))["inputs"]
 EXTERNAL = SHA256 | COMMUNITY
 SIX = {"linear", "self-gc", "wasi-cli", "moon-tla", "moon-zk", "pair-gc"}
 PROBES = {"minimal", "interfaces", "qualified", "arithmetic", "nested", "gc-nested", "abi"}
@@ -319,7 +318,8 @@ def gates(log):
                                  + rf"{kind} {target} 0$", log, re.M)
             require(len(matches) == 1 and matches[0][0] == matches[0][1], f"{target} {kind}")
             count = int(matches[0][0])
-            require(count == 2 if kind == "whitebox" else count >= 211, "incomplete tests")
+            minimum = 214 if target == "native" else 213
+            require(count == 4 if kind == "whitebox" else count >= minimum, "incomplete tests")
             results[target][kind] = count
     smoke = re.findall(r"^WEB_SMOKE_OK (\w+)", log, re.M)
     dimensions(smoke, ("component", "kernel_wasm", "kernel_wasmgc", "self_lib_wasmgc", "self_cli_wasm"))
@@ -328,6 +328,20 @@ def gates(log):
     dimensions(re.findall(r"^(\w+): 32/32 V8 reads matched$", log, re.M),
                ("i8", "i16", "i32", "i64", "f32", "f64"))
     return {"targets": results, "web_smoke": len(smoke), "oracle": 4, "array_reads": 192}
+
+
+def check_regression_tools(reports, spec_text, cli, wt, spec_tool, node):
+    require(spec_tool.startswith("wasm-tools 1.264.0 "), "wrong spec wasm-tools")
+    summary = unique(re.findall(r"^- (cli_sha256|wasm_tools|spec_rev|node): (.*)$", spec_text, re.M))
+    for name in ("validate-spec", "wat-spec", "interp", "property", "spec-summary"):
+        report = summary if name == "spec-summary" else reports[name]
+        require(report.get("cli_sha256") == cli, f"{name}: CLI hash mismatch")
+        expected_tool = wt if name == "property" else spec_tool
+        require(report.get("wasm_tools") == expected_tool, f"{name}: wasm-tools mismatch")
+        if name != "property":
+            require(report.get("spec_rev") == PIN, f"{name}: spec revision mismatch")
+        if name != "validate-spec":
+            require(report.get("node") == node, f"{name}: Node mismatch")
 
 
 def regression(reports, spec_text):
@@ -383,14 +397,24 @@ def source_commit():
     def git(*args):
         return run(["git", *args]).stdout.strip()
 
-    require(git("branch", "--show-current") == BRANCH, "unexpected branch")
     paths = ["--", ".", ":(exclude)docs/verification-receipt.json"]
     require(not git("status", "--porcelain", *paths), "commit source changes first")
-    return git("log", "-1", "--format=%H", *paths)
+    source = git("log", "-1", "--format=%H", *paths)
+    require(re.fullmatch("[0-9a-f]{40}", source), "missing source commit")
+    require(run(["git", "merge-base", "--is-ancestor", source, "HEAD"], check=False).returncode == 0,
+            "source is not an ancestor of HEAD")
+    require(not git("diff", "--name-only", source, "HEAD", *paths), "source tree drift")
+    return source
 
 
-def generate():
-    source = source_commit()
+def moon_versions(lines):
+    versions = unique((match[1], match[0]) for line in lines
+                      if (match := re.match(r"^(moon|moonc) \S+ \([^()\r\n]+\)(?=\s|$)", line)))
+    dimensions(versions, ("moon", "moonc"))
+    return versions
+
+
+def generate(source):
     paths = {k: OUT / "w24" / (k + ".json") for k in ("fixed", "external", "O1", "O2", "Oz", "hot")}
     paths.update({k: OUT / (k + "-results.json")
                   for k in ("component", "validate-spec", "wat-spec", "interp", "property")})
@@ -414,18 +438,15 @@ def generate():
     node = run(["node", "-v"]).stdout.strip()
     environment = {"node": node, "jco": JCO, "jco_lock_sha256": digest(ROOT / "demo/jco/package-lock.json")}
     require(oracle["environment"] == bench["environment"] == environment and
-            node == hot["node"] == reports["external"]["node"] == reports["property"]["node"] ==
-            reports["fixed"]["environment"]["node"], "runtime version mismatch")
+            node == hot["node"] == reports["external"]["node"] == reports["fixed"]["environment"]["node"], "runtime version mismatch")
     wt = run(["wasm-tools", "--version"]).stdout.strip()
     require(wt == oracle["wasm_tools"] == bench["wasm_tools"] == reports["external"]["wasm_tools"] ==
-            reports["fixed"]["environment"]["wasm_tools"] == reports["property"]["wasm_tools"],
+            reports["fixed"]["environment"]["wasm_tools"],
             "wasm-tools mismatch")
-    spec_tool = reports["wat-spec"]["wasm_tools"]
-    require(spec_tool == reports["validate-spec"]["wasm_tools"] and spec_tool.startswith("wasm-tools 1.264.0 "),
-            "spec tools differ")
-    moon = run(["moon", "version", "--all"]).stdout.splitlines()
-    versions = {name: next(line.split(" ~")[0] for line in moon if line.startswith(name + " "))
-                for name in ("moon", "moonc")}
+    spec_tool = reports["ci"]["wasm_tools"]
+    spec_text = paths["spec"].read_text(encoding="utf-8")
+    check_regression_tools(reports, spec_text, cli, wt, spec_tool, node)
+    versions = moon_versions(run(["moon", "version", "--all"]).stdout.splitlines())
     sizes, pins = core(reports, cli, binaryen)
     require([sizes[p]["external8"]["wins"] for p in PRESETS] == [7, 8, 8] and
             [sizes[p]["fixed16"]["moon"]["bytes"] for p in PRESETS] == [4661429, 4344394, 3915238],
@@ -448,7 +469,7 @@ def generate():
     balanced["w23_rotation"] = {k: reference[k] for k in ("totals", "upstream_totals")}
     ci = reports["ci"]
     validate_oracle(ci)
-    require(ci["wasm_tools"] == spec_tool and ci["environment"] == environment and
+    require(ci["environment"] == environment and
             ci["cli_sha256"] == cli and ci["runtime"].keys() == oracle["runtime"].keys() and
             all(x["output"] == oracle["runtime"][k]["output"] and
                 x["hashes"].keys() == {"original", *PRESETS} for k, x in ci["runtime"].items()),
@@ -465,7 +486,7 @@ def generate():
     balanced["repeats"] = 6
     balanced["initial_3_repeats"] = {k: initial[k] for k in ("totals", "upstream_totals")}
     return {
-        "schema": 1, "branch": BRANCH, "source_commit": source,
+        "schema": 1, "source_commit": source,
         "tools": {**versions, **environment, "wasm_tools": wt, "spec_wasm_tools": spec_tool,
                   "binaryen": binaryen, "binaryen_flags": bench["flags"], "v8": hot["v8"],
                   "cpu": hot["cpu"], "cli_sha256": cli,
@@ -475,7 +496,7 @@ def generate():
                                     if r["optimizer"] == tool) for tool in ("MoonBit", "Binaryen")},
         "components": balanced,
         "tests": gates(paths["gates"].read_text(encoding="utf-8")),
-        "regression": regression(reports, paths["spec"].read_text(encoding="utf-8")),
+        "regression": regression(reports, spec_text),
         "evidence_sha256": {p.relative_to(OUT).as_posix(): digest(p) for p in paths.values()},
     }
 
@@ -490,7 +511,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Require and replay all local reports")
     args = parser.parse_args()
-    payload = generate()
+    payload = generate(source_commit())
     receipt = {"payload": payload, "payload_sha256": checksum(payload)}
     if args.check:
         check(read(RECEIPT), payload)

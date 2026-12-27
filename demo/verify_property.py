@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-from verify_oracle import OUT, ROOT, find_cli_cmd
+from verify_oracle import regression_tools, OUT, ROOT, find_cli_cmd
 
 PROFILES = ("core", "multivalue", "gc", "simd")
 PRESETS = ("-O1", "-O2", "-Os", "-Oz")
@@ -198,6 +198,7 @@ def main():
     if cli[0] == "moon" or not tool or not shutil.which("node"):
         parser.error("native CLI, wasm-tools and Node.js are required")
 
+    provenance = regression_tools(cli, tool)
     modules, three_way, runtime = Counter(), Counter(), {}
     baseline = Counter()
     failure = None
@@ -244,8 +245,7 @@ def main():
             if failure:
                 break
     report = {
-        "node": check(["node", "--version"], "Node version"),
-        "wasm_tools": check([tool, "--version"], "wasm-tools version"),
+        **provenance,
         "start_seed": args.start_seed,
         "cases_per_profile": args.cases_per_profile,
         "max_functions": args.max_functions,

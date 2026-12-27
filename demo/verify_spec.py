@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from verify_oracle import find_cli_cmd, run
+from verify_oracle import regression_tools, find_cli_cmd, run
 from verify_validate import verify as verify_static
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -315,6 +315,7 @@ def main():
     if "--experimental-wasm-exnref " in run(["node", "--v8-options"]).stdout:
         node.append("--experimental-wasm-exnref")
     spec_dir = Path(args.spec_dir).resolve()
+    provenance = regression_tools(cli, wasm_tools, spec_dir)
     suites = discover_wast_files(spec_dir)
     if not suites:
         raise SystemExit(f"No .wast files found under {spec_dir / 'test' / 'core'}")
@@ -475,6 +476,7 @@ def main():
         "",
         "## Official WebAssembly `spec/test/core` + GC Regression Oracle",
         "",
+        *(f"- {key}: {value}" for key, value in provenance.items()),
         f"- **Official `.wast` suites**: {total_suites}/{len(suites)} processed, {len(skipped_suites)} skipped",
         f"- **Round-trip and optimized modules validated**: {total_modules} by wasm-tools, {total_v8_modules} by V8",
         f"- **V8 runtime equivalence**: {total_asserts} returns, {total_traps} traps (including failed instantiation), {total_link_checks} link failures, {total_runtime_skips} skipped module/action checks",

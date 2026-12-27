@@ -10,7 +10,7 @@ import struct
 import subprocess
 import tempfile
 
-from verify_oracle import FIXTURES, OUT, ROOT, find_cli_cmd
+from verify_oracle import regression_tools, FIXTURES, OUT, ROOT, find_cli_cmd
 from verify_validate import convert, directive_kind, known_conversion_skip, top_level_directives
 
 PIN = "4be0857b2e017869ed4c1e7e834a08bdada5caf8"
@@ -411,6 +411,7 @@ def main():
     cli = [str(args.cli.resolve())] if args.cli else find_cli_cmd()
     if tools is None or not shutil.which("node") or len(cli) != 1:
         parser.error("wasm-tools, Node and a native release CLI are required")
+    provenance = regression_tools(cli, tools, spec)
     test = spec / "test"
     available = {p.relative_to(test).as_posix(): p for p in sorted(test.rglob("*.wast"))}
     if not args.suite and len(available) != 266:
@@ -443,7 +444,7 @@ def main():
         report = {
             "assertions": dict(sum((Counter(row["assertions"]) for row in spec_rows), Counter())),
             "skip_reasons": dict(Counter(x["reason"] for row in spec_rows for x in row["skips"])),
-            "spec_snapshot": PIN, "spec": dict(counts), "suites": spec_rows,
+            **provenance, "spec_snapshot": PIN, "spec": dict(counts), "suites": spec_rows,
             "missing_suites": sorted(selected - {name for name, _ in suites}),
         }
         args.out.parent.mkdir(parents=True, exist_ok=True)

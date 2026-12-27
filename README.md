@@ -26,7 +26,9 @@
 | [mizchi/wite](https://github.com/mizchi/wite) | 管理组件构建与依赖、WAC 组合、DCE 和开发服务，也支持组件优化。 |
 | [Milky2018/wasmoon](https://github.com/Milky2018/wasmoon/blob/main/modules/wasmoon/README.mbt.md) | 提供 Wasm 运行时、解释器和原生 JIT。 |
 
-`python demo/verify_component.py` 将原件及三档产物整个交给 jco，逐项比较返回、回调、资源析构和预期 trap。历史六组件另加四份来自 Bytecode Alliance 的上游组件，分组计时。四份合计 282,403 B，`-Oz` 后 154,207 B，对照为 195,045 B。去掉 Custom 段后分别为 154,011 和 156,704 B。三份历史 CLI 壳在占位宿主内只验证 trap，真实命令行行为由独立的 Core 宿主测试覆盖。
+`python demo/verify_component.py` 将原件及三档产物整个交给 jco，逐项比较返回、回调、资源析构和预期 trap。历史六组件与 Bytecode Alliance 的四份上游组件分组计时。三份历史 CLI 壳在占位宿主内只验证 trap，真实命令行行为由独立的 Core 宿主测试覆盖。
+
+上游四件原始合计 282,403 B。与拆包后逐个 Core 调用 Binaryen v133 再重装的结果相比，`-O1` 因保留 DWARF 而跳过三件的 Core #0，四件完整文件均较大，去 Custom 后仍合计多 31,028 B。`-O2` 四件完整文件均较小，去 Custom 后合计多 6,455 B。`-Oz` 完整文件合计 154,207 B，对照为 195,045 B，去 Custom 后分别为 154,011 和 156,704 B。
 
 [完整矩阵与回执复现](docs/JUDGING.md#w24) · [上游来源、许可与逐件实测](docs/external-corpus.md#w24) · [历史组对照与边界](docs/known-gaps.md#w24) · [机器回执](docs/verification-receipt.json)
 
@@ -51,10 +53,11 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   - **全程序与表达式优化**
     - `wasmgc-type-refine`（`opt_type_refine.mbt`）：全程序不可变结构体字段常量传播（`GUFA-Const`）、任意非尾部写后不读结构体字段安全重排裁剪、未逃逸内部函数非空形参收紧与块内非空流传播（消除冗余 `ref.as_non_null`/`ref.is_null`/`br_on_null`）；
     - `wasmgc-struct-inference`（`opt_gc_struct_inference.mbt`）汇总私有结构体的构造点，收紧不可变引用字段。具有单一目标的闭包可改为直接调用，包括无写入的私有可变字段和封闭递归组。改写保留接收者求值和空引用 trap。
-    - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按预计字节收益提炼重复出现的纯表达式、不可变 `struct.get` 和大常数（`Cost-Gated Hoisting`）。指令编码增量按实际 LEB128 长度精确计算，新增局部变量的声明成本按类型固定估算（`Ref` / `RefNull` 为 5 B，其余为 2 B）；
+    - `cse-v2`（`opt_cse_v2.mbt`）：单次使用纯局部下沉（`Local Sinking`）、块内小常数/局部拷贝转发，以及按预计字节收益提炼重复出现的纯表达式、不可变 `struct.get` 和大常数（`Cost-Gated Hoisting`）。指令按实际 LEB128 长度计费。`cse_local_cost` 在同类型末组追加局部变量时只计组内数量的 LEB128 增量，新建组时计入组数的 LEB128 增量、数量字段和实际类型编码（含具体堆类型索引）。
     - `merge-similar` 与 `merge-similar-calls` 共享结构相同的函数体。数值与 SIMD 字面量、同型不可变全局读取、同签名直接调用和同型 `ref.func` 可作为差异槽位。共享同一实参向量的槽位复用形参。导出与表项保留原函数身份，可消除的单次直接调用绕过 thunk。
     - `outline-sequences` 对直线指令区域滚动扫描，`-Oz` 在两个后端均用 8、12、16、24、32、48 指令窗口，提取重复算术、内存访问、调用与 WasmGC 对象操作。单索引复用滚动指纹，先用编码收益上界排除不可能回本的短序列，再复用类型和局部绑定完全相同的候选验证结果，并在长区域处理后尝试短 GC 序列。外提候选必须缩小整个编码模块，并通过静态验证。原有冷 trap 外提仍由 `outline` 提供。
   - **结构体、局部表达式与控制流**
+    - `guard-exits`（`opt_guard.mbt`）让多个短路检查共享冷陷阱出口，保持条件求值顺序，并用带值分支精简符合条件的提前返回。
     - `wasmgc-gufa`（`opt_wasmgc_gufa.mbt`）：全程序 WasmGC 结构体写后不读尾部字段裁剪与只读可变字段 `mut -> imm` 收紧；
     - `wasmgc-local-subtyping`（`opt_local_subtyping.mbt`）验证结构化控制流中的局部变量初始化和全部写入，收紧非空引用槽位，消除随后的冗余空检查与转换。
     - `local-cse`（`opt_cse.mbt`）：基本块内零新增局部变量的 2/3 指令纯表达式公共子表达式复用与内存/字段读转发；
@@ -92,7 +95,7 @@ MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（
   30. `pool-integers` 在尺寸档和 `-O1` 中用私有不可变全局存放高频长整数。计入声明与索引成本，只接受静态验证通过且整文件更小的候选。`-O2` 保留立即数。
   31. `-Oz` 的 `outline-branches` 将重复的无返回值分支提取为私有函数。条件先求值，局部读取按类型捕获，分支内的调用、内存操作与陷阱保持原有顺序。整模块通过静态验证且编码更小时才采用。`compact` 同时将可安全提前计算的 0/1 判断合并为按位与或，读取结构体字段时要求局部引用静态非空。
 
-W22 分支保留除 `name`、`producers`、`license`、`target_features` 以外的自定义段时，导入清理和类型、函数索引重排都会跳过。`-O1` 同时关闭会提前删除类型或函数的去重、模块 DCE、DAE 和 ICF。自定义段中的代码偏移仍可能因指令优化失效。
+W24 在保留除 `name`、`producers`、`license`、`target_features` 以外的自定义段时，导入清理和类型、函数索引重排都会跳过。`-O1` 同时关闭会提前删除类型或函数的去重、模块 DCE、DAE 和 ICF。自定义段中的代码偏移仍可能因指令优化失效。
 
 ## 实测验证结果
 

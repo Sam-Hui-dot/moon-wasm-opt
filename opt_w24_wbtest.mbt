@@ -53,3 +53,36 @@ test "W24 reject a dangling destructor before attempting core rewrites" {
   }
   assert_true(result is None)
 }
+
+///|
+let w24_import_resource : Bytes = b"\x0a\x06\x01\x00\x01r\x03\x01"
+
+///|
+test "W24 reject resource.new and resource.rep on abstract imports" {
+  let imported = w22_header + w24_import_resource
+  let defined = w22_header + b"\x07\x04\x01\x3f\x7f\x00"
+  for canon in [b"\x08\x03\x01\x02\x00", b"\x08\x03\x01\x04\x00"] {
+    validate_component(defined + canon)
+    let rejected = Some(decode_component(imported + canon)) catch {
+      err => {
+        assert_eq(err.section(), "canon")
+        None
+      }
+    }
+    assert_true(rejected is None)
+  }
+}
+
+///|
+test "W24 require i32 resource representation and allow imported resource.drop" {
+  validate_component(w22_header + w24_import_resource + b"\x08\x03\x01\x03\x00")
+  let rejected = Some(
+    decode_component(w22_header + b"\x07\x04\x01\x3f\x7c\x00"),
+  ) catch {
+    err => {
+      assert_eq(err.section(), "type")
+      None
+    }
+  }
+  assert_true(rejected is None)
+}

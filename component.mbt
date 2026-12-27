@@ -148,15 +148,18 @@ priv struct ComponentItem {
   signature : String
   members : Map[String, (Int32, ComponentItem)]?
   value_type : ComponentValueType?
+  // Preserve the defining scope through aliases, including across components.
+  resource_owner : Ref[Unit]?
 }
 
 ///|
 fn component_item(signature : String) -> ComponentItem {
-  { signature, members: None, value_type: None, }
+  { signature, members: None, value_type: None, resource_owner: None, }
 }
 
 ///|
 priv struct ComponentScope {
+  owner : Ref[Unit]
   counts : Map[Int32, Array[ComponentItem]]
   imports : Map[String, (Int32, ComponentItem)]
   type_names : Map[UInt32, String]
@@ -165,7 +168,13 @@ priv struct ComponentScope {
 
 ///|
 fn ComponentScope::new() -> ComponentScope {
-  { counts: Map([]), imports: Map([]), exports: Map([]), type_names: Map([]), }
+  {
+    owner: { val: (), },
+    counts: Map([]),
+    imports: Map([]),
+    exports: Map([]),
+    type_names: Map([]),
+  }
 }
 
 ///|
@@ -274,7 +283,12 @@ fn component_core_report(
       error: diagnostic,
       report,
     },
-    { signature: "core module", members: Some(members), value_type: None, },
+    {
+      signature: "core module",
+      members: Some(members),
+      value_type: None,
+      resource_owner: None,
+    },
   )
 }
 
@@ -366,6 +380,7 @@ fn decode_component_range_with_scope(
               signature: "component",
               members: Some(child_scope.exports),
               value_type: None,
+              resource_owner: None,
             }),
           )
           children.push(child)

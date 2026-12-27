@@ -1,11 +1,82 @@
 """Offline negative controls. No tool installation or cached reports required."""
 
+from contextlib import redirect_stdout
+from functools import partial
+import io
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import generate_verification_receipt as r
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_check_on_another_branch_and_detached_head(self):
+        # Real Git ancestry and worktree checks with a minimal stand-in for the local measurements.
+        with tempfile.TemporaryDirectory() as tmp:
+            run = partial(r.run, cwd=tmp)
+            run(["git", "init", "-q", "-b", "development"])
+            source = Path(tmp, "source.mbt")
+            source.write_text("original", encoding="utf-8")
+            receipt = Path(tmp, "docs/verification-receipt.json")
+            receipt.parent.mkdir()
+
+            def commit(message):
+                run(["git", "add", "."])
+                run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                     "commit", "--no-gpg-sign", "-qm", message])
+
+            commit("source")
+            with patch.object(r, "run", run), patch.object(r, "RECEIPT", receipt), \
+                    patch.object(r, "generate", lambda sha: {"source_commit": sha}), \
+                    patch("sys.argv", ["receipt"]) as argv, redirect_stdout(io.StringIO()):
+                r.main()
+                commit("receipt")
+                argv.append("--check")
+                run(["git", "switch", "-qc", "integration"])
+                r.main()
+                run(["git", "switch", "-q", "--detach"])
+                r.main()
+                source.write_text("changed", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "commit source"):
+                    r.main()
+                commit("drift")
+                with self.assertRaisesRegex(ValueError, "local evidence"):
+                    r.main()
+
+    def test_moon_versions_exclude_paths(self):
+        moon = "moon 0.1.20261218 (6ec65ea 2026-12-18)"
+        moonc = "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)"
+        for path in ("", " /opt/moon/bin", " /Users/name (work)/bin", r" C:\Program Files\moon", " ~/bin"):
+            self.assertEqual(r.moon_versions([moon + path, moonc + path, "moonrun x (date)"]),
+                             {"moon": moon, "moonc": moonc})
+        with self.assertRaises(ValueError):
+            r.moon_versions([moon, "moonc invalid /opt/bin"])
+
+    def test_regression_provenance(self):
+        cli, wt, spec, node = "a" * 64, "wasm-tools 1.227.1", "wasm-tools 1.264.0 (rev)", "v24"
+        fields = dict(cli_sha256=cli, wasm_tools=spec, spec_rev=r.PIN, node=node)
+        reports = {name: fields.copy() for name in ("validate-spec", "wat-spec", "interp", "spec-summary")}
+        del reports["validate-spec"]["node"]
+        reports["property"] = dict(cli_sha256=cli, wasm_tools=wt, node=node)
+
+        def check():
+            summary = "\n".join(f"- {k}: {v}" for k, v in reports["spec-summary"].items())
+            r.check_regression_tools(reports, summary, cli, wt, spec, node)
+
+        check()
+        for name, report in reports.items():
+            for key in list(report):
+                with self.subTest(report=name, field=key):
+                    value = report.pop(key)
+                    with self.assertRaisesRegex(ValueError, name):
+                        check()
+                    report[key] = "b" * 64
+                    with self.assertRaisesRegex(ValueError, name):
+                        check()
+                    report[key] = value
+
     def test_canonical_json(self):
         data = {"é": "月", "a": [1, 2]}
         self.assertEqual(r.canonical(data), '{"a":[1,2],"é":"月"}'.encode())

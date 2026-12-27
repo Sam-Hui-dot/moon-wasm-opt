@@ -23,7 +23,7 @@
 
 ### 回执复现
 
-PowerShell 7 示例。使用本开发分支已提交的源码，PATH 中放 Node 24、npm、MoonBit、Python 3.12+、wasm-tools 1.227.1 和 Binaryen v133。先准备 W10 原件与 inputs.json、同级项目 CLI 测试数据和[八份外部原件](external-corpus.md)。令 `$base` 指向另行构建的 W22 `c4d256d` 原生 release CLI，`$spec` 指向 WebAssembly/spec 的 `4be0857b2e017869ed4c1e7e834a08bdada5caf8`，`$specTools` 为 wasm-tools 1.264.0 所在目录。固定语料的 JSON 报告要求新路径，重跑前先归档旧的 w24 报告。
+PowerShell 7 示例。使用回执对应的已提交源码，PATH 中放 Node 24、npm、MoonBit、Python 3.12+、wasm-tools 1.227.1 和 Binaryen v133。先准备 W10 原件与 inputs.json、同级项目 CLI 测试数据和[八份外部原件](external-corpus.md)。令 `$base` 指向另行构建的 W22 `c4d256d` 原生 release CLI，`$spec` 指向 WebAssembly/spec 的 `4be0857b2e017869ed4c1e7e834a08bdada5caf8`，`$specTools` 为 wasm-tools 1.264.0 所在目录。固定语料的 JSON 报告要求新路径，重跑前先归档旧的 w24 报告。
 
 ```powershell
 $env:MOON_WORK = "off"
@@ -71,7 +71,7 @@ python demo/generate_verification_receipt.py
 python demo/generate_verification_receipt.py --check
 ```
 
-先提交源码，再生成回执并单独提交。生成器从 Git 取排除回执后的最后一次源码提交。`--check` 需要本轮本地报告，重新核算每个样本的维度、中位数、分组总量、摘要与执行观测。不同机器的计时和路径会改变回执。只核对传输完整性时，可对 payload 按键排序、UTF-8、无额外空格的 JSON 计算 SHA-256，摘要本身不提供签名。
+先提交源码，再生成回执并单独提交。生成器从 Git 取排除回执后的最后一次源码提交，核对其为 HEAD 的祖先且其余文件无漂移。分支名不参与校验，可在快进合并或 detached HEAD 后重放。`--check` 需要本轮本地报告，重新核算每个样本的维度、中位数、分组总量、摘要与执行观测。五份回归报告须匹配本次 CLI 的 SHA-256 和各自的工具版本，规范报告还须匹配固定的 spec 提交。不同机器的计时和原始报告摘要会改变回执。只核对传输完整性时，可对 payload 按键排序、UTF-8、无额外空格的 JSON 计算 SHA-256，摘要本身不提供签名。
 
 ## W23 验收结果（2026-12-27，独立分支）
 
@@ -199,7 +199,7 @@ W20 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/
 | [WAT 往返](../demo/verify_wat.py)（历史回归） | 二进制 → WAT → 二进制通过 **2,555** 个，打印文本也通过 `wasm-tools parse` |
 | WAT 直解与负例（历史回归） | 直接解析官方原文 **2,453** 个，跳过 5 个旧式异常正例。畸形文本 **1,291 / 1,291** 拒绝，均有行列号 |
 | [解释器](../demo/verify_interp.py) · 检查 266 套，执行 256 套，231 套含可执行断言 | **58,007 通过，70 跳过，0 失败**。其中 58,005 同时符合 spec 和 Node.js，2 条数组与元素段同时越界的断言仅按 spec 判定 |
-| [组件优化](../demo/verify_component.py) | 6 个正例 × 3 档均通过 wasm-tools，WIT 文本与提取模块运行结果一致，10 个负例均拒绝。两份无元数据夹具在 `-Oz` 下分别从 133 到 108 B、204 到 153 B。[逐项结果](../README.md#6-component-model-对拍) |
+| [组件优化](../demo/verify_component.py) | 14 个正例 × 3 档均通过 wasm-tools，WIT 文本一致。含原件共 56 次 jco 完整组件执行，返回值、回调、资源析构和预期 trap 均匹配，10 个负例均拒绝。两份无元数据夹具在 `-Oz` 下分别从 133 到 108 B、204 到 153 B。[逐项结果](../README.md#6-component-model-对拍) |
 
 [静态计数边界](known-gaps.md#static-validation)排除转换阶段即被拒的 1,287 条文本、参考工具接受的 4 条畸形文本和 12 条无法转换的旧式异常用例。
 
@@ -264,7 +264,7 @@ W19 在固定 10 份和原外部 6 份上，`-O1`、`-O2`、`-Oz` 总体积分�
 
 **未覆盖项与差距**
 
-- `-O2` 仍落后 v133 的外部与小样本：`moonflac`（+280 B）、`MoonJLS`（+476 B）、`cutoff`（+1,248 B）、`kernel-wasmgc`（+13 B）、`zk-wasmgc`（+165 B）、`kernel-wasm`（+479 B），主要源于为保护 V8 热执行而刻意未在 `-O2` 启用的 `i32.or` 边界合并，以及 Binaryen 更激进的多点大函数内联。 [固定逐项](known-gaps.md#w21-fixed-results) · [外部逐项](external-corpus.md#w21-外部实测)
+- W23/W24 的 `-O2` 在[外部八份](external-corpus.md#w23-外部应用2026-12-27)上完整文件 8/8 小于 v133。去 Custom 后只有 cutoff 仍多 24 B。[固定十份](known-gaps.md#w23)中仍有三份完整文件较大，分别是 kernel-wasmgc（+13 B）、moon-zk-wasm-gc（+49 B）和 kernel-wasm（+475 B）。外部组 `-O1` 仍有 a3dfm 多 1,230 B。
 
 - 原 78 套的宿主导入、注册链接和 `anyref` 参数共 1,448 条跳过已清零。[剩余 70 条](known-gaps.md#reference-interpreter)均因 wasm-tools 无法转换旧版异常模块，分别是 `rethrow` 12 条、`throw` 7 条、`try_catch` 31 条、`try_delegate` 20 条。另有 4 条模块指令超出 V8 容量限制，单列在报告中，不计入断言。
 - 组件的[静态检查](known-gaps.md#component-model)仍不验证完整子类型和资源生命周期。[W24](#w24) 用独立 jco 运行时检查选定实例的资源操作和析构序列。

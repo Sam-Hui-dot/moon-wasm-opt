@@ -6,10 +6,9 @@ import json
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import tempfile
 
-from verify_oracle import OUT, find_cli_cmd, run
+from verify_oracle import regression_tools, OUT, find_cli_cmd, run
 
 VALID = {"module", "module_definition", "assert_uninstantiable", "assert_unlinkable"}
 NEGATIVE = {"assert_invalid", "assert_malformed"}
@@ -279,6 +278,7 @@ def verify(spec_dir, selected=None, jobs=4, features=None, executable=None):
     if cli[0] == "moon":
         raise SystemExit("Build the native release CLI before running the validation oracle")
     spec_dir = Path(spec_dir).resolve()
+    provenance = regression_tools(cli, wasm_tools, spec_dir, node=False)
     test_dir = spec_dir / "test"
     suites = {p.relative_to(test_dir).as_posix(): p for p in sorted(test_dir.rglob("*.wast"))}
     if selected:
@@ -312,17 +312,10 @@ def verify(spec_dir, selected=None, jobs=4, features=None, executable=None):
                 if i % 25 == 0 or i == len(pending):
                     print(f"[VALIDATE] {i}/{len(pending)} suites", flush=True)
 
-    version = run([wasm_tools, "--version"]).stdout.strip()
-    revision = subprocess.run(
-        ["git", "-C", str(spec_dir), "rev-parse", "--show-toplevel"],
-        capture_output=True, text=True, encoding="utf-8",
-    )
-    if revision.returncode == 0 and Path(revision.stdout.strip()).resolve() == spec_dir:
-        snapshot = run(["git", "-C", str(spec_dir), "rev-parse", "HEAD"]).stdout.strip()
-    else:
-        snapshot = spec_dir.name
+    version = provenance["wasm_tools"]
+    snapshot = provenance["spec_rev"]
     report = {
-        "spec": snapshot, "wasm_tools": version, "features": features or "default",
+        **provenance, "spec": snapshot, "features": features or "default",
         "suites": output, "totals": dict(totals), "negative_directives": dict(source_totals),
     }
     prefix = "validate-spec-selected" if selected else "validate-spec"

@@ -60,7 +60,7 @@ def install():
     run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline",
          "--cache", OUT / "npm-cache"], cwd=directory)
     lib = directory / "node_modules/@bytecodealliance/jco"
-    if json.loads((lib / "package.json").read_text())["version"] != JCO:
+    if json.loads((lib / "package.json").read_text(encoding="utf-8"))["version"] != JCO:
         raise ValueError("unexpected jco version")
     return {"node": version, "jco": JCO, "jco_lock_sha256": digest(directory / "package-lock.json")}
 

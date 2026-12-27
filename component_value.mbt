@@ -15,7 +15,7 @@ fn component_value_item(
   signature : String,
   shape : ComponentValueType,
 ) -> ComponentItem {
-  { signature, members: None, value_type: Some(shape), }
+  { signature, members: None, value_type: Some(shape), resource_owner: None, }
 }
 
 ///|

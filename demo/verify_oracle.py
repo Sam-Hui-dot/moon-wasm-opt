@@ -6,6 +6,7 @@
    - CLI exit status, stdout, stderr and generated Wasm bytes, using a compatible WASI host.
 3. Optional same-host Binaryen comparison with outputs validated by V8 and wasm-tools.
 """
+import hashlib
 import json
 import shutil
 import subprocess
@@ -24,6 +25,22 @@ def run(cmd, cwd=ROOT, check=True):
     if check and res.returncode != 0:
         raise RuntimeError(f"Command failed ({res.returncode}): {cmd}\n{res.stdout}\n{res.stderr}")
     return res
+
+
+def regression_tools(cli, wasm_tools, spec_dir=None, *, node=True):
+    """Capture the actual native executable and oracle versions before running cases."""
+    if len(cli) != 1:
+        raise ValueError("regression evidence requires a native CLI")
+    info = {"cli_sha256": hashlib.sha256(Path(cli[0]).read_bytes()).hexdigest(),
+            "wasm_tools": run([wasm_tools, "--version"]).stdout.strip()}
+    if node:
+        info["node"] = run(["node", "--version"]).stdout.strip()
+    if spec_dir is not None:
+        if (spec_dir / ".git").exists():
+            info["spec_rev"] = run(["git", "-C", spec_dir, "rev-parse", "HEAD"]).stdout.strip()
+        else:
+            info["spec_rev"] = spec_dir.name.removeprefix("spec-")
+    return info
 
 
 def find_cli_cmd():

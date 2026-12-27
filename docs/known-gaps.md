@@ -4,7 +4,7 @@ The current published Mooncakes version is `0.12.1` (including **W21** and `moon
 
 ## W24
 
-2026-12-28，Windows x64，Core Ultra 9 275HX，Node 24.14.1，moon 0.1.20261126，Binaryen v133。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。W24 增加完整组件执行与数据核对，沿用 W23 优化器。没有观察到需要改写核心 Pass 或组件段编码的行为偏差。[工具定位](../README.md#w24--完整组件执行与生态定位) · [jco 执行矩阵](JUDGING.md#w24) · [上游四件](external-corpus.md#w24) · [回执](verification-receipt.json)
+2026-12-28，Windows x64，Core Ultra 9 275HX，Node 24.14.1，moon 0.1.20261126，Binaryen v133。下表保留 W24 首轮测量，使用 moon 0.1.20261218 和 moonc rc3 的复测数据见[机器回执](verification-receipt.json)。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。W24 增加完整组件执行与数据核对，沿用 W23 优化器。没有观察到需要改写核心 Pass 或组件段编码的行为偏差。[工具定位](../README.md#w24--完整组件执行与生态定位) · [jco 执行矩阵](JUDGING.md#w24) · [上游四件](external-corpus.md#w24) · [回执](verification-receipt.json)
 
 ### 同一批 Core 输入
 

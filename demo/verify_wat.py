@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-from verify_oracle import OUT, find_cli_cmd, run
+from verify_oracle import regression_tools, OUT, find_cli_cmd, run
 from verify_spec import NODE_HARNESS
 from verify_validate import VALID, directive_kind, load_cases, top_level_directives
 
@@ -288,6 +288,7 @@ def main():
     cli, tool = find_cli_cmd(), shutil.which("wasm-tools")
     if not tool or cli[0] == "moon":
         parser.error("native release CLI and wasm-tools are required")
+    provenance = regression_tools(cli, tool, spec)
     selected = args.suite or suites.keys()
     paths = args.path or STAGES
     out = []
@@ -322,12 +323,9 @@ def main():
             counts[entry["path"]][entry["status"]] += 1
         for path, stats in suite["runtime"].items():
             runtime[path].update(stats)
-    git = result(["git", "-C", str(spec), "rev-parse", "--show-toplevel"])
-    snapshot = spec.name
-    if git[0] == 0 and Path(git[1]).resolve() == spec:
-        snapshot = result(["git", "-C", str(spec), "rev-parse", "HEAD"])[1]
+    snapshot = provenance["spec_rev"]
     report = {
-        "spec": snapshot, "wasm_tools": run([tool, "--version"]).stdout.strip(),
+        **provenance, "spec": snapshot,
         "totals": counts, "runtime": runtime, "suites": out,
     }
     prefix = "wat-spec-selected" if args.suite or args.path else "wat-spec"

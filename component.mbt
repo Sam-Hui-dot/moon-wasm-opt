@@ -232,11 +232,15 @@ fn component_core_report(
   bytes : Bytes,
   offset : Int32,
   index : UInt32,
+  decoded : Map[Int32, (Bytes, WasmModule)]?,
 ) -> (EmbeddedCoreReport, ComponentItem) raise ComponentError {
   let offsets = []
   let body_lengths = []
   let core = decode_module_with_offsets(bytes, Some(offsets), body_lengths~) catch {
     err => raise ComponentDecodeError(offset, "core:module", error_message(err))
+  }
+  if decoded is Some(cache) {
+    cache[offset] = (bytes, core)
   }
   let diagnostic = try {
     validate_decoded(core, Some(offsets))
@@ -279,6 +283,7 @@ fn decode_component_range_with_scope(
   r : BinReader,
   scopes : Array[ComponentScope],
   scope : ComponentScope,
+  decoded : Map[Int32, (Bytes, WasmModule)]?,
 ) -> ComponentReport raise ComponentError {
   let start = r.pos
   guard scopes.length() < 64 else {
@@ -341,6 +346,7 @@ fn decode_component_range_with_scope(
             sr.read_bytes(payload_bytes),
             payload_offset,
             index.reinterpret_as_uint(),
+            decoded,
           )
           ignore(scope.add(0x111, item))
           core_modules.push(core)
@@ -352,7 +358,9 @@ fn decode_component_range_with_scope(
         }
         4 => {
           let child_scope = ComponentScope::new()
-          let child = decode_component_range_with_scope(sr, scopes, child_scope)
+          let child = decode_component_range_with_scope(
+            sr, scopes, child_scope, decoded,
+          )
           ignore(
             scope.add(4, {
               signature: "component",
@@ -432,6 +440,7 @@ pub fn decode_component(bytes : Bytes) -> ComponentReport raise ComponentError {
     BinReader::new(bytes),
     [],
     ComponentScope::new(),
+    None,
   )
 }
 

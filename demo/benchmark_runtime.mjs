@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const self = fileURLToPath(import.meta.url);
-const cli = resolve(here, "../_build/native/release/build/cmd/main",
+const cli = process.env.MOON_CURRENT_CLI ?? resolve(here, "../_build/native/release/build/cmd/main",
   process.platform === "win32" ? "main.exe" : "main");
 // Optional previous native CLI participates in the same rotations and checks.
 const baseline = process.env.MOON_BASELINE_CLI;
@@ -28,6 +28,16 @@ const cases = {
   "kernel-wasm": ["moonbit-kernel-wasm.wasm", 512],
   "kernel-wasmgc": ["moonbit-kernel-wasmgc.wasm", 512],
 };
+const hotPreset = process.env.MOON_HOT_PRESET ?? "-O2";
+const balanced = process.env.MOON_HOT_BALANCED === "1";
+const hotBatches = balanced ? 72 : 24;
+const extended = ["moon-cel-gc", "moonflac", "cutoff", "MoonJLS", "kernel-wasmgc", "self-lib-wasmgc"];
+const defaults = Object.keys(cases);
+Object.assign(cases, {
+  cutoff: ["recalc.wasm", 96, "8a8b819f9d250ddd76c20b8645e10c09510f869eb201ed0cb7d4ceffbca42916"],
+  MoonJLS: ["moonjls.wasm", 32, "0a52ef136f7526769b0cf54e40981fdd7649fcdaa75d2bf32c9251b884880e61"],
+  "self-lib-wasmgc": ["moonbit-self-lib-wasmgc.wasm", 50],
+});
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
 function workload(name) {
@@ -79,6 +89,18 @@ function workload(name) {
       const status = e.run_decode();
       return [status ?? null, result];
     }};
+  }
+  if (name === "cutoff" || name === "MoonJLS") {
+    let stdout;
+    const spectest = { print_char(c) { stdout += String.fromCodePoint(c); } };
+    return { imports: { spectest }, run(e) {
+      stdout = "";
+      e._start();
+      return stdout;
+    }};
+  }
+  if (name === "self-lib-wasmgc") {
+    return { run: (e, i) => e.self_opt_checksum([0, 1, 42, -1337, 99999][i % 5]) };
   }
   const fn = name === "kernel-wasm" ? "sum_weighted" : "gc_point_score";
   return { run: (e, i) => e[fn](4096 + (i & 31)) };
@@ -165,26 +187,93 @@ async function measure(name, folder, inputs) {
   })) };
 }
 
-if (process.argv[2] === "--cold") {
+// Build each variant once. Rotate compilation and batch order across
+// independent processes. Keep assertions outside the timed interval.
+async function extendedHot(name, paths, offset) {
+  const batch = extendedBatch(name);
+  const original = await instantiate(name, paths.original);
+  const expected = Array.from({ length: batch }, (_, i) => original.run(i));
+  const variants = [];
+  // For three tools the six children cover all compilation orders.
+  const order = rotate(tools, offset);
+  if (balanced && offset % 2) order.reverse();
+  for (const tool of order) {
+    const { run } = await instantiate(name, paths[tool]);
+    variants.push({ tool, run, samples: [] });
+  }
+  for (let round = 0; round < hotBatches * 2; round++) {
+    // Reverse each full rotation to balance the preceding tool as well.
+    const rows = rotate(variants, round);
+    if (balanced && Math.floor(round / variants.length) % 2) rows.reverse();
+    for (const row of rows) {
+      const results = new Array(batch);
+      const start = performance.now();
+      for (let i = 0; i < batch; i++) results[i] = row.run(i);
+      const elapsed = performance.now() - start;
+      assert.deepEqual(results, expected, name + " " + row.tool);
+      if (round >= hotBatches) row.samples.push(elapsed);
+    }
+  }
+  return Object.fromEntries(variants.map(r => [r.tool, r.samples]));
+}
+
+function extendedBatch(name) {
+  return name === "kernel-wasmgc" ? 128 : name === "moonflac" ? 512 : cases[name][1];
+}
+
+function extendedGroup(name, inputs, folder) {
+  const [file, , pin] = cases[name];
+  const batch = extendedBatch(name);
+  const original = join(pin ? inputs : join(here, "fixtures"), file);
+  assert.equal(digest(readFileSync(original)), pin ?? kernels[file], file);
+  const paths = { original }, variants = {};
+  for (const tool of tools) {
+    const dest = paths[tool] = join(folder, name + tool + ".wasm");
+    if (tool === "v133") execFileSync("wasm-opt", [hotPreset, ...flags, original, "-o", dest]);
+    else execFileSync(tool === "baseline" ? baseline : cli, ["opt", original, hotPreset, "--out", dest]);
+    const bytes = readFileSync(dest);
+    variants[tool] = { bytes: bytes.length, sha256: digest(bytes), samples: [] };
+  }
+  for (let n = 0; n < 6; n++) {
+    const samples = JSON.parse(execFileSync(process.execPath,
+      [self, "--hot-child", name, JSON.stringify(paths), String(n)]));
+    for (const tool of tools) variants[tool].samples.push(samples[tool]);
+  }
+  for (const row of Object.values(variants)) row.hot_ms = median(row.samples.map(median));
+  console.error(name, tools.map(t => [t, variants[t].bytes, variants[t].hot_ms.toFixed(4)]));
+  return { name, file, batch, sha256: pin ?? kernels[file], variants };
+}
+
+if (process.argv[2] === "--hot-child") {
+  console.log(JSON.stringify(await extendedHot(process.argv[3], JSON.parse(process.argv[4]), +process.argv[5])));
+} else if (process.argv[2] === "--cold") {
   const { cold, run } = await instantiate(process.argv[3], process.argv[4]);
   console.log(JSON.stringify({ cold, result: run(0) }));
 } else {
   const binaryen = execFileSync("wasm-opt", ["--version"], { encoding: "utf8" }).trim();
   assert.match(binaryen, /^wasm-opt version 133\b/);
-  const inputs = resolve(process.argv[2] ?? join(here, "out/w11-external"));
+  const hotOnly = process.argv[2] === "--extended";
+  const inputs = resolve(process.argv[hotOnly ? 3 : 2] ?? join(here, "out/w11-external"));
   const folder = mkdtempSync(join(tmpdir(), "moon-runtime-"));
   const results = [];
   try {
-    for (const name of process.argv.length > 3 ? process.argv.slice(3) : Object.keys(cases)) {
-      assert.ok(Object.hasOwn(cases, name), name);
-      const group = await measure(name, folder, inputs);
-      results.push(group);
-      console.error("PASS", name, group.rows.map(r => r.hot_ms.toFixed(3)).join(" "));
+    if (hotOnly) {
+      assert.ok(presets.includes(hotPreset));
+      for (const name of extended) results.push(extendedGroup(name, inputs, folder));
+    } else {
+      const names = process.argv.length > 3 ? process.argv.slice(3) : defaults;
+      for (const name of names) {
+        assert.ok(Object.hasOwn(cases, name), name);
+        const group = await measure(name, folder, inputs);
+        results.push(group);
+        console.error("PASS", name, group.rows.map(r => r.hot_ms.toFixed(3)).join(" "));
+      }
     }
     console.log(JSON.stringify({ node: process.version, v8: process.versions.v8, cpu: cpus()[0].model,
       platform: process.platform, binaryen, flags, cli_sha256: digest(readFileSync(cli)),
       baseline_sha256: baseline ? digest(readFileSync(baseline)) : undefined,
-      warmups: { optimizer: 1, cold: 1, hot: 7 }, results }, null, 2));
+      preset: hotOnly ? hotPreset : undefined,
+      warmups: hotOnly ? { processes: 6, hot: hotBatches, timed: hotBatches, balanced } : { optimizer: 1, cold: 1, hot: 7 }, results }, null, 2));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

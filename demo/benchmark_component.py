@@ -68,15 +68,15 @@ def validate(tool, path):
     return run([tool, "component", "wit", path]).stdout
 
 
-def measure(cli, tool, binaryen, flags, source, preset, work, wit, orders):
+def measure(clis, tool, binaryen, flags, source, preset, work, wit, orders):
     dest = work / "result.component.wasm"
     results = {}
     for i, order in enumerate(orders):
         for name in order:
             dest.unlink(missing_ok=True)
             start = time.perf_counter()
-            if name == "moon":
-                result = run([cli, "opt-component", source, preset, "--out", dest, "--report-format", "json"])
+            if name in clis:
+                result = run([clis[name], "opt-component", source, preset, "--out", dest, "--report-format", "json"])
             else:
                 split_optimize(binaryen, flags, source, preset, dest, work)
             ms = (time.perf_counter() - start) * 1000
@@ -86,7 +86,7 @@ def measure(cli, tool, binaryen, flags, source, preset, work, wit, orders):
                     raise ValueError(f"{source.name} {preset} {name}: WIT changed")
                 results[name] = {"bytes": dest.stat().st_size, "stripped": stripped_size(tool, dest, work),
                                  "sha256": sha, "first_ms": ms, "samples_ms": []}
-                if name == "moon":
+                if name in clis:
                     report = results[name]["report"] = json.loads(result.stdout)
                     if (report["core_module_count"] != 2 or report["after_bytes"] != results[name]["bytes"]
                             or report["before_bytes"] != source.stat().st_size):
@@ -103,10 +103,15 @@ def measure(cli, tool, binaryen, flags, source, preset, work, wit, orders):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-dir", type=Path, default=OUT / "corpus")
+    parser.add_argument("--baseline-cli", type=Path, help="Include a previous native release build in rotations")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--out", type=Path, default=OUT / "component-benchmark.json")
     args = parser.parse_args()
     cli, tool = tools(parser)
+    clis = {"moon": Path(cli)}
+    if args.baseline_cli:
+        clis["baseline"] = args.baseline_cli.resolve()
+    names = [*clis, "split"]
     binaryen = shutil.which("wasm-opt")
     if not binaryen or args.repeat < 1:
         parser.error("wasm-opt v133 and a positive repeat count are required")
@@ -117,6 +122,8 @@ def main():
     summary = {"platform": platform.platform(), "binaryen": version, "flags": flags,
                "wasm_tools": run([tool, "--version"]).stdout.strip(),
                "cli_sha256": digest(Path(cli)), "results": rows}
+    if args.baseline_cli:
+        summary["baseline_sha256"] = digest(clis["baseline"])
     with tempfile.TemporaryDirectory(dir=OUT, prefix="components-") as temp:
         work = Path(temp)
         paths, summary["inputs"] = corpus(tool, work, args.corpus_dir.resolve())
@@ -129,17 +136,19 @@ def main():
             if direct.returncode == 0 or "wasm component" not in direct.stderr.lower():
                 raise ValueError(f"unexpected direct Binaryen result: {row['direct']}")
             for j, preset in enumerate(PRESETS):
-                # Alternate the first tool across samples, presets and files.
-                orders = [["split", "moon"] if (i + n + j) % 2 else ["moon", "split"]
-                          for i in range(args.repeat + 1)]
-                pair = measure(cli, tool, binaryen, flags, path, preset, work, wit, orders)
+                # Rotate the first tool across samples, presets and files.
+                orders = []
+                for i in range(args.repeat + 1):
+                    k = (i + n + j) % len(names)
+                    orders.append(names[k:] + names[:k])
+                pair = measure(clis, tool, binaryen, flags, path, preset, work, wit, orders)
                 row[preset] = {**pair, "orders": orders}
                 print(name, preset, *(f"{key} {r['bytes']} B {r['median_ms']:.2f} ms"
                                        for key, r in pair.items()), flush=True)
     totals = summary["totals"] = {k: sum(r[k] for r in rows.values()) for k in ("bytes", "stripped")}
     for preset in PRESETS:
         totals[preset] = {}
-        for name in ("moon", "split"):
+        for name in names:
             data = {k: sum(r[preset][name][k] for r in rows.values())
                     for k in ("bytes", "stripped", "first_ms", "median_ms")}
             data["saved"] = totals["bytes"] - data["bytes"]

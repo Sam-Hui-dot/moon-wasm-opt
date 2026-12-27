@@ -265,7 +265,19 @@ pub fn optimize_bytes(
   bytes : Bytes,
   config~ : OptConfig = opt_config(),
 ) -> (Bytes, OptReport) raise WasmError {
-  let initial = decode_module(bytes)
+  let (out, _, report) = optimize_decoded(bytes, decode_module(bytes), config)
+  (out, report)
+}
+
+///|
+// The original bytes are authoritative for size and no-op preservation.
+// Component callers already decoded and validated the input with offsets.
+fn optimize_decoded(
+  bytes : Bytes,
+  initial : WasmModule,
+  config : OptConfig,
+) -> (Bytes, WasmModule, OptReport) {
+
   // Protect existing type indices throughout the metadata-preserving
   // preset, including earlier passes that could remove an entire group.
   let config = if config.level == O1 &&
@@ -959,6 +971,9 @@ pub fn optimize_bytes(
   if config.level == Oz && config.enable_outline {
     keep_smaller("outline-branches", pass_outline_branches)
   }
+  if config.enable_simplify_cfg {
+    keep_smaller("guard-exits", pass_guard_exits)
+  }
   if config.enable_module_dce {
     // Even unreferenced imports participate in link-time checks.
     if config.prune_unused_imports {
@@ -1014,7 +1029,7 @@ pub fn optimize_bytes(
     after_instrs: module_total_instrs(cur),
     passes,
   }
-  (final_bytes, report)
+  (final_bytes, cur, report)
 }
 
 ///|

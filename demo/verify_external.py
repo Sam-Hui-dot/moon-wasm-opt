@@ -358,6 +358,7 @@ def main():
     parser.add_argument("--inputs", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--download", action="store_true", help="Fetch missing inputs and require pinned hashes")
     parser.add_argument("--out", type=Path, default=OUT / "w12-external.json")
+    parser.add_argument("--wasm-tools-version", choices=("1.264.0", "1.227.1"), default="1.264.0")
     parser.add_argument("--community", action="store_true", help="Include cutoff and MoonJLS in addition to the original six")
     parser.add_argument("--baseline-cli", type=Path)
     parser.add_argument("--repeat", type=int, default=3)
@@ -374,8 +375,8 @@ def main():
     version = run(binaryen, "--version")
     require_v133(parser, version)
     tools = run("wasm-tools", "--version")
-    if tools.split()[:2] != ["wasm-tools", "1.264.0"]:
-        parser.error(f"expected wasm-tools 1.264.0, found {tools}")
+    if tools.split()[:2] != ["wasm-tools", args.wasm_tools_version]:
+        parser.error(f"expected wasm-tools {args.wasm_tools_version}, found {tools}")
     if args.baseline_cli and not args.baseline_cli.is_file():
         parser.error("missing baseline CLI")
     inputs = fetch_inputs(args.inputs, args.download, args.community)

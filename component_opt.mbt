@@ -118,17 +118,19 @@ fn component_core_abi(
 }
 
 ///|
-fn optimize_embedded_core(raw : Bytes, config : OptConfig) -> (Bytes, String?) {
+fn optimize_embedded_core(
+  raw : Bytes,
+  before : WasmModule,
+  config : OptConfig,
+) -> (Bytes, String?) {
   try {
-    let before = decode_module(raw)
     if !config.strip_custom && !can_renumber(before, true) {
       return (raw, Some("opaque core custom section"))
     }
-    let (candidate, _) = optimize_bytes(raw, config~)
+    let (candidate, after, _) = optimize_decoded(raw, before, config)
     if candidate.length() >= raw.length() {
       return (raw, Some("no size reduction"))
     }
-    let after = decode_module(candidate)
     validate_module(after)
     let groups = Map([])
     let next : Ref[UInt32] = { val: 0U, }
@@ -148,6 +150,7 @@ fn rewrite_component(
   node : ComponentReport,
   config : OptConfig,
   inherited : String?,
+  decoded : Map[Int32, (Bytes, WasmModule)],
 ) -> (Bytes, ComponentOptReport) {
   let mut blocked = inherited
   if !config.strip_custom && blocked is None {
@@ -182,11 +185,12 @@ fn rewrite_component(
     let replacement = match section.id {
       1 => {
         let core = node.core_modules[cores.length()]
-        let raw = bytes[start:end].to_owned()
+        let (raw, before) = decoded[start]
+        decoded.remove(start)
         let (result, skip_reason) = if blocked is Some(_) {
           (raw, blocked)
         } else {
-          optimize_embedded_core(raw, config)
+          optimize_embedded_core(raw, before, config)
         }
         cores.push({
           offset: start,
@@ -212,6 +216,7 @@ fn rewrite_component(
           node.children[children.length()],
           config,
           blocked,
+          decoded,
         )
         children.push(child)
         gc_count += child.wasmgc_count
@@ -265,13 +270,21 @@ pub fn optimize_component_bytes(
   bytes : Bytes,
   config~ : OptConfig = opt_config(),
 ) -> (Bytes, ComponentOptReport) raise ComponentError {
-  let node = decode_component(bytes)
+  // Absolute payload offsets distinguish nested modules with equal indices.
+  let decoded = Map([])
+  let node = decode_component_range_with_scope(
+    BinReader::new(bytes),
+    [],
+    ComponentScope::new(),
+    Some(decoded),
+  )
   validate_embedded_cores(node)
   rewrite_component(
     bytes,
     node,
     { ..config, prune_unused_imports: false, },
     None,
+    decoded,
   )
 }
 

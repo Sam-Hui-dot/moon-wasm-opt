@@ -346,7 +346,7 @@ fn hoist_repeated_exprs_seq(
   mut_globals : Set[UInt32],
   flat_types : Array[SubType],
   next_local : Ref[UInt32],
-  new_locals : Array[ValType],
+  groups : Array[LocalGroup],
 ) -> Array[Instr] {
   if next_local.val >= 124U || instrs.is_empty() {
     return instrs
@@ -357,7 +357,7 @@ fn hoist_repeated_exprs_seq(
     match ins {
       Block(bt, b) => {
         let nb = hoist_repeated_exprs_seq(
-          b, mut_globals, flat_types, next_local, new_locals,
+          b, mut_globals, flat_types, next_local, groups,
         )
         if !physical_equal(nb, b) {
           changed = true
@@ -366,7 +366,7 @@ fn hoist_repeated_exprs_seq(
       }
       Loop(bt, b) => {
         let nb = hoist_repeated_exprs_seq(
-          b, mut_globals, flat_types, next_local, new_locals,
+          b, mut_globals, flat_types, next_local, groups,
         )
         if !physical_equal(nb, b) {
           changed = true
@@ -375,10 +375,10 @@ fn hoist_repeated_exprs_seq(
       }
       If(bt, t, e) => {
         let nt = hoist_repeated_exprs_seq(
-          t, mut_globals, flat_types, next_local, new_locals,
+          t, mut_globals, flat_types, next_local, groups,
         )
         let ne = hoist_repeated_exprs_seq(
-          e, mut_globals, flat_types, next_local, new_locals,
+          e, mut_globals, flat_types, next_local, groups,
         )
         if !physical_equal(nt, t) || !physical_equal(ne, e) {
           changed = true
@@ -387,7 +387,7 @@ fn hoist_repeated_exprs_seq(
       }
       TryTable(bt, cs, b) => {
         let nb = hoist_repeated_exprs_seq(
-          b, mut_globals, flat_types, next_local, new_locals,
+          b, mut_globals, flat_types, next_local, groups,
         )
         if !physical_equal(nb, b) {
           changed = true
@@ -544,11 +544,7 @@ fn hoist_repeated_exprs_seq(
           continue
         }
         // Check net byte savings: (cnt - 1) * (sz - 2) - 2 (LocalTee) - decl_cost >= 2
-        let decl_cost = match vt {
-          Ref(_) | RefNull(_) => 5
-          _ => 2
-        }
-        let overhead = 2 + decl_cost
+        let overhead = 2 + cse_local_cost(groups, vt)
         let net_saved = (cnt - 1) * (sz - 2) - overhead
         if net_saved < 2 {
           continue
@@ -583,7 +579,11 @@ fn hoist_repeated_exprs_seq(
         }
         let tmp = next_local.val
         next_local.val += 1U
-        new_locals.push(vt)
+        if groups.last() is Some(last) && last.val_type == vt {
+          groups[groups.length() - 1] = { ..last, count: last.count + 1U, }
+        } else {
+          groups.push({ count: 1U, val_type: vt, })
+        }
         for pi, pos in valid_pos {
           for d in 0..<ilen {
             slots[pos - seg_start + d] = true
@@ -643,23 +643,19 @@ fn hoist_repeated_exprs_seq(
 }
 
 ///|
-fn append_new_local_decls(
-  existing : Array[LocalGroup],
-  added : Array[ValType],
-) -> Array[LocalGroup] {
-  if added.is_empty() {
-    return existing
+// Growth of vec(locals), including the group-count and run-length LEBs.
+// A concrete heap index uses signed s33, even for nonnegative indices.
+fn cse_local_cost(groups : Array[LocalGroup], vt : ValType) -> Int32 {
+  if groups.last() is Some(last) && last.val_type == vt {
+    return uleb32_len(last.count + 1U) - uleb32_len(last.count)
   }
-  let out = existing.copy()
-  for vt in added {
-    if !out.is_empty() && out[out.length() - 1].val_type == vt {
-      let last = out[out.length() - 1]
-      out[out.length() - 1] = { count: last.count + 1U, val_type: vt, }
-    } else {
-      out.push({ count: 1U, val_type: vt, })
-    }
+  let n = groups.length().reinterpret_as_uint()
+  let width = match vt {
+    Ref(Concrete(i)) | RefNull(Concrete(i)) => 1 + sleb64_len(i.to_int64())
+    Ref(Abstract(_)) | RefNull(Abstract(_)) => 2
+    _ => 1
   }
-  out
+  uleb32_len(n + 1U) - uleb32_len(n) + 1 + width
 }
 
 ///|
@@ -685,15 +681,15 @@ fn cse_v2_func(
     fb.body
   }
   let next_local : Ref[UInt32] = { val: total.to_uint(), }
-  let added_locals : Array[ValType] = []
+  let groups = fb.locals.copy()
   let b2 = hoist_repeated_exprs_seq(
-    b1, mut_globals, flat_types, next_local, added_locals,
+    b1, mut_globals, flat_types, next_local, groups,
   )
 
-  if physical_equal(b2, fb.body) && added_locals.is_empty() {
+  if physical_equal(b2, fb.body) {
     fb
   } else {
-    { locals: append_new_local_decls(fb.locals, added_locals), body: b2, }
+    { locals: groups, body: b2, }
   }
 }
 

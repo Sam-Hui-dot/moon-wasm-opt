@@ -1,0 +1,1584 @@
+{
+  "payload": {
+    "schema": 1,
+    "branch": "wave3/w24-component-runtime-and-receipt",
+    "source_commit": "60602ecdf72c4a2e306309c3c9afdbf2de2725b4",
+    "tools": {
+      "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc": "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "node": "v24.14.1",
+      "jco": "1.44.0",
+      "jco_lock_sha256": "b27369861751baafa155ebbd022e9d9fb67141766a0201f95ce397bdbab31b5f",
+      "wasm_tools": "wasm-tools 1.227.1 (3b3e1ac6c 2025-03-07)",
+      "spec_wasm_tools": "wasm-tools 1.264.0 (9929c14cf 2026-12-02)",
+      "binaryen": "wasm-opt version 133 (version_133)",
+      "binaryen_flags": [
+        "--all-features",
+        "--disable-custom-descriptors",
+        "--disable-compact-imports"
+      ],
+      "v8": "13.6.233.17-node.44",
+      "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+      "cli_sha256": "d553c766b76c8a6cd286be3e3d98a070c89e7e2143eff4f3afea5c7b9aded9aa",
+      "w22_cli_sha256": "176bd3e54496bcc95077b74d08baa57bcf1c89a8d2c6b2c9e0f86d2bd78cc3c2"
+    },
+    "core": {
+      "-O1": {
+        "fixed16": {
+          "moon": {
+            "bytes": 4661429,
+            "ms": 2346.5393
+          },
+          "v133": {
+            "bytes": 4832356,
+            "ms": 2964.2023
+          },
+          "wins": 14,
+          "files": 16
+        },
+        "external8": {
+          "moon": {
+            "bytes": 2221314,
+            "ms": 1208.516
+          },
+          "v133": {
+            "bytes": 2286999,
+            "ms": 1442.8646
+          },
+          "wins": 7,
+          "files": 8
+        }
+      },
+      "-O2": {
+        "fixed16": {
+          "moon": {
+            "bytes": 4344394,
+            "ms": 7027.2404
+          },
+          "v133": {
+            "bytes": 4484274,
+            "ms": 11839.1554
+          },
+          "wins": 13,
+          "files": 16
+        },
+        "external8": {
+          "moon": {
+            "bytes": 2084300,
+            "ms": 3771.1692
+          },
+          "v133": {
+            "bytes": 2145727,
+            "ms": 6735.9994
+          },
+          "wins": 8,
+          "files": 8
+        }
+      },
+      "-Oz": {
+        "fixed16": {
+          "moon": {
+            "bytes": 3915238,
+            "ms": 14382.6825
+          },
+          "v133": {
+            "bytes": 4237046,
+            "ms": 17696.347
+          },
+          "wins": 14,
+          "files": 16
+        },
+        "external8": {
+          "moon": {
+            "bytes": 1922443,
+            "ms": 5918.0763
+          },
+          "v133": {
+            "bytes": 2050058,
+            "ms": 8955.9501
+          },
+          "wins": 8,
+          "files": 8
+        }
+      }
+    },
+    "hot": {
+      "preset": "-O2",
+      "protocol": {
+        "processes": 6,
+        "hot": 72,
+        "timed": 72,
+        "balanced": true
+      },
+      "batch_ms": {
+        "moon-cel-gc": {
+          "baseline": 2.47045,
+          "moon": 2.42905,
+          "v133": 2.493075,
+          "vs_w22_pct": -1.676
+        },
+        "moonflac": {
+          "baseline": 3.175925,
+          "moon": 3.127575,
+          "v133": 3.126325,
+          "vs_w22_pct": -1.522
+        },
+        "cutoff": {
+          "baseline": 3.196025,
+          "moon": 3.2099,
+          "v133": 3.19175,
+          "vs_w22_pct": 0.434
+        },
+        "MoonJLS": {
+          "baseline": 3.30395,
+          "moon": 3.342925,
+          "v133": 3.317,
+          "vs_w22_pct": 1.18
+        },
+        "kernel-wasmgc": {
+          "baseline": 3.972825,
+          "moon": 3.996175,
+          "v133": 3.8151,
+          "vs_w22_pct": 0.588
+        },
+        "self-lib-wasmgc": {
+          "baseline": 2.935875,
+          "moon": 2.995425,
+          "v133": 2.96535,
+          "vs_w22_pct": 2.028
+        }
+      }
+    },
+    "fixed_runtime": {
+      "MoonBit": 30,
+      "Binaryen": 24
+    },
+    "components": {
+      "upstream_revision": "c9ce440d506442098c0b360d6fec70091e934771",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "license_sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+      "rejected": 10,
+      "probes": {
+        "abi": {
+          "output": {
+            "result": {
+              "ok": {
+                "x": -4,
+                "y": 11
+              },
+              "err": 15,
+              "post": 2,
+              "trap": "unreachable"
+            },
+            "log": [
+              [
+                "adjust",
+                [
+                  -7
+                ],
+                -4
+              ],
+              [
+                "adjust",
+                [
+                  8
+                ],
+                11
+              ],
+              [
+                "adjust",
+                [
+                  12
+                ],
+                15
+              ],
+              [
+                "adjust",
+                [
+                  0
+                ],
+                3
+              ]
+            ]
+          },
+          "hashes": {
+            "original": "707aa410e5026424fcbe3d905dd6e7d3e92c06ff9ef7b77fb5734e53ae2c20eb",
+            "-O1": "58aa40a3816f991773c54dbc6002c3fd33012f32db7246dc910efb0ae319362b",
+            "-O2": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+            "-Oz": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428"
+          }
+        },
+        "arithmetic": {
+          "output": {
+            "result": [
+              -2147483606,
+              -31,
+              42,
+              43,
+              84,
+              -2147483607
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "84fe49d387f974931cddba71d5518e7cb85cc3bd9a8403e1fd0a631f48e6d603",
+            "-O1": "c6ca6757548f5debd1bfd704edf24394ccff9c36f1de559febcf668f2661b971",
+            "-O2": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b",
+            "-Oz": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b"
+          }
+        },
+        "gc-nested": {
+          "output": {
+            "result": [
+              -2147483606,
+              -31,
+              42,
+              43,
+              84,
+              -2147483607
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "4523c94388cfa7bd181c3585108e08607c5f2d5e65c1aac962b27c9b5f45f10f",
+            "-O1": "84c3f06a15168034b21983382cd7cd8e5c066385759d905d84131cb858d46657",
+            "-O2": "e286527603fc0c889eea55949a1b4f0ee7edb09c7ba6631e10bb54020160ab0c",
+            "-Oz": "a1b99cd5e4effbff5662bd7d812f39ce062aac378c2dc24fd4f142726e5e5254"
+          }
+        },
+        "interfaces": {
+          "output": {
+            "result": [
+              42,
+              1
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "f0cf67ef54004aefe6da1d33e64915e82f3de7d1782c2aa3563ac40b7d6f97c8",
+            "-O1": "f0cf67ef54004aefe6da1d33e64915e82f3de7d1782c2aa3563ac40b7d6f97c8",
+            "-O2": "fa7c9581f9d1f6208ab3c6e94ab22e5d108bb5d262fea8241abe7cb6b073d075",
+            "-Oz": "fa7c9581f9d1f6208ab3c6e94ab22e5d108bb5d262fea8241abe7cb6b073d075"
+          }
+        },
+        "minimal": {
+          "output": {
+            "result": [
+              42
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "718a6488b891b895570a8c0aa9294bd7ae8c69eb6c21e253cf38730bad10954b",
+            "-O1": "718a6488b891b895570a8c0aa9294bd7ae8c69eb6c21e253cf38730bad10954b",
+            "-O2": "7a580fbe98f530ec6d934faf629afd7142e4b2498f20ef499825a0b1c2d965db",
+            "-Oz": "7a580fbe98f530ec6d934faf629afd7142e4b2498f20ef499825a0b1c2d965db"
+          }
+        },
+        "nested": {
+          "output": {
+            "result": [
+              7
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "99387f6a3e30f954e1a669e6218e2610b96417d93ef25ee7b2b7210ea3426dd8",
+            "-O1": "71771e7a71b6c5b0866ba96cd34f29acaeddecd203ade5a2feca27123575ab73",
+            "-O2": "973d8d54e91577c32617a7c041671be0ac687434eb5cf6dd2aa1449c9d91180c",
+            "-Oz": "973d8d54e91577c32617a7c041671be0ac687434eb5cf6dd2aa1449c9d91180c"
+          }
+        },
+        "qualified": {
+          "output": {
+            "result": [
+              17
+            ],
+            "log": [
+              [
+                "now",
+                [],
+                17
+              ]
+            ]
+          },
+          "hashes": {
+            "original": "23f82c1bb9d619d800fc7f3a354a1fe273240f1ace2e6095b2b6ee001b05f479",
+            "-O1": "23f82c1bb9d619d800fc7f3a354a1fe273240f1ace2e6095b2b6ee001b05f479",
+            "-O2": "c5eb49a2de027c222e5831923371b338095ab59e4e2c589c1b7ee4a1b0527771",
+            "-Oz": "c5eb49a2de027c222e5831923371b338095ab59e4e2c589c1b7ee4a1b0527771"
+          }
+        }
+      },
+      "results": {
+        "linear": {
+          "bytes": 10561,
+          "stripped": 10316,
+          "output_sha256": "61e0e6b2e289746f20586a19a74eeddf9bf6038d485604566da7773e377e3a54",
+          "output": {
+            "result": [
+              0,
+              1,
+              55,
+              75025
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "b82acacf25028efe6c7685f8209a82711aa06dd6677d669854363fc71560666b",
+            "moon-O1": "ae4e5d2604c52bf978a4ec8c93507253d749e8b4aa25e12bc3a3171e7d0fa3f1",
+            "split-O1": "4917eb5286c7475e2c27211328ba7ed6b39b9849660431f935e2ed9b2c0b7c0c",
+            "split-O2": "c59335c01e50174ceffa9c5aea89635a525a3dd0f0d0c22029516c6c509633bd",
+            "moon-O2": "96a3d5a969e20e1f16841d95fbb73bdd0379b27c2ab4fb0f2b669f241b6fb41b",
+            "moon-Oz": "a9cd75112a5e19ccb5d9c152767fb5d3a22c967884bdae170855865d16919345",
+            "split-Oz": "b5d1c0b57c4838e42f7350c8fb62058471656d85432e8eb1b56a6912992fc612"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 9374,
+              "stripped": 9129,
+              "median_ms": 19.0465
+            },
+            "split": {
+              "bytes": 8760,
+              "stripped": 8576,
+              "median_ms": 43.9661
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 7832,
+              "stripped": 7719,
+              "median_ms": 24.0703
+            },
+            "split": {
+              "bytes": 7357,
+              "stripped": 7173,
+              "median_ms": 71.7175
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 7567,
+              "stripped": 7454,
+              "median_ms": 32.2069
+            },
+            "split": {
+              "bytes": 7179,
+              "stripped": 6995,
+              "median_ms": 86.134
+            }
+          }
+        },
+        "self-gc": {
+          "bytes": 211058,
+          "stripped": 210651,
+          "output_sha256": "0aef9661f1db6466871095aa353311cfa1575d5e8098b3d54ab744fa41e59859",
+          "output": {
+            "result": [
+              [
+                0,
+                1,
+                55,
+                75025
+              ],
+              [
+                14502,
+                14919,
+                14920,
+                15015,
+                15181
+              ]
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "c0bc0b667b2d1287b2a49e764139a553ffd395e785a59e3434cb99f1d72ebd15",
+            "split-O1": "7d4c7e1c3c80dbe45242bde03f75efb9aa899b42f0a084999a0117a7f9b5394d",
+            "moon-O1": "993c4ed7d510913e19de65721941b70c74159422a38a1285f26229d21610e74d",
+            "moon-O2": "ec4534ecc2e60c19d57167aaa57234b3baf03adbdd99c9daf4c259cd76ff4dbc",
+            "split-O2": "fb2e9ea8952bdbb1d025908c2dbebe427e03598eaf4b2523e33ea88f1a72f086",
+            "split-Oz": "2e89b15cd80c172fecc627f6989a18f863fe71779b6d4c519187847f7cd8d285",
+            "moon-Oz": "bb218afdc1a08573d72f138c1f361f8e0c369b4f8aff5e3670af96c8f24882c5"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 174451,
+              "stripped": 174044,
+              "median_ms": 113.2694
+            },
+            "split": {
+              "bytes": 180129,
+              "stripped": 179808,
+              "median_ms": 135.9761
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 156663,
+              "stripped": 156484,
+              "median_ms": 304.5849
+            },
+            "split": {
+              "bytes": 158990,
+              "stripped": 158669,
+              "median_ms": 456.3649
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 148677,
+              "stripped": 148498,
+              "median_ms": 513.4204
+            },
+            "split": {
+              "bytes": 154779,
+              "stripped": 154458,
+              "median_ms": 582.8704
+            }
+          }
+        },
+        "wasi-cli": {
+          "bytes": 421942,
+          "stripped": 421694,
+          "output_sha256": "63ad60d6d8dc0bf1bbb9a0937451f562b362faedda1b2f9d6cda7d043b59ab1e",
+          "output": {
+            "result": {
+              "shimTrap": "unreachable"
+            },
+            "log": []
+          },
+          "hashes": {
+            "original": "3aef6bbd60afe099700f6f8b9f260c7d4fff61a18ce21fd1fe243158d078bb3c",
+            "moon-O1": "72b84adccb872b015b7265c0a55437deb4bf883ae387e762328dc64c51b79524",
+            "split-O1": "fa2849493c525067ded6a98106e96e89a3caa3ebc9c68cafa2d88a4af365dee5",
+            "split-O2": "33268b3b098d0a3392e450fa1a68932682b10847827975536bc33f4fc6aaf62e",
+            "moon-O2": "a07993565480ccffe365bb8a98ac3b6fb5fe777f721e6a0b010120b973508cb5",
+            "moon-Oz": "64ed4e65220fb6c2226054972f069423925b74f5af4eeb4ec85bbf4e64cad0f1",
+            "split-Oz": "0e0ed5af9f28c7a35c548e1718fadb481db860ab3836157bcde839544d3eb148"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 337289,
+              "stripped": 337041,
+              "median_ms": 216.794
+            },
+            "split": {
+              "bytes": 341899,
+              "stripped": 341715,
+              "median_ms": 241.4186
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 310608,
+              "stripped": 310495,
+              "median_ms": 569.2616
+            },
+            "split": {
+              "bytes": 317660,
+              "stripped": 317476,
+              "median_ms": 625.4246
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 273414,
+              "stripped": 273301,
+              "median_ms": 1006.4698
+            },
+            "split": {
+              "bytes": 289879,
+              "stripped": 289695,
+              "median_ms": 791.4584
+            }
+          }
+        },
+        "moon-tla": {
+          "bytes": 825355,
+          "stripped": 825110,
+          "output_sha256": "63ad60d6d8dc0bf1bbb9a0937451f562b362faedda1b2f9d6cda7d043b59ab1e",
+          "output": {
+            "result": {
+              "shimTrap": "unreachable"
+            },
+            "log": []
+          },
+          "hashes": {
+            "original": "a09ec75c522d9d2cc49fb22bbc454b86413fa05aec923d7be9c07f9d436b5090",
+            "split-O1": "ad9747cbe88e0c08ee5bb5fb081649a906f11a9f463543423c478c01fbe34afb",
+            "moon-O1": "73b9bc30281a65025cd80033e170f273a71cc62c7b7d344032d231368dad4099",
+            "moon-O2": "eda1041e8aa7994c3941dbeb86659368071fc53888090984be8d0a916f6efbd5",
+            "split-O2": "fd348c351f1d83e951d0086d37b243fda45940987574f298b41186399db18170",
+            "split-Oz": "e3904074f61c492e7d1d3ba3e8150594dcdfd6d5690bd51872d5fba5def3e258",
+            "moon-Oz": "7a4cb9d4ab5d1842ac17f1461759f747331ee79796dd548d1f7ab85615cae923"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 649673,
+              "stripped": 649428,
+              "median_ms": 590.321
+            },
+            "split": {
+              "bytes": 691291,
+              "stripped": 691105,
+              "median_ms": 487.1143
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 613152,
+              "stripped": 613039,
+              "median_ms": 1004.489
+            },
+            "split": {
+              "bytes": 639160,
+              "stripped": 638974,
+              "median_ms": 1305.0896
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 523523,
+              "stripped": 523410,
+              "median_ms": 1939.3071
+            },
+            "split": {
+              "bytes": 596201,
+              "stripped": 596015,
+              "median_ms": 1989.1897
+            }
+          }
+        },
+        "moon-zk": {
+          "bytes": 539529,
+          "stripped": 539285,
+          "output_sha256": "63ad60d6d8dc0bf1bbb9a0937451f562b362faedda1b2f9d6cda7d043b59ab1e",
+          "output": {
+            "result": {
+              "shimTrap": "unreachable"
+            },
+            "log": []
+          },
+          "hashes": {
+            "original": "1c727eed30be7cd3fbfbc3937dfa303eda4bd74156eba46e27cad332fd1cc56e",
+            "moon-O1": "64de344ba1b27f7bc78dd77f7dea86888f94ba24d82a7e8d4aa78ad3b6101941",
+            "split-O1": "55cb49e4419fabd1fb2812086cc25aed8d3abe34754304dcff1c78703392c73e",
+            "split-O2": "9c33406272b06c9d94ef835fab862da42032b221bac559b2a8a83ce207e5a5b6",
+            "moon-O2": "dd3ab7593e0e04fe73a735bfe94d62fcc27e9acccdfa9c4ddd0a7185bb73b404",
+            "moon-Oz": "b4b6a86a7fdd73f720174957eef26d85db3dc99c206d20a7d1ea87d410e264c5",
+            "split-Oz": "4c8d522e2c51f46bff269483b24d3994652ae28927d4ed879af5fa52adb127f4"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 436039,
+              "stripped": 435795,
+              "median_ms": 274.7437
+            },
+            "split": {
+              "bytes": 448458,
+              "stripped": 448272,
+              "median_ms": 286.6955
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 406576,
+              "stripped": 406463,
+              "median_ms": 582.034
+            },
+            "split": {
+              "bytes": 417637,
+              "stripped": 417451,
+              "median_ms": 733.5724
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 350328,
+              "stripped": 350215,
+              "median_ms": 1033.7575
+            },
+            "split": {
+              "bytes": 384122,
+              "stripped": 383936,
+              "median_ms": 891.3687
+            }
+          }
+        },
+        "pair-gc": {
+          "bytes": 373161,
+          "stripped": 372813,
+          "output_sha256": "2fc5538f1a74fc1b06765516235b1cc6a92cec52b51f20d5171e6baf16a0a460",
+          "output": {
+            "result": [
+              [
+                252,
+                1252355553
+              ],
+              [
+                448,
+                2047893566
+              ],
+              [
+                938,
+                1617396957
+              ],
+              [
+                2016,
+                -471098409
+              ]
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "dbf0e03abebda39f4373b017c9070740ad633ed66bb2195627998d5a3cc3cd9f",
+            "split-O1": "8aa5007d6ba88819a67f9462cd3f1a63d657c84ada765e9e5deb6530fc03864e",
+            "moon-O1": "75ae42b363fa295899ca422ccba4925a92851346903a1e08759331c53533d1d5",
+            "moon-O2": "b2d2ff298b39b40d49f42f4639c5154781392a528745902aca61b04d868ec5fd",
+            "split-O2": "81b322470c426a4c035bbad0b44d73b5295e024f9da722cea3070f887c541406",
+            "split-Oz": "595e718758ecc92a6958f17e7a91fd6846522161d4a4b4cb4746a4a537a97dc8",
+            "moon-Oz": "7335a314d35d58901d4efc4a610e9bb4e1d8cae2a794de009ac14037bcd4cbc0"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 307582,
+              "stripped": 307234,
+              "median_ms": 241.1457
+            },
+            "split": {
+              "bytes": 320256,
+              "stripped": 320005,
+              "median_ms": 241.1684
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 281576,
+              "stripped": 281471,
+              "median_ms": 638.1793
+            },
+            "split": {
+              "bytes": 289870,
+              "stripped": 289619,
+              "median_ms": 1019.866
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 264699,
+              "stripped": 264594,
+              "median_ms": 927.148
+            },
+            "split": {
+              "bytes": 282787,
+              "stripped": 282536,
+              "median_ms": 1480.3397
+            }
+          }
+        }
+      },
+      "totals": {
+        "bytes": 2381606,
+        "stripped": 2379869,
+        "-O1": {
+          "moon": {
+            "bytes": 1914408,
+            "stripped": 1912671,
+            "first_ms": 1522.9938999909791,
+            "median_ms": 1455.3203000032227,
+            "saved": 467198,
+            "net_saved": 467198
+          },
+          "split": {
+            "bytes": 1990793,
+            "stripped": 1989481,
+            "first_ms": 1476.0307000105968,
+            "median_ms": 1436.3391500010039,
+            "saved": 390813,
+            "net_saved": 390388
+          }
+        },
+        "-O2": {
+          "moon": {
+            "bytes": 1776407,
+            "stripped": 1775671,
+            "first_ms": 3214.4276999897556,
+            "median_ms": 3122.619100005977,
+            "saved": 605199,
+            "net_saved": 604198
+          },
+          "split": {
+            "bytes": 1830674,
+            "stripped": 1829362,
+            "first_ms": 4266.629599995213,
+            "median_ms": 4212.035199994716,
+            "saved": 550932,
+            "net_saved": 550507
+          }
+        },
+        "-Oz": {
+          "moon": {
+            "bytes": 1568208,
+            "stripped": 1567472,
+            "first_ms": 5304.6615999992355,
+            "median_ms": 5452.309799995419,
+            "saved": 813398,
+            "net_saved": 812397
+          },
+          "split": {
+            "bytes": 1714947,
+            "stripped": 1713635,
+            "first_ms": 5692.445399996359,
+            "median_ms": 5821.360800007824,
+            "saved": 666659,
+            "net_saved": 666234
+          }
+        }
+      },
+      "upstream": {
+        "adder": {
+          "bytes": 14474,
+          "stripped": 13295,
+          "output_sha256": "426372be3bf04881af73265107560d10444e17d718bf07e34a66e50a4ef02f00",
+          "output": {
+            "result": [
+              42,
+              1
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "0cc8e6d9070606467e47c118957e68a1c219c8964634ee7651056f1b70b1b8d5",
+            "moon-O1": "432bc18994a0e96b5aacb09dce76edde0baae0b5ef1c7dfc12b93f8e1d0667aa",
+            "split-O1": "37f5be005428ef52dab7cd0d6cad6243b9584e4f74e28364aab94a030addee20",
+            "split-O2": "e7bd657e4ce935a6a45064617fd4ecf8b681c30908338b6126f19d45e1561499",
+            "moon-O2": "4ffc47f21e6dfa1a1dc2f157b9b9e7d309ffff61ad56eff56784acfeee9240db",
+            "moon-Oz": "04c4dc2c743d1dc00b7d0e2ce28fd4493e921e941b99ca8c074c3daeaee2c6d0",
+            "split-Oz": "eaeaab32e4ec2edb95bc106775f93b4f409df82c22a6e3b13e52d91305abdf1a"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 13563,
+              "stripped": 12447,
+              "median_ms": 17.4461
+            },
+            "split": {
+              "bytes": 13012,
+              "stripped": 12313,
+              "median_ms": 54.7701
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 12505,
+              "stripped": 12456,
+              "median_ms": 22.131
+            },
+            "split": {
+              "bytes": 12872,
+              "stripped": 12173,
+              "median_ms": 116.5006
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 11784,
+              "stripped": 11735,
+              "median_ms": 26.1887
+            },
+            "split": {
+              "bytes": 12808,
+              "stripped": 12109,
+              "median_ms": 136.7934
+            }
+          }
+        },
+        "strings": {
+          "bytes": 60692,
+          "stripped": 47527,
+          "output_sha256": "67fe59f067750fb04dc0e697cfa53e5f5bb3e361357631b75a34d8029a032f78",
+          "output": {
+            "result": [
+              "",
+              "🚀🚀🚀 𠈄𓀀",
+              "a\u0000月"
+            ],
+            "log": [
+              [
+                "takeBasic",
+                [
+                  "latin utf16"
+                ],
+                null
+              ],
+              [
+                "returnUnicode",
+                [],
+                "🚀🚀🚀 𠈄𓀀"
+              ]
+            ]
+          },
+          "hashes": {
+            "original": "e52ce36afdbc366acf212ae6d6abc3725d2f4c69fd824bbb9748f9b72afca2a7",
+            "split-O1": "dae883dc59e65b28f071f6edcadf482bb99178b6a0ca2fea62e335064bd1060a",
+            "moon-O1": "bb15c4456826f743553ee8e121353cf49ca78ad7b02deaa75da7bae8b218f196",
+            "moon-O2": "c736956484e13d1a0ca242d8ba06b73435257bfa0d9b734f0f9a0ab8f6cab8b8",
+            "split-O2": "feeb79619b57063a5d76af61f7480af483749e1ddb1cea630505e2b5b48a5a64",
+            "split-Oz": "a60cb7b0a5afc3ab575c80cb0ef9361e2ff7a828a12465acd4a99f86c9942fcc",
+            "moon-Oz": "7848c91c5995c2fb2115ef06df3be245a6ead171c0f16a2b03f6701610802d2f"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 59062,
+              "stripped": 46103,
+              "median_ms": 17.9229
+            },
+            "split": {
+              "bytes": 47645,
+              "stripped": 42840,
+              "median_ms": 159.7553
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 43444,
+              "stripped": 43395,
+              "median_ms": 43.7092
+            },
+            "split": {
+              "bytes": 46834,
+              "stripped": 42029,
+              "median_ms": 344.6852
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 39501,
+              "stripped": 39452,
+              "median_ms": 66.9771
+            },
+            "split": {
+              "bytes": 45476,
+              "stripped": 40671,
+              "median_ms": 486.1967
+            }
+          }
+        },
+        "lists": {
+          "bytes": 131386,
+          "stripped": 86699,
+          "output_sha256": "35b07b9895e3816af485817cb4e20f048adbfa65d7c86a6d281c25d1bc86c2a1",
+          "output": {
+            "result": [
+              [
+                0,
+                255
+              ],
+              [],
+              [
+                "hello,",
+                "world!"
+              ],
+              "🚀🚀🚀 𠈄𓀀"
+            ],
+            "log": []
+          },
+          "hashes": {
+            "original": "41bdea64394a688e85939fa6ac11616345e33acc54276f0df1a275cca70be826",
+            "moon-O1": "b384c9acd70a0cc5da072383ac8b5b8f58436ccd2fe91ed450305772569cf982",
+            "split-O1": "b301216010353fa5ab27db4108e0bb2017969a67ae499896d8f531e7b7cb9de6",
+            "split-O2": "cad6af8e58c3e011c44792900add2534ab82c2df2236e5ee4f6733ef4b2e59e7",
+            "moon-O2": "7362ebffae8ddcdf438a3660331237d021c98fa8edbe7d02e2a9c0153404c94f",
+            "moon-Oz": "b080bf2c593352e0089295b0e30de53e5c949e785a960f8d6c224a4ce1fb834d",
+            "split-Oz": "1e8f6e4a72819417aa7274f21e43f9fdd430cd4db438b7b7c4c3801835018fba"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 129756,
+              "stripped": 85275,
+              "median_ms": 22.5479
+            },
+            "split": {
+              "bytes": 85196,
+              "stripped": 62776,
+              "median_ms": 167.9241
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 64417,
+              "stripped": 64368,
+              "median_ms": 60.456
+            },
+            "split": {
+              "bytes": 83449,
+              "stripped": 61029,
+              "median_ms": 360.2475
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 58494,
+              "stripped": 58445,
+              "median_ms": 89.7517
+            },
+            "split": {
+              "bytes": 80843,
+              "stripped": 58423,
+              "median_ms": 497.9613
+            }
+          }
+        },
+        "resources": {
+          "bytes": 75851,
+          "stripped": 54432,
+          "output_sha256": "fce29abd75a7c0b0f1cf740506ec175ec4b313171b18b3b4257957fc81f17211",
+          "output": {
+            "result": {
+              "values": [
+                10,
+                7,
+                10,
+                21,
+                5,
+                6,
+                11
+              ],
+              "drops": [
+                1,
+                1,
+                2,
+                4
+              ]
+            },
+            "log": []
+          },
+          "hashes": {
+            "original": "691b78bbe1f8306c189f223d1778a8724f53226494b9ada37ae702792130c3d2",
+            "split-O1": "497827482e1360205120abf91f58547fc5c83a012c544dee7d6f2dcbab524da1",
+            "moon-O1": "de65f577b96cd83f1ca1f104e1732fc44a4c9ec9b07f2b1ba28e6fb48b081d12",
+            "moon-O2": "554ecb64774f846f57bc2a79dbdba1acd7f4eb0a5e10d38a65e7690a5c597cb8",
+            "split-O2": "fce1a97de8dde5c13719f291994e64ff96fb9a374968aa5d337ee2a1be78b1a4",
+            "split-Oz": "3a0963e54b7047c70fedd738e07cd5ebf0b508967ba75318e2c2555d4d27dec6",
+            "moon-Oz": "e898d7623ba1b28f9e959cf400c89e037f6b1d2a5bb005cb19f56ec9e278a5a4"
+          },
+          "-O1": {
+            "moon": {
+              "bytes": 74223,
+              "stripped": 53010,
+              "median_ms": 19.5376
+            },
+            "split": {
+              "bytes": 58295,
+              "stripped": 47878,
+              "median_ms": 167.2963
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 48549,
+              "stripped": 48500,
+              "median_ms": 47.7754
+            },
+            "split": {
+              "bytes": 57450,
+              "stripped": 47033,
+              "median_ms": 356.976
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 44428,
+              "stripped": 44379,
+              "median_ms": 71.7578
+            },
+            "split": {
+              "bytes": 55918,
+              "stripped": 45501,
+              "median_ms": 488.8014
+            }
+          }
+        }
+      },
+      "upstream_totals": {
+        "bytes": 282403,
+        "stripped": 201953,
+        "-O1": {
+          "moon": {
+            "bytes": 276604,
+            "stripped": 196835,
+            "first_ms": 159.08080000372138,
+            "median_ms": 77.45445000909967,
+            "saved": 5799,
+            "net_saved": 5118
+          },
+          "split": {
+            "bytes": 204148,
+            "stripped": 165807,
+            "first_ms": 555.0246000057086,
+            "median_ms": 549.7458000027109,
+            "saved": 78255,
+            "net_saved": 36146
+          }
+        },
+        "-O2": {
+          "moon": {
+            "bytes": 168915,
+            "stripped": 168719,
+            "first_ms": 185.3798999945866,
+            "median_ms": 174.07159999856958,
+            "saved": 113488,
+            "net_saved": 33234
+          },
+          "split": {
+            "bytes": 200605,
+            "stripped": 162264,
+            "first_ms": 1181.4871999886236,
+            "median_ms": 1178.4093999958714,
+            "saved": 81798,
+            "net_saved": 39689
+          }
+        },
+        "-Oz": {
+          "moon": {
+            "bytes": 154207,
+            "stripped": 154011,
+            "first_ms": 261.5899999946123,
+            "median_ms": 254.675349995523,
+            "saved": 128196,
+            "net_saved": 47942
+          },
+          "split": {
+            "bytes": 195045,
+            "stripped": 156704,
+            "first_ms": 1593.0182999945828,
+            "median_ms": 1609.752849995857,
+            "saved": 87358,
+            "net_saved": 45249
+          }
+        }
+      },
+      "w23_rotation": {
+        "totals": {
+          "bytes": 2381606,
+          "stripped": 2379869,
+          "-O1": {
+            "moon": {
+              "bytes": 1914408,
+              "stripped": 1912671,
+              "first_ms": 1493.1592000066303,
+              "median_ms": 1332.5579000083962,
+              "saved": 467198,
+              "net_saved": 467198
+            },
+            "baseline": {
+              "bytes": 1919224,
+              "stripped": 1917487,
+              "first_ms": 1646.6717999937828,
+              "median_ms": 1474.414500000421,
+              "saved": 462382,
+              "net_saved": 462382
+            },
+            "split": {
+              "bytes": 1990793,
+              "stripped": 1989481,
+              "first_ms": 1474.319300010393,
+              "median_ms": 1389.1816999894218,
+              "saved": 390813,
+              "net_saved": 390388
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 1776407,
+              "stripped": 1775671,
+              "first_ms": 3171.8269000048167,
+              "median_ms": 3312.8213999953005,
+              "saved": 605199,
+              "net_saved": 604198
+            },
+            "baseline": {
+              "bytes": 1783242,
+              "stripped": 1782506,
+              "first_ms": 3286.694100010209,
+              "median_ms": 3180.6621000068844,
+              "saved": 598364,
+              "net_saved": 597363
+            },
+            "split": {
+              "bytes": 1830674,
+              "stripped": 1829362,
+              "first_ms": 4239.022400004615,
+              "median_ms": 4185.246500004723,
+              "saved": 550932,
+              "net_saved": 550507
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 1568208,
+              "stripped": 1567472,
+              "first_ms": 5382.245499997225,
+              "median_ms": 5871.624300008989,
+              "saved": 813398,
+              "net_saved": 812397
+            },
+            "baseline": {
+              "bytes": 1572548,
+              "stripped": 1571812,
+              "first_ms": 5074.014099991473,
+              "median_ms": 5258.260000009614,
+              "saved": 809058,
+              "net_saved": 808057
+            },
+            "split": {
+              "bytes": 1714947,
+              "stripped": 1713635,
+              "first_ms": 5655.313100003696,
+              "median_ms": 5744.540899999265,
+              "saved": 666659,
+              "net_saved": 666234
+            }
+          }
+        },
+        "upstream_totals": {
+          "bytes": 282403,
+          "stripped": 201953,
+          "-O1": {
+            "moon": {
+              "bytes": 276604,
+              "stripped": 196835,
+              "first_ms": 95.15749999991385,
+              "median_ms": 100.16629999154247,
+              "saved": 5799,
+              "net_saved": 5118
+            },
+            "baseline": {
+              "bytes": 276604,
+              "stripped": 196835,
+              "first_ms": 98.31880000274396,
+              "median_ms": 100.21789999882458,
+              "saved": 5799,
+              "net_saved": 5118
+            },
+            "split": {
+              "bytes": 204148,
+              "stripped": 165807,
+              "first_ms": 658.2247000042116,
+              "median_ms": 580.9730000037234,
+              "saved": 78255,
+              "net_saved": 36146
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 168915,
+              "stripped": 168719,
+              "first_ms": 325.7731000048807,
+              "median_ms": 200.4594999962137,
+              "saved": 113488,
+              "net_saved": 33234
+            },
+            "baseline": {
+              "bytes": 168933,
+              "stripped": 168737,
+              "first_ms": 230.49960000207648,
+              "median_ms": 214.1976999992039,
+              "saved": 113470,
+              "net_saved": 33216
+            },
+            "split": {
+              "bytes": 200605,
+              "stripped": 162264,
+              "first_ms": 1238.707099997555,
+              "median_ms": 1314.0504000039073,
+              "saved": 81798,
+              "net_saved": 39689
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 154207,
+              "stripped": 154011,
+              "first_ms": 291.6092000014032,
+              "median_ms": 277.89070001017535,
+              "saved": 128196,
+              "net_saved": 47942
+            },
+            "baseline": {
+              "bytes": 154210,
+              "stripped": 154014,
+              "first_ms": 354.21369999676244,
+              "median_ms": 317.06129999656696,
+              "saved": 128193,
+              "net_saved": 47939
+            },
+            "split": {
+              "bytes": 195045,
+              "stripped": 156704,
+              "first_ms": 1773.7802999981795,
+              "median_ms": 1757.0475000029546,
+              "saved": 87358,
+              "net_saved": 45249
+            }
+          }
+        }
+      },
+      "execution": {
+        "oracle_per_wasm_tools_version": 56,
+        "two_tool_benchmark": 70,
+        "three_tool_benchmark": 100,
+        "matched": [
+          "result",
+          "trap",
+          "callback_order_arguments_and_returns",
+          "resource_drops"
+        ],
+        "shim_traps": [
+          "moon-tla",
+          "moon-zk",
+          "wasi-cli"
+        ]
+      },
+      "pooled_six_12_samples": {
+        "-O1": {
+          "moon": {
+            "per_file_median_ms": {
+              "linear": 17.51480000166339,
+              "moon-tla": 590.3209999996761,
+              "moon-zk": 246.399849998852,
+              "pair-gc": 238.6503999987326,
+              "self-gc": 115.16249999840511,
+              "wasi-cli": 206.5148500005307
+            },
+            "sum_ms": 1414.56339999786
+          },
+          "split": {
+            "per_file_median_ms": {
+              "linear": 44.60165000273264,
+              "moon-tla": 491.7201499993098,
+              "moon-zk": 276.9858999963617,
+              "pair-gc": 230.86699999475968,
+              "self-gc": 137.492600002588,
+              "wasi-cli": 234.90735000086715
+            },
+            "sum_ms": 1416.574649996619
+          }
+        },
+        "-O2": {
+          "moon": {
+            "per_file_median_ms": {
+              "linear": 24.15004999784287,
+              "moon-tla": 1020.2833999974246,
+              "moon-zk": 582.0340499994927,
+              "pair-gc": 625.16880000112,
+              "self-gc": 310.8661999976903,
+              "wasi-cli": 524.8200499991071
+            },
+            "sum_ms": 3087.3225499926775
+          },
+          "split": {
+            "per_file_median_ms": {
+              "linear": 70.05290000233799,
+              "moon-tla": 1288.4131999999227,
+              "moon-zk": 732.7566499952809,
+              "pair-gc": 1005.5570499971509,
+              "self-gc": 453.62110000132816,
+              "wasi-cli": 618.381699998281
+            },
+            "sum_ms": 4168.782599994302
+          }
+        },
+        "-Oz": {
+          "moon": {
+            "per_file_median_ms": {
+              "linear": 31.070100001670653,
+              "moon-tla": 1939.3071000013151,
+              "moon-zk": 1033.7574500008486,
+              "pair-gc": 940.2842499985127,
+              "self-gc": 515.2007499964384,
+              "wasi-cli": 907.9929500003345
+            },
+            "sum_ms": 5367.61259999912
+          },
+          "split": {
+            "per_file_median_ms": {
+              "linear": 80.16260000295006,
+              "moon-tla": 1881.5492499961692,
+              "moon-zk": 891.3687000022037,
+              "pair-gc": 1480.339699999604,
+              "self-gc": 584.232900000643,
+              "wasi-cli": 779.0990000030433
+            },
+            "sum_ms": 5696.752150004613
+          }
+        }
+      },
+      "repeats": 6,
+      "initial_3_repeats": {
+        "totals": {
+          "bytes": 2381606,
+          "stripped": 2379869,
+          "-O1": {
+            "moon": {
+              "bytes": 1914408,
+              "stripped": 1912671,
+              "first_ms": 1527.8236999947694,
+              "median_ms": 1730.816599992977,
+              "saved": 467198,
+              "net_saved": 467198
+            },
+            "split": {
+              "bytes": 1990793,
+              "stripped": 1989481,
+              "first_ms": 1433.0334000042058,
+              "median_ms": 1447.243199996592,
+              "saved": 390813,
+              "net_saved": 390388
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 1776407,
+              "stripped": 1775671,
+              "first_ms": 2931.8358000018634,
+              "median_ms": 2899.789300005068,
+              "saved": 605199,
+              "net_saved": 604198
+            },
+            "split": {
+              "bytes": 1830674,
+              "stripped": 1829362,
+              "first_ms": 4349.887900003523,
+              "median_ms": 4102.7110000068205,
+              "saved": 550932,
+              "net_saved": 550507
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 1568208,
+              "stripped": 1567472,
+              "first_ms": 4473.10720000678,
+              "median_ms": 4742.193800004316,
+              "saved": 813398,
+              "net_saved": 812397
+            },
+            "split": {
+              "bytes": 1714947,
+              "stripped": 1713635,
+              "first_ms": 5446.597200003453,
+              "median_ms": 5500.83300001279,
+              "saved": 666659,
+              "net_saved": 666234
+            }
+          }
+        },
+        "upstream_totals": {
+          "bytes": 282403,
+          "stripped": 201953,
+          "-O1": {
+            "moon": {
+              "bytes": 276604,
+              "stripped": 196835,
+              "first_ms": 113.3652000062284,
+              "median_ms": 79.52379999915138,
+              "saved": 5799,
+              "net_saved": 5118
+            },
+            "split": {
+              "bytes": 204148,
+              "stripped": 165807,
+              "first_ms": 634.349599997222,
+              "median_ms": 566.3125999926706,
+              "saved": 78255,
+              "net_saved": 36146
+            }
+          },
+          "-O2": {
+            "moon": {
+              "bytes": 168915,
+              "stripped": 168719,
+              "first_ms": 198.40329998987727,
+              "median_ms": 187.15879999945173,
+              "saved": 113488,
+              "net_saved": 33234
+            },
+            "split": {
+              "bytes": 200605,
+              "stripped": 162264,
+              "first_ms": 1216.4206000088598,
+              "median_ms": 1213.3866000003763,
+              "saved": 81798,
+              "net_saved": 39689
+            }
+          },
+          "-Oz": {
+            "moon": {
+              "bytes": 154207,
+              "stripped": 154011,
+              "first_ms": 349.60339999815915,
+              "median_ms": 270.1070999901276,
+              "saved": 128196,
+              "net_saved": 47942
+            },
+            "split": {
+              "bytes": 195045,
+              "stripped": 156704,
+              "first_ms": 1654.189699998824,
+              "median_ms": 1646.8408000000636,
+              "saved": 87358,
+              "net_saved": 45249
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "targets": {
+        "wasm": {
+          "test": 211,
+          "whitebox": 2
+        },
+        "wasm-gc": {
+          "test": 211,
+          "whitebox": 2
+        },
+        "js": {
+          "test": 211,
+          "whitebox": 2
+        },
+        "native": {
+          "test": 212,
+          "whitebox": 2
+        }
+      },
+      "web_smoke": 5,
+      "oracle": 4,
+      "array_reads": 192
+    },
+    "regression": {
+      "spec_rev": "4be0857b2e017869ed4c1e7e834a08bdada5caf8",
+      "suites": 266,
+      "validation": {
+        "accepted": 2555,
+        "assert_invalid": 2764,
+        "text_only": 1287,
+        "assert_malformed": 712,
+        "known_oracle_difference": 4,
+        "conversion_skip": 12
+      },
+      "spec_execution": {
+        "returns": 17093,
+        "traps": 709,
+        "link_failures": 150,
+        "skipped": 9
+      },
+      "wat": {
+        "A": {
+          "pass": 2555
+        },
+        "B": {
+          "pass": 2453,
+          "skip": 5
+        },
+        "C": {
+          "pass": 1291
+        },
+        "source": {
+          "skip": 12
+        }
+      },
+      "interpreter": {
+        "module": 2288,
+        "spec_and_node": 58005,
+        "action": 359,
+        "register": 84,
+        "spec_only": 2,
+        "V8 array/segment bounds precedence": 2,
+        "module_definition": 6,
+        "module_instance": 3,
+        "V8 size limit": 4,
+        "skipped": 70,
+        "failed": 0,
+        "passed": 58007,
+        "examined_suites": 266,
+        "assertion_suites": 231,
+        "executed_suites": 256
+      },
+      "synthetic_calls": 480,
+      "fixture_calls": 69,
+      "property": {
+        "node": "v24.14.1",
+        "wasm_tools": "wasm-tools 1.227.1 (3b3e1ac6c 2025-03-07)",
+        "start_seed": 0,
+        "cases_per_profile": 20,
+        "max_functions": 8,
+        "max_depth": 4,
+        "modules": {
+          "core": 20,
+          "multivalue": 20,
+          "gc": 20,
+          "simd": 20
+        },
+        "three_way_validated": {
+          "input": 80,
+          "-O1": 80,
+          "-O2": 80,
+          "-Os": 80,
+          "-Oz": 80,
+          "wat": 8
+        },
+        "wat_roundtrips": 8,
+        "baseline_calls": {
+          "returns": 1202,
+          "traps": 78
+        },
+        "equivalent_calls": {
+          "-O1": {
+            "returns": 1202,
+            "traps": 78
+          },
+          "-O2": {
+            "returns": 1202,
+            "traps": 78
+          },
+          "-Os": {
+            "returns": 1202,
+            "traps": 78
+          },
+          "-Oz": {
+            "returns": 1202,
+            "traps": 78
+          },
+          "wat": {
+            "returns": 128,
+            "traps": 0
+          }
+        },
+        "failure": null
+      }
+    },
+    "evidence_sha256": {
+      "w24/fixed.json": "b9fec7a983b43fe7ddc6715f734a5006c74bc88b31e7dc513b4cf8dd51e76a77",
+      "w24/external.json": "0020e063fda33be94f93affa2dda2daed590018513e25a9aaf2752f576c10900",
+      "w24/O1.json": "6ce8fcbf607ad15b4d5a2655bf267a97ca19830f39cc4b210e2b91ec3b0c18cc",
+      "w24/O2.json": "048d4f4b3d2a5acf6da8b21b41fdf9706c4faeefaf6e2e6a90e063dcc57a8ec3",
+      "w24/Oz.json": "f0d7cee43420377cc17644ed51fd42ea7ad5baf84e1aacc507bcaf4144ec2c87",
+      "w24/hot.json": "2e816f0b5ed0e3ae1b57a14fa00b8435a6c92d1e725fe0902bde28bf2fde5902",
+      "component-results.json": "26443f5faa05332f68e27352bf5093e570e0a0f5137f5aecea02d84d8db1472c",
+      "validate-spec-results.json": "dc5fe541283bdeb151fabbe1aaedf6b5f3f5f8f69563628602d20a20772b6d6d",
+      "wat-spec-results.json": "bc368899b830ab09cc8bce0b1a95858014923a2379c3a43de8c573e35cb79709",
+      "interp-results.json": "841212187b4014046d404b84234f52d7b93d52d7277a3aec93626dfee8604c00",
+      "property-results.json": "fb90ea9267945e805be788fe63f4c8ffd56f477b72856ad5d28c80e1dcec6240",
+      "w24/balanced-components.json": "bc251884a43fb7f7d2df40fe003082c8e94a5882709b5bf9541e134a7e0e7616",
+      "w24/w23-protocol.json": "cd0ff16bb07cdb3b444a24183b99ad8ed85eb58bbd198f598309d6efb635521a",
+      "w24/ci-component.json": "87381b4222962f876dc61bbb2d238323e8f13756a291ba38ada16d50cae2430c",
+      "component-benchmark.json": "40d36a3c66b58a12b2d8013b0d2014e56151ac19822c3a47bb70292a51c3c20e",
+      "w24/gates.log": "f17616c70c3b1cac0ed3f971e185b9ccd163edff90e52ca6f3266999bcb5a119",
+      "spec-summary.md": "610a4b48e4b7fff602f5741c8297d75f117d06e2c73f21daf44cd60140f38b85"
+    }
+  },
+  "payload_sha256": "5efe9080b72a3cb12afc8d9e3deb54ea3c6a5324f3f4cabe4a2dace5afe8cf77"
+}

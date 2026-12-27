@@ -16,6 +16,20 @@
 
 项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物。验证覆盖 V8 和 `wasm-tools` 二进制验签、官方 WebAssembly Core / GC 套件，以及真实 fixture 的优化前后运行对拍。
 
+## W24 · 完整组件执行与生态定位
+
+核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。独立验证脚本使用 Node 24 和锁定的 jco 1.44.0，不进入库或 CLI 的依赖图。
+
+| 工具 | 主要工作 |
+| --- | --- |
+| moon-wasm-opt | 在二进制后端按档位改写指令、优化 WasmGC，递归优化多模块组件内的 Core。体积和 CLI 耗时对照 Binaryen v133。 |
+| [mizchi/wite](https://github.com/mizchi/wite) | 管理组件构建与依赖、WAC 组合、DCE 和开发服务，也支持组件优化。 |
+| [Milky2018/wasmoon](https://github.com/Milky2018/wasmoon/blob/main/modules/wasmoon/README.mbt.md) | 提供 Wasm 运行时、解释器和原生 JIT。 |
+
+`python demo/verify_component.py` 将原件及三档产物整个交给 jco，逐项比较返回、回调、资源析构和预期 trap。历史六组件另加四份来自 Bytecode Alliance 的上游组件，分组计时。四份合计 282,403 B，`-Oz` 后 154,207 B，对照为 195,045 B。去掉 Custom 段后分别为 154,011 和 156,704 B。三份历史 CLI 壳在占位宿主内只验证 trap，真实命令行行为由独立的 Core 宿主测试覆盖。
+
+[完整矩阵与回执复现](docs/JUDGING.md#w24) · [上游来源、许可与逐件实测](docs/external-corpus.md#w24) · [历史组对照与边界](docs/known-gaps.md#w24) · [机器回执](docs/verification-receipt.json)
+
 ## 与工具链内置 `~/.moon/bin/moon-wasm-opt` 的定位区分
 
 MoonBit 官方工具链自带一个约 10 MB 的本地 C++ Binaryen 二进制（`~/.moon/bin/moon-wasm-opt`），用于本地构建链路的离线后处理。本仓库 `Sam-Hui-dot/moon-wasm-opt` 的定位与之互补，核心差异在于：
@@ -108,7 +122,7 @@ W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。
 
 ### W21 实测摘要（2026-12-25，`main` 分支）
 
-当前 Mooncakes 正式发布版本为 **`0.12.1`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
+当前 Mooncakes 正式发布版本为 **`0.12.1`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -132,7 +146,7 @@ W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。
 
 ### W20 历史基线（2026-12-17，对应已发布 `0.11.0`）
 
-W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档优化器总耗时均低于 Binaryen v133：
+W20 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档优化器总耗时均低于 Binaryen v133：
 
 | 档位与输入 | W19 ms | W20 ms | v133 ms | W20 较 W19 | W20 较 v133 | W20 字节 / v133 字节 | W20 字节差 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -249,6 +263,8 @@ W21 外部八份 72/72 个输出全部通过 MoonBit、V8 与 `wasm-tools 1.264.
 W19 本地构建产物通过五项 Node 烟测和九项无头 Playwright 交互回归。Edge 159.0.4402.55 下四份 Core Wasm 和 WasmGC 样本通过浏览器与 MoonBit 双重验证。回归还覆盖 WAT 反汇编、汇编、双引擎执行、组件上传及截断诊断。嵌套组件在 `-Oz` 下由 204 B 减至 153 B，内嵌 WasmGC 模块由 94 B 减至 44 B，下载后验证通过。控制台错误、页面异常、请求失败和非 200 HTTP 响应均为零。 [本地复现](docs/JUDGING.md#本地构建产物无头-playwright-实测)
 
 ### 6. Component Model 对拍
+
+W24 对历史组和[四件上游样本](docs/external-corpus.md#w24)执行完整组件。用 `python demo/benchmark_component.py` 比较双方输出，再按[复现流程](docs/JUDGING.md#w24)生成本地报告并运行 `python demo/generate_verification_receipt.py --check`。以下各节保留当时的测试范围。
 
 #### W22 真实多模块 Component 实测
 

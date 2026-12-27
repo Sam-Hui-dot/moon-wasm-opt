@@ -1,15 +1,17 @@
 """Compare one-shot opt-component with a split / wasm-opt v133 / repack pipeline."""
 
 import argparse
-import hashlib
 import json
 import platform
+import re
 import shutil
 import statistics
 import tempfile
 import time
 from pathlib import Path
 
+import component_runtime as runtime
+from component_runtime import digest
 from component_fixtures import (PRESETS, assemble, cli_shell, map_cores, real_components,
                                 stripped_size, tools)
 from corpus_utils import require_v133
@@ -25,10 +27,6 @@ PAIR = """(component $probes
   (func (export "zk") (param "seed" s32) (result s32)
     (canon lift (core func $b "corpus_probe"))))
 """
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def corpus(tool, work, directory):
@@ -50,17 +48,35 @@ def corpus(tool, work, directory):
     return paths, inputs
 
 
-def split_optimize(binaryen, flags, source, preset, dest, work):
+def module_ranges(tool, source):
+    dump = run([tool, "objdump", source]).stdout
+    return [(int(a, 16), int(b, 16)) for a, b in
+            re.findall(r"^\s+module\s+\|\s+(0x[\da-f]+)\s+-\s+(0x[\da-f]+)", dump, re.M)]
+
+
+def split_optimize(binaryen, flags, source, preset, dest, work, tool):
     original = work / "core.wasm"
     output = work / "optimized-core.wasm"
 
+    data = source.read_bytes()
+    # Keep the historical envelope-only splitter for the six W23 inputs.
+    # Upstream inputs include wasm-tools discovery in the cold wall time.
+    ranges = iter(module_ranges(tool, source)) if source.stem in runtime.PINS else None
+
     def optimize(raw):
+        if ranges is not None:
+            start, end = next(ranges)
+            if raw != data[start:end]:
+                raise ValueError("wasm-tools and envelope decoder disagree")
+            raw = data[start:end]
         original.write_bytes(raw)
         output.unlink(missing_ok=True)
         run([binaryen, preset, *flags, original, "-o", output])
         return output.read_bytes()
 
-    dest.write_bytes(map_cores(source.read_bytes(), optimize))
+    dest.write_bytes(map_cores(data, optimize))
+    if ranges is not None and next(ranges, None) is not None:
+        raise ValueError("unused wasm-tools module range")
 
 
 def validate(tool, path):
@@ -68,7 +84,7 @@ def validate(tool, path):
     return run([tool, "component", "wit", path]).stdout
 
 
-def measure(clis, tool, binaryen, flags, source, preset, work, wit, orders):
+def measure(clis, tool, binaryen, flags, source, preset, work, wit, orders, batch, core_count):
     dest = work / "result.component.wasm"
     results = {}
     for i, order in enumerate(orders):
@@ -78,7 +94,7 @@ def measure(clis, tool, binaryen, flags, source, preset, work, wit, orders):
             if name in clis:
                 result = run([clis[name], "opt-component", source, preset, "--out", dest, "--report-format", "json"])
             else:
-                split_optimize(binaryen, flags, source, preset, dest, work)
+                split_optimize(binaryen, flags, source, preset, dest, work, tool)
             ms = (time.perf_counter() - start) * 1000
             sha = digest(dest)
             if i == 0:
@@ -86,9 +102,12 @@ def measure(clis, tool, binaryen, flags, source, preset, work, wit, orders):
                     raise ValueError(f"{source.name} {preset} {name}: WIT changed")
                 results[name] = {"bytes": dest.stat().st_size, "stripped": stripped_size(tool, dest, work),
                                  "sha256": sha, "first_ms": ms, "samples_ms": []}
+                snapshot = work / f"{source.stem}-{name}{preset}.wasm"
+                shutil.copyfile(dest, snapshot)
+                batch[name + preset] = snapshot
                 if name in clis:
                     report = results[name]["report"] = json.loads(result.stdout)
-                    if (report["core_module_count"] != 2 or report["after_bytes"] != results[name]["bytes"]
+                    if (report["core_module_count"] != core_count or report["after_bytes"] != results[name]["bytes"]
                             or report["before_bytes"] != source.stat().st_size):
                         raise ValueError(f"{source.name} {preset}: inconsistent module or byte counts")
             else:
@@ -98,6 +117,19 @@ def measure(clis, tool, binaryen, flags, source, preset, work, wit, orders):
     for row in results.values():
         row["median_ms"] = statistics.median(row["samples_ms"])
     return results
+
+
+def summarize(rows, names):
+    totals = {k: sum(r[k] for r in rows.values()) for k in ("bytes", "stripped")}
+    for preset in PRESETS:
+        totals[preset] = {}
+        for name in names:
+            data = {k: sum(r[preset][name][k] for r in rows.values())
+                    for k in ("bytes", "stripped", "first_ms", "median_ms")}
+            data["saved"] = totals["bytes"] - data["bytes"]
+            data["net_saved"] = totals["stripped"] - data["stripped"]
+            totals[preset][name] = data
+    return totals
 
 
 def main():
@@ -124,12 +156,19 @@ def main():
                "cli_sha256": digest(Path(cli)), "results": rows}
     if args.baseline_cli:
         summary["baseline_sha256"] = digest(clis["baseline"])
+    summary["environment"] = runtime.install()
+    summary["upstream"] = {}
+    batches = {}
     with tempfile.TemporaryDirectory(dir=OUT, prefix="components-") as temp:
         work = Path(temp)
         paths, summary["inputs"] = corpus(tool, work, args.corpus_dir.resolve())
+        paths.update(runtime.upstream())
         for n, (name, path) in enumerate(paths.items()):
+            batch = batches[name] = {"original": path}
+            target = summary["upstream"] if name in runtime.PINS else rows
+            core_count = len(module_ranges(tool, path))
             wit = validate(tool, path)
-            row = rows[name] = {"sha256": digest(path), "bytes": path.stat().st_size,
+            row = target[name] = {"sha256": digest(path), "bytes": path.stat().st_size,
                                 "stripped": stripped_size(tool, path, work)}
             direct = run([binaryen, "-Oz", *flags, path, "-o", work / "direct.wasm"], check=False)
             row["direct"] = {"exit": direct.returncode, "stderr": direct.stderr.strip()}
@@ -141,22 +180,17 @@ def main():
                 for i in range(args.repeat + 1):
                     k = (i + n + j) % len(names)
                     orders.append(names[k:] + names[:k])
-                pair = measure(clis, tool, binaryen, flags, path, preset, work, wit, orders)
+                pair = measure(clis, tool, binaryen, flags, path, preset, work, wit, orders, batch, core_count)
                 row[preset] = {**pair, "orders": orders}
                 print(name, preset, *(f"{key} {r['bytes']} B {r['median_ms']:.2f} ms"
                                        for key, r in pair.items()), flush=True)
-    totals = summary["totals"] = {k: sum(r[k] for r in rows.values()) for k in ("bytes", "stripped")}
-    for preset in PRESETS:
-        totals[preset] = {}
-        for name in names:
-            data = {k: sum(r[preset][name][k] for r in rows.values())
-                    for k in ("bytes", "stripped", "first_ms", "median_ms")}
-            data["saved"] = totals["bytes"] - data["bytes"]
-            data["net_saved"] = totals["stripped"] - data["stripped"]
-            totals[preset][name] = data
+        summary["runtime"] = runtime.execute(work, batches)
+    summary["totals"] = summarize(rows, names)
+    summary["upstream_totals"] = summarize(summary["upstream"], names)
     args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(totals, indent=2))
+    print(json.dumps(summary["totals"], indent=2))
+    print(json.dumps(summary["upstream_totals"], indent=2))
 
 
 if __name__ == "__main__":

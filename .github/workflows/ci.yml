@@ -148,7 +148,7 @@ jobs:
           ref: 4be0857b2e017869ed4c1e7e834a08bdada5caf8
           path: .spec-oracle
           persist-credentials: false
-      - name: Run Component Model oracle
+      - name: Run Component Model oracle and pinned jco execution matrix
         run: python3 demo/verify_component.py
       - name: Run interp-oracle (all spec suites, 10 seeds per profile)
         id: interp-oracle

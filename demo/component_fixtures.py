@@ -148,3 +148,36 @@ def stripped_size(tool, path, work):
     dest = work / "stripped.wasm"
     run([tool, "strip", "--all", path, "-o", dest])
     return dest.stat().st_size
+
+
+# The variant flattens to tag + two s32s. The result is returned indirectly,
+# with a one-byte discriminant and a payload aligned to four bytes.
+ABI = """(component
+  (import "adjust" (func $adjust (param "x" s32) (result s32)))
+  (core func $lower (canon lower (func $adjust)))
+  (core module $m
+    (import "host" "adjust" (func $f (param i32) (result i32)))
+    (memory (export "memory") 1)
+    (global $calls (mut i32) (i32.const 0))
+    (func (export "post") (param i32)
+      global.get $calls i32.const 1 i32.add global.set $calls)
+    (func (export "calls") (result i32) global.get $calls)
+    (func (export "choose") (param i32 i32 i32) (result i32)
+      i32.const 0 local.get 0 i32.store8
+      i32.const 4 local.get 1 call $f i32.store
+      i32.const 8 local.get 2 call $f i32.store
+      i32.const 1 i32.const 1 i32.sub)
+    (func (export "fail") unreachable)
+    (func (result i32) i32.const 987))
+  (core instance $i (instantiate $m (with "host" (instance (export "adjust" (func $lower))))))
+  (alias core export $i "memory" (core memory $mem))
+  (alias core export $i "post" (core func $post))
+  (type $p (record (field "x" s32) (field "y" s32)))
+  (type $q (variant (case "move" $p) (case "deny" s32)))
+  (func $choose (param "q" $q) (result (result $p (error s32)))
+    (canon lift (core func $i "choose") (memory $mem) (post-return $post)))
+  (instance $api (export "point" (type $p)) (export "query" (type $q)) (export "choose" (func $choose)))
+  (export "api" (instance $api))
+  (func (export "calls") (result u32) (canon lift (core func $i "calls")))
+  (func (export "fail") (canon lift (core func $i "fail"))))
+"""

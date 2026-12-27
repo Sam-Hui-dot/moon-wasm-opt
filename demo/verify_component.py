@@ -7,7 +7,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from component_fixtures import HEADER, PRESETS, parse, real_components, stripped_size, tools
+import component_runtime as runtime
+from component_fixtures import ABI, HEADER, PRESETS, parse, real_components, stripped_size, tools
 from verify_oracle import (FIXTURES, OUT, run, verify_kernel_equivalence,
                            verify_self_gc_equivalence, verify_wasi_cases, verify_wasi_equivalence)
 
@@ -254,7 +255,7 @@ def verify_optimization(cli, tool, path, work, before, nodes, real):
                         f"{label}: application core {i} failed to shrink")
             report.update(stripped_before=original_stripped, stripped_after=stripped)
             verify_real(real, probes, label)
-        else:
+        elif path.stem not in (*runtime.PINS, "abi"):
             observed = [run(["node", "-e", PROBE, *files]).stdout for files in probes]
             require(observed[0] == observed[1], f"{label}: core behavior changed")
         if require_shrink:
@@ -262,6 +263,7 @@ def verify_optimization(cli, tool, path, work, before, nodes, real):
             require(json.loads(observed[0])[0] == [[[], [["compute", expected]]]],
                     f"{label}: incorrect compute results")
         require(sorted(measured) == bounds, f"{label}: output core offsets differ")
+        report["sha256"] = runtime.digest(dest)
         results[preset] = report
         print(f"[OPT OK] {label}: {len(before)} -> {len(after)} B")
     return results
@@ -336,6 +338,9 @@ def verify_component(cli, tool, path, work, real=None):
     print_names = names_in_print(reference_print)
     wit_names = names_in_wit_summary(wit)
     require(report["total_bytes"] == len(source), f"{path.name}: incorrect component size")
+    # wasm-tools merges the members of a single named WIT interface
+    # imported and exported by the world (lists only exports list-param-large).
+    by_interface = {}
     for side in ("import", "export"):
         entries = report[side + "s"]
         actual = sorted(entry["name"] for entry in entries)
@@ -346,10 +351,13 @@ def verify_component(cli, tool, path, work, real=None):
         for entry in entries:
             interface = declarations[entry["name"]].get("interface")
             if interface is not None:
-                definition = reference_wit["interfaces"][interface["id"]]
-                members = sorted(set(definition["types"]) | set(definition["functions"]))
-                actual_members = sorted(member["name"] for member in entry["members"])
-                require(actual_members == members, f"{path.name}: interface {entry['name']} members differ")
+                members = [m["name"] for m in entry["members"]]
+                require(len(members) == len(set(members)), f"{path.name}: duplicate interface member")
+                by_interface.setdefault(interface["id"], set()).update(members)
+    for index, actual in by_interface.items():
+        definition = reference_wit["interfaces"][index]
+        expected = set(definition["types"]) | set(definition["functions"])
+        require(actual == expected, f"{path.name}: interface {index} differs: {actual ^ expected}")
 
     nodes = list(tree(report))
     require(sorted((c["offset"], c["total_bytes"]) for c in nodes[1:]) ==
@@ -412,8 +420,9 @@ def main():
     parser.add_argument("--out", type=Path, default=OUT / "component-results.json")
     args = parser.parse_args()
     cli, tool = tools(parser)
+    environment = runtime.install()
     start = time.perf_counter()
-    with tempfile.TemporaryDirectory(prefix="moon-component-") as tmp:
+    with tempfile.TemporaryDirectory(dir=OUT, prefix="moon-component-") as tmp:
         work = Path(tmp)
         minimal = wrap(tool, work, "minimal", MINIMAL, MINIMAL_WIT)
         interfaces = wrap(tool, work, "interfaces", INTERFACES, INTERFACES_WIT)
@@ -426,10 +435,17 @@ def main():
             stripped = fixture.with_suffix(".stripped.wasm")
             run([tool, "strip", "--all", str(fixture), "-o", str(stripped)])
             stripped.replace(fixture)
-        positive = [verify_component(cli, tool, path, work)
-                    for path in (minimal, interfaces, nested, qualified, arithmetic, gc_nested)]
-        for name, path in real_components(tool, work).items():
-            positive.append(verify_component(cli, tool, path, work, name))
+        paths = {p.stem: p for p in (minimal, interfaces, nested, qualified, arithmetic, gc_nested)}
+        paths["abi"] = parse(tool, work, "abi", ABI)
+        real = real_components(tool, work)
+        paths.update(real)
+        paths.update(runtime.upstream())
+        positive = [verify_component(cli, tool, path, work, name if name in real else None)
+                    for name, path in paths.items()]
+        batches = {n: {"original": p, **{k: work / f"{p.stem}{k}.wasm" for k in PRESETS}}
+                   for n, p in paths.items()}
+        executed = runtime.execute(work, batches)
+        print(f"[JCO OK] {len(executed)} components x 4 executions")
         invalid = parse(tool, work, "invalid-core", "(component (core module (func (result i32))))")
         negatives = [invalid]
         for name, binary in {
@@ -449,7 +465,8 @@ def main():
         rejected = [verify_negative(cli, tool, path) for path in negatives]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"wasm_tools": run([tool, "--version"]).stdout.strip(),
-                                    "valid": positive, "rejected": rejected}, indent=2) +
+                                    "environment": environment, "runtime": executed,
+                                    "cli_sha256": runtime.digest(Path(cli)), "valid": positive, "rejected": rejected}, indent=2) +
                         "\n", encoding="utf-8")
     print(f"Component oracle: {len(positive)} accepted, {len(rejected)} rejected. Elapsed: {time.perf_counter() - start:.2f}s. Results: {args.out}")
 

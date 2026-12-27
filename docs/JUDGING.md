@@ -2,6 +2,77 @@
 
 **0.12.1** 已在 Mooncakes 正式发布（涵盖 W21 与 `moon 0.1.20261218` 兼容）。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
+## W24
+
+[机器回执](verification-receipt.json)记录源码提交、工具版本、原始报告摘要、三档对照和实际观测。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。组件验证单独安装 jco 1.44.0，`npm ci --ignore-scripts` 按 [lockfile](../demo/jco/package-lock.json) 校验包完整性，工具、下载和临时转译文件都在被忽略的 `demo/out/`。
+
+### 完整组件执行
+
+[验证脚本](../demo/verify_component.py)先比较原件与各档输出的 WIT、索引、嵌套边界和 Core 校验结果。[Node 驱动](../demo/component_runtime.mjs)把每个完整二进制交给 jco 的 `transpile`，让生成的实例化代码完成链接和 Canonical ABI 适配。每次创建新实例，按顺序调用并深比较返回值和回调记录。Node 24.14.1 下使用 wasm-tools 1.227.1 与 CI 同版 1.264.0 分别得到 14 个正例、10 个预期拒绝、56 次完整执行。
+
+| 观测 | 原件、-O1、-O2、-Oz |
+| --- | --- |
+| 参数和返回 | `move({x:-7,y:8})` 返回 `{x:-4,y:11}`，`deny(12)` 走 result 错误分支，载荷 15。post-return 计数 2，最后的 fail 触发 unreachable。 |
+| 降低到宿主的调用 | adjust 日志依次为 −7→−4、8→11、12→15、0→3，clock 返回 17。strings 调用 takeBasic 后取回 Unicode 字符串。 |
+| 字符串和列表 | 含 NUL、非 BMP 字符、空列表、偏移视图和嵌套列表。调用前后已分配字节数相同。 |
+| 资源 | X 的构造、写入、所有权转移和消费得到 10、7、10。借用两个 Z 后仍能读出 5 和 6，新对象为 11。析构计数从上游初值 1 开始，借用后 1，显式释放后 2，两个 `using` 离开作用域后 4。覆盖 resource.new、rep、drop 和 own、borrow。 |
+| 组合 | Linear 适配器跨 Core 调用与嵌套 GC 子组件均算出 0、1、55、75025。自举库五个校验和与解释器一致。pair-gc 的四对结果见回执。 |
+| 历史 CLI | wasi-cli、moon-tla、moon-zk 在原始占位宿主调用 run 均为 unreachable。真实 CLI 执行使用 moonrun，另有 Node WASI 与 MoonBit shim。 |
+
+基准另对历史六件和[上游四件](external-corpus.md#w24)执行原件、双方三档共 70 次，和上表有重叠。拆装方案也必须通过结构、WIT 和完整执行对拍。首轮三次与平衡六次各自独立，另按 W23 加入 W22 做三方轮换，三轮共同产物须匹配 SHA-256。[计时、生态定位与限制](known-gaps.md#w24)
+
+### 回执复现
+
+PowerShell 7 示例。使用本开发分支已提交的源码，PATH 中放 Node 24、npm、MoonBit、Python 3.12+、wasm-tools 1.227.1 和 Binaryen v133。先准备 W10 原件与 inputs.json、同级项目 CLI 测试数据和[八份外部原件](external-corpus.md)。令 `$base` 指向另行构建的 W22 `c4d256d` 原生 release CLI，`$spec` 指向 WebAssembly/spec 的 `4be0857b2e017869ed4c1e7e834a08bdada5caf8`，`$specTools` 为 wasm-tools 1.264.0 所在目录。固定语料的 JSON 报告要求新路径，重跑前先归档旧的 w24 报告。
+
+```powershell
+$env:MOON_WORK = "off"
+$env:PYTHONUTF8 = "1"
+$d = "$PWD/demo/out/w24"
+New-Item -ItemType Directory -Force $d | Out-Null
+$env:TMP = $env:TEMP = $d
+& {
+  moon info; "info $LASTEXITCODE"
+  moon fmt --check; "fmt $LASTEXITCODE"
+  foreach ($t in "wasm","wasm-gc","js","native") {
+    moon check --deny-warn --target $t; "check $t $LASTEXITCODE"
+    moon test --target $t; "test $t $LASTEXITCODE"
+    moon test opt_w24_wbtest.mbt --target $t; "whitebox $t $LASTEXITCODE"
+  }
+  moon build --release --target native cmd/main; "build $LASTEXITCODE"
+  python demo/build_web.py; "web $LASTEXITCODE"
+  python demo/verify_array_literals.py; "array $LASTEXITCODE"
+  python demo/verify_oracle.py; "oracle $LASTEXITCODE"
+  python demo/verify_property.py --cases-per-profile 20 --jobs 4; "property $LASTEXITCODE"
+} *> "$d/gates.log"
+$cli = (Resolve-Path _build/native/release/build/cmd/main/main.exe).Path
+python demo/verify_external.py --community --inputs demo/out/w17/inputs --wasm-tools-version 1.227.1 --baseline-cli $base --repeat 3 --out "$d/external.json"
+python demo/verify_corpus.py --reuse --repeat 1 --out "$d/fixed.json"
+foreach ($p in "O1","O2","Oz") {
+  python demo/benchmark_rotating.py --baseline-cli $base --current-cli $cli --preset $p --repeat 3 --out "$d/$p.json"
+}
+$env:MOON_BASELINE_CLI = $base
+$env:MOON_HOT_PRESET = "-O2"
+$env:MOON_HOT_BALANCED = "1"
+node demo/benchmark_runtime.mjs --extended demo/out/w17/inputs > "$d/hot.json"
+python demo/verify_component.py
+python demo/benchmark_component.py
+python demo/benchmark_component.py --repeat 6 --out "$d/balanced-components.json"
+python demo/benchmark_component.py --baseline-cli $base --repeat 3 --out "$d/w23-protocol.json"
+$oldPath = $env:PATH
+$env:PATH = "$specTools;$oldPath"
+python demo/verify_spec.py --spec-dir $spec --jobs 12
+python demo/verify_wat.py --spec-dir $spec --jobs 8
+python demo/verify_interp.py --spec-dir $spec --cases-per-profile 10 --jobs 4
+python demo/verify_component.py --out "$d/ci-component.json"
+$env:PATH = $oldPath
+python -m unittest discover -s demo
+python demo/generate_verification_receipt.py
+python demo/generate_verification_receipt.py --check
+```
+
+先提交源码，再生成回执并单独提交。生成器从 Git 取排除回执后的最后一次源码提交。`--check` 需要本轮本地报告，重新核算每个样本的维度、中位数、分组总量、摘要与执行观测。不同机器的计时和路径会改变回执。只核对传输完整性时，可对 payload 按键排序、UTF-8、无额外空格的 JSON 计算 SHA-256，摘要本身不提供签名。
+
 ## W23 验收结果（2026-12-27，独立分支）
 
 W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。版本保持 `0.12.1`，默认 `prune_unused_imports = false`。按完整文件计，外部八份 `-O1`、`-O2`、`-Oz` 分别胜 **7/8、8/8、8/8**。其中 `-O2` 的 moonflac GC、MoonJLS 和 cutoff 分别比 v133 小 **531、346、49 B**。cutoff 去掉双方自定义段后仍多 24 B。`-O1` 剩 a3dfm 多 1,230 B。
@@ -58,7 +129,7 @@ W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。
 
 ## W21 实测摘要（2026-12-25，`main` 分支）
 
-W21 保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
+W21 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -79,7 +150,7 @@ W21 保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = f
 
 ## W20 历史摘要（2026-12-17，对应已发布 `0.11.0`）
 
-W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档优化器总耗时均低于 Binaryen v133：
+W20 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档优化器总耗时均低于 Binaryen v133：
 
 | 档位与输入 | W19 ms | W20 ms | v133 ms | W20 较 W19 | W20 较 v133 | W20 字节 / v133 字节 | W20 字节差 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -196,7 +267,7 @@ W19 在固定 10 份和原外部 6 份上，`-O1`、`-O2`、`-Oz` 总体积分�
 - `-O2` 仍落后 v133 的外部与小样本：`moonflac`（+280 B）、`MoonJLS`（+476 B）、`cutoff`（+1,248 B）、`kernel-wasmgc`（+13 B）、`zk-wasmgc`（+165 B）、`kernel-wasm`（+479 B），主要源于为保护 V8 热执行而刻意未在 `-O2` 启用的 `i32.or` 边界合并，以及 Binaryen 更激进的多点大函数内联。 [固定逐项](known-gaps.md#w21-fixed-results) · [外部逐项](external-corpus.md#w21-外部实测)
 
 - 原 78 套的宿主导入、注册链接和 `anyref` 参数共 1,448 条跳过已清零。[剩余 70 条](known-gaps.md#reference-interpreter)均因 wasm-tools 无法转换旧版异常模块，分别是 `rethrow` 12 条、`throw` 7 条、`try_catch` 31 条、`try_delegate` 20 条。另有 4 条模块指令超出 V8 容量限制，单列在报告中，不计入断言。
-- 组件检查[尚未覆盖](known-gaps.md#component-model)完整子类型、资源生命周期和组件执行。
+- 组件的[静态检查](known-gaps.md#component-model)仍不验证完整子类型和资源生命周期。[W24](#w24) 用独立 jco 运行时检查选定实例的资源操作和析构序列。
 
 W21 通过 `moon fmt --check` 和四目标的 `moon check --deny-warn`、`moon test --deny-warn`。wasm、wasm-gc、js 各 190/190，native 191/191。额外一项通过原生文件接口读取仓库内的三个真实模块。
 

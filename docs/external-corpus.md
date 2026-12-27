@@ -1,4 +1,38 @@
-# 七位独立作者的第三方 MoonBit 应用
+# 外部语料与独立组件
+
+## W24
+
+四份样本均取自 [Bytecode Alliance jco 的 runtime 目录](https://github.com/bytecodealliance/jco/tree/c9ce440d506442098c0b360d6fec70091e934771/packages/jco-transpile/test/fixtures/components/runtime)，属于同一个上游项目的互操作测试组件。直接使用 `<名称>.component.wasm`，不改写原件、不增加自制外壳。语言来自 `wasm-tools metadata show` 的 producers 信息。适用的[包级许可](https://github.com/bytecodealliance/jco/blob/c9ce440d506442098c0b360d6fec70091e934771/packages/jco-transpile/LICENSE)为 Apache-2.0 WITH LLVM-exception。获取脚本同时核验许可证原文 SHA-256 `268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5`。
+
+| 上游样本 | 语言 | 原件 B / 去 Custom B | SHA-256 |
+| --- | --- | ---: | --- |
+| adder | C11 | 14,474 / 13,295 | `0cc8e6d9070606467e47c118957e68a1c219c8964634ee7651056f1b70b1b8d5` |
+| strings | C++14、Rust 适配器 | 60,692 / 47,527 | `e52ce36afdbc366acf212ae6d6abc3725d2f4c69fd824bbb9748f9b72afca2a7` |
+| lists | C++14、Rust 适配器 | 131,386 / 86,699 | `41bdea64394a688e85939fa6ac11616345e33acc54276f0df1a275cca70be826` |
+| resources | C++14、Rust 适配器 | 75,851 / 54,432 | `691b78bbe1f8306c189f223d1778a8724f53226494b9ada37ae702792130c3d2` |
+
+### 上游四组件与 v133
+
+每格为完整文件 B / 去 Custom B / 冷进程中位数 ms。每件每档先各跑一次，再交替六次。左边单次调用 `opt-component`。右边用 `wasm-tools objdump` 定位模块，按原字节切片，每个 Core 启动一次 v133，脚本原位重组段并递归重算长度。计时包含拆装和进程读写。对两边产物执行的验证、WIT 对比、`strip --all` 与 jco 执行都在计时外。
+
+| 样本 | 档位 | moon-wasm-opt | 拆包 + v133 + 重装 |
+| --- | --- | ---: | ---: |
+| adder | -O1 | 13,563 / 12,447 / 17.45 | 13,012 / 12,313 / 54.77 |
+| adder | -O2 | 12,505 / 12,456 / 22.13 | 12,872 / 12,173 / 116.50 |
+| adder | -Oz | 11,784 / 11,735 / 26.19 | 12,808 / 12,109 / 136.79 |
+| strings | -O1 | 59,062 / 46,103 / 17.92 | 47,645 / 42,840 / 159.76 |
+| strings | -O2 | 43,444 / 43,395 / 43.71 | 46,834 / 42,029 / 344.69 |
+| strings | -Oz | 39,501 / 39,452 / 66.98 | 45,476 / 40,671 / 486.20 |
+| lists | -O1 | 129,756 / 85,275 / 22.55 | 85,196 / 62,776 / 167.92 |
+| lists | -O2 | 64,417 / 64,368 / 60.46 | 83,449 / 61,029 / 360.25 |
+| lists | -Oz | 58,494 / 58,445 / 89.75 | 80,843 / 58,423 / 497.96 |
+| resources | -O1 | 74,223 / 53,010 / 19.54 | 58,295 / 47,878 / 167.30 |
+| resources | -O2 | 48,549 / 48,500 / 47.78 | 57,450 / 47,033 / 356.98 |
+| resources | -Oz | 44,428 / 44,379 / 71.76 | 55,918 / 45,501 / 488.80 |
+
+原件与两边三档产物共 28 次完整组件实例化及调用，观测一致。`-O1` 保留较多元数据，四份完整文件均由 v133 更小。`-O2` 四份的完整文件均由本工具更小，去 Custom 后四份均由 v133 更小。`-Oz` 净体积合计节省 2,693 B，其中 lists 单件仍多 22 B。这组结果只覆盖上述接口路径。复现见[验证流程](JUDGING.md#w24)，历史六件[单独统计](known-gaps.md#w24)。
+
+## 七位独立作者的第三方 MoonBit 应用
 
 ## W23 外部应用（2026-12-27）
 
@@ -87,7 +121,7 @@ python demo/verify_external.py --community --inputs demo/out/w17/inputs --wasm-t
 
 ## W21 实测摘要（2026-12-25，`main` 分支）
 
-当前 Mooncakes 正式发布版本为 **`0.12.1`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
+当前 Mooncakes 正式发布版本为 **`0.12.1`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -147,7 +181,7 @@ python demo/verify_external.py --community --inputs demo/out/w17/inputs --wasm-t
 
 ## W20 历史基线（2026-12-17，对应已发布 `0.11.0`）
 
-W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）。外部 8 份（原外部 6 + 增量 2）在 `-O1` / `-O2` / `-Oz` 下的 24 份产物均与 W19 的 SHA-256 逐字节一致，同时三档优化器耗时均低于 Binaryen v133：
+W20 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）。外部 8 份（原外部 6 + 增量 2）在 `-O1` / `-O2` / `-Oz` 下的 24 份产物均与 W19 的 SHA-256 逐字节一致，同时三档优化器耗时均低于 Binaryen v133：
 
 | 档位与输入 | W19 ms | W20 ms | v133 ms | W20 较 W19 | W20 较 v133 | W20 字节 / v133 字节 | W20 字节差 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -2,6 +2,38 @@
 
 The current published Mooncakes version is `0.12.1` (including **W21** and `moon 0.1.20261218` compatibility). The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
+## W24
+
+2026-12-28，Windows x64，Core Ultra 9 275HX，Node 24.14.1，moon 0.1.20261126，Binaryen v133。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。W24 增加完整组件执行与数据核对，沿用 W23 优化器。没有观察到需要改写核心 Pass 或组件段编码的行为偏差。[工具定位](../README.md#w24--完整组件执行与生态定位) · [jco 执行矩阵](JUDGING.md#w24) · [上游四件](external-corpus.md#w24) · [回执](verification-receipt.json)
+
+### 同一批 Core 输入
+
+每项为完整文件总字节 / 逐文件三次轮换的中位数之和（ms）。16 份含原外部 6 份，外部 8 份另含 cutoff 和 MoonJLS。两组不能相加。保留 W10 清单中 moon-zk 的 dirty 标记。
+
+| 档位 | 16 份本工具 | 16 份 v133 | 体积胜场 | 外部 8 份本工具 | 外部 8 份 v133 | 体积胜场 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| -O1 | 4,661,429 / 2,346.5 | 4,832,356 / 2,964.2 | 14/16 | 2,221,314 / 1,208.5 | 2,286,999 / 1,442.9 | 7/8 |
+| -O2 | 4,344,394 / 7,027.2 | 4,484,274 / 11,839.2 | 13/16 | 2,084,300 / 3,771.2 | 2,145,727 / 6,736.0 | 8/8 |
+| -Oz | 3,915,238 / 14,382.7 | 4,237,046 / 17,696.3 | 14/16 | 1,922,443 / 5,918.1 | 2,050,058 / 8,956.0 | 8/8 |
+
+三档大小均复现 W23。固定 10 份的 60 份输出通过三重校验。本工具 30/30 通过执行，v133 为 24/30，两个 kernel 在三档下的导出函数身份均改变。外部 8 份的 72 份输出均通过宿主对拍。`-O2` 六进程 V8 正反轮换，各预热 72 批再计 72 批。逐进程取中位数后再取中位数，MoonJLS 每批 3.342925 ms，W22 为 3.303950 ms，慢 1.18%。自举库慢 2.03%，moon-cel GC 快 1.68%。热测期间另有规范工具运行，时间受机器负载影响。
+
+### 历史六组件
+
+原件总计 2,381,606 B。与 W23 相同，脚本直接读取模块段的长度和原始字节，每个 Core 独立调用 v133，重装时递归重算长度。历史组的计时不含 wasm-tools 定位进程。上游四件的拆包使用 wasm-tools 定位，单独成表。每次启动新进程，验证与执行对拍都在计时外。
+
+各格为本工具 / 拆包 v133。每轮每件每档各预热一次，计时后逐件取中位数再求和。三方轮换加入独立构建的 W22。最后一列合并三组中两边共有的 12 次计时，先逐件取中位数再求和，作为补充统计。三组没有剔除慢样本。
+
+| 档位 | 完整 B | 首轮两方 3 次 ms | 两方 6 次 ms | W23 三方 3 次 ms | 合并 12 次 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| -O1 | 1,914,408 / 1,990,793 | 1,730.82 / 1,447.24 | 1,455.32 / 1,436.34 | 1,332.56 / 1,389.18 | 1,414.56 / 1,416.57 |
+| -O2 | 1,776,407 / 1,830,674 | 2,899.79 / 4,102.71 | 3,122.62 / 4,212.04 | 3,312.82 / 4,185.25 | 3,087.32 / 4,168.78 |
+| -Oz | 1,568,208 / 1,714,947 | 4,742.19 / 5,500.83 | 5,452.31 / 5,821.36 | 5,871.62 / 5,744.54 | 5,367.61 / 5,696.75 |
+
+三档文件大小与 W23 一致。三组的共同产物 SHA-256 一致。合并后的三档总耗时均低于对照，但 `-O1` 只差 2.01 ms（0.14%）。两方六次轮换的 `-O1` 慢 1.32%，按 W23 三方轮换时 `-Oz` 慢 2.21%。只有 `-O2` 在三组中都更快。不能据此断言三档在每轮都能稳定双胜。
+
+最小 Linear 组件的三档完整文件仍由 v133 更小。历史 CLI 外壳内置签名占位模块，三个 `run` 的预期 trap 不能证明实际文件读写正确。运行时矩阵也未覆盖并发 I/O、所有 WASI Preview 2 世界、任意资源别名或非确定性的 GC 回收。资源测试使用显式释放和作用域退出，静态验证器不会证明对象终身安全。目前按 Core 独立优化，未做跨模块内联。
+
 ## W23
 
 2026-12-27，Windows x64，Core Ultra 9 275HX，moon 0.1.20261126，Node 24.14.1，V8 13.6.233.17-node.44，wasm-tools 1.227.1，Binaryen v133。W22 为 `c4d256d`，W23 是 `wave3/w23-o2-sweep-and-component-speed` 的 native release 构建。两者默认保留导入，发布版本仍为 0.12.1。所有改写只依赖 Wasm 结构和编码成本。
@@ -187,7 +219,7 @@ node demo/benchmark_runtime.mjs --extended demo/out/w17/inputs > demo/out/w23/ba
 
 ## W21 实测摘要（2026-12-25，`main` 分支）
 
-W21 保持纯 MoonBit、零第三方根依赖、默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
+W21 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -290,7 +322,7 @@ Because single-process 14-batch timings exhibit noticeable V8 tier-up and OS sch
 
 ## W20 历史基线（2026-12-17，对应已发布 `0.11.0`）
 
-W20 保持纯 MoonBit、零第三方根依赖和默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档总耗时均低于 Binaryen v133：
+W20 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false`。W19、W20、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）。全 18 份输入在 `-O1` / `-O2` / `-Oz` 下的 54 份产物均与 W19 的 SHA-256 逐字节一致，同时三档总耗时均低于 Binaryen v133：
 
 | 档位与输入 | W19 ms | W20 ms | v133 ms | W20 较 W19 | W20 较 v133 | W20 字节 / v133 字节 | W20 字节差 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -1421,7 +1453,7 @@ All 18 W19 outputs passed wasm-tools component validation, exact WIT comparison 
 | arithmetic | 133 | 116 | 108 | 108 |
 | gc-nested | 204 | 187 | 157 | 153 |
 
-Component parsing bounds nested component, type and value traversal at 64 levels. Full component subtype compatibility, canonical ABI signatures, resource lifetimes and value consumption semantics remain outside the structural validator. The summary is intended for inspection. Complete standalone WIT reconstruction, component text assembly, linking, component execution and cross-module optimization remain open. The external oracle covers the encodings emitted in the fixtures by wasm-tools 1.264.0. Gated proposal encodings can differ between that release and the evolving explainer. [Component oracle](../demo/verify_component.py)
+Component parsing bounds nested component, type and value traversal at 64 levels. Full component subtype compatibility, canonical ABI signatures, resource lifetimes and value consumption semantics remain outside the structural validator. The summary is intended for inspection. The MoonBit library does not implement standalone WIT reconstruction, component assembly, linking, component execution or cross-module optimization. [W24](#w24) uses an external jco harness for execution. The external oracle covers the encodings emitted in the fixtures by wasm-tools 1.264.0. Gated proposal encodings can differ between that release and the evolving explainer. [Component oracle](../demo/verify_component.py)
 
 ## Next work
 

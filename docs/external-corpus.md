@@ -125,7 +125,7 @@ python demo/verify_external.py --community --inputs demo/out/w17/inputs --wasm-t
 
 ## W21 实测摘要（2026-12-25，`main` 分支）
 
-当前 Mooncakes 正式发布版本为 **`0.12.1`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
+当前 Mooncakes 正式发布版本为 **`0.13.0`**（涵盖 W21–W24 与 `moon 0.1.20261218` 兼容），核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -18,7 +18,7 @@
 
 ## W24 · 完整组件执行与生态定位
 
-核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。独立验证脚本使用 Node 24 和锁定的 jco 1.44.0，不进入库或 CLI 的依赖图。
+W24 已纳入 [0.13.0 发布](docs/release-verification.json)。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。独立验证脚本使用 Node 24 和锁定的 jco 1.44.0，不进入库或 CLI 的依赖图。
 
 | 工具 | 主要工作 |
 | --- | --- |
@@ -101,7 +101,7 @@ W24 在保留除 `name`、`producers`、`license`、`target_features` 以外的�
 
 ### W23 外部应用与多模块 Component（2026-12-27，独立分支）
 
-W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。版本保持 `0.12.1`，默认 `prune_unused_imports = false`。按完整文件计，外部八份 `-O1`、`-O2`、`-Oz` 分别胜 **7/8、8/8、8/8**。其中 `-O2` 的 moonflac GC、MoonJLS 和 cutoff 分别比 v133 小 **531、346、49 B**。cutoff 去掉双方自定义段后仍多 24 B。`-O1` 剩 a3dfm 多 1,230 B。
+W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。W23 测量时版本为 `0.12.1`，默认 `prune_unused_imports = false`。按完整文件计，外部八份 `-O1`、`-O2`、`-Oz` 分别胜 **7/8、8/8、8/8**。其中 `-O2` 的 moonflac GC、MoonJLS 和 cutoff 分别比 v133 小 **531、346、49 B**。cutoff 去掉双方自定义段后仍多 24 B。`-O1` 剩 a3dfm 多 1,230 B。
 
 16 份总表沿用固定 10 份加原外部 6 份，cutoff 和 MoonJLS 只计入外部八份。每格为总字节 / CLI 墙钟 ms，预热一次、三方轮换三次，逐文件取中位数再相加。
 
@@ -125,7 +125,7 @@ W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。
 
 ### W21 实测摘要（2026-12-25，`main` 分支）
 
-当前 Mooncakes 正式发布版本为 **`0.12.1`**（涵盖 W21 与 `moon 0.1.20261218` 兼容），核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
+当前 Mooncakes 正式发布版本为 **`0.13.0`**（涵盖 W21–W24 与 `moon 0.1.20261218` 兼容），核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`，默认 `prune_unused_imports = false` 与零输入特判。W20（`d9c660f` 独立基线）、W21、Binaryen v133 在同机 Windows x64 上从相同原件串行轮换复测（预热 1 次、计时 3 次取逐文件中位数之和，含 CLI 启动与读写）：
 
 | 档位与输入 | W20 ms | W21 ms | v133 ms | W21 较 W20 | W21 较 v133 | W20 B | W21 B | v133 B | Δ vs W20 | Δ vs v133 | 胜 / 负 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -271,7 +271,7 @@ W24 对历史组和[四件上游样本](docs/external-corpus.md#w24)执行完整
 
 #### W22 真实多模块 Component 实测
 
-`wave2/w22-real-components` 分支，已发布版本仍为 `0.12.1`。六份组件共 2,381,606 B，含 8 个 Linear、4 个 WasmGC 模块。表中输出计整个组件，净省等于输入和输出分别执行 `wasm-tools strip --all` 后的字节差，含段长变化。去元数据输入合计 2,379,869 B。
+`wave2/w22-real-components` 的成果已纳入 `0.13.0` 发布。六份组件共 2,381,606 B，含 8 个 Linear、4 个 WasmGC 模块。表中输出计整个组件，净省等于输入和输出分别执行 `wasm-tools strip --all` 后的字节差，含段长变化。去元数据输入合计 2,379,869 B。
 
 | Component | 输入 B | -O1 输出 / 净省 B | -O2 输出 / 净省 B | -Oz 输出 / 净省 B |
 | --- | ---: | ---: | ---: | ---: |
@@ -353,10 +353,10 @@ assert_true(report.ok)
 
 ### 1. 作为 MoonBit 核心库导入（支持 Wasm / WasmGC / JS / Native）
 
-**0.12.1** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布（涵盖 W21 优化推进与 `moon 0.1.20261218` 兼容）。[0.12.1 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
+**0.13.0** 已在 [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) 正式发布（涵盖 W21–W24 与 `moon 0.1.20261218` 兼容）。[0.13.0 发版回执](docs/release-verification.json) 记录了分发包校验值和四个目标的安装测试结果。
 
 ```powershell
-moon add Sam-Hui-dot/moon-wasm-opt@0.12.1
+moon add Sam-Hui-dot/moon-wasm-opt@0.13.0
 ```
 
 ```moonbit

@@ -1,6 +1,6 @@
 # Current coverage and remaining gaps
 
-The current published Mooncakes version is `0.12.1` (including **W21** and `moon 0.1.20261218` compatibility). The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
+The current published Mooncakes version is `0.13.0` (including **W21–W24** and `moon 0.1.20261218` compatibility). The optimizer, static core validator, Core Wasm and GC interpreter, WAT tools and Component Model inspector and optimizer are implemented in MoonBit. The CLI and browser workbench use the same core library. Binaryen v133 serves as the independent size and timing reference in the benchmarks. [Benchmark and validation results](../README.md#实测验证结果)
 
 ## W24
 
@@ -36,7 +36,7 @@ The current published Mooncakes version is `0.12.1` (including **W21** and `moon
 
 ## W23
 
-2026-12-27，Windows x64，Core Ultra 9 275HX，moon 0.1.20261126，Node 24.14.1，V8 13.6.233.17-node.44，wasm-tools 1.227.1，Binaryen v133。W22 为 `c4d256d`，W23 是 `wave3/w23-o2-sweep-and-component-speed` 的 native release 构建。两者默认保留导入，发布版本仍为 0.12.1。所有改写只依赖 Wasm 结构和编码成本。
+2026-12-27，Windows x64，Core Ultra 9 275HX，moon 0.1.20261126，Node 24.14.1，V8 13.6.233.17-node.44，wasm-tools 1.227.1，Binaryen v133。W22 为 `c4d256d`，W23 是 `wave3/w23-o2-sweep-and-component-speed` 的 native release 构建。两者默认保留导入，测量时的发布版本为 0.12.1。所有改写只依赖 Wasm 结构和编码成本。
 
 ### 16 份同口径结果和两份增量
 
@@ -1405,7 +1405,7 @@ This run covers the built-in and WAT editor flows at a desktop viewport. Export 
 
 ### W22 component benchmarks
 
-The W22 branch keeps the published version at `0.12.1`. The [name section grammar](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md#name-section) associates each name with the component or an index in one of its sort spaces. Replacing a core payload leaves those indices intact. Preservation mode copies `component-name`, `producers` and `target_features` unchanged at component scope. The core metadata allowlist also includes `target_features`. Unknown component metadata blocks its subtree in preservation mode. With stripping enabled, private offsets in retained component sections can still become stale.
+The published version during W22 was `0.12.1`. The [name section grammar](https://github.com/WebAssembly/component-model/blob/main/design/mvp/Binary.md#name-section) associates each name with the component or an index in one of its sort spaces. Replacing a core payload leaves those indices intact. Preservation mode copies `component-name`, `producers` and `target_features` unchanged at component scope. The core metadata allowlist also includes `target_features`. Unknown component metadata blocks its subtree in preservation mode. With stripping enabled, private offsets in retained component sections can still become stale.
 
 Resource handles and canonical resource operations must refer to resource types. Scoped component and instance types reject concrete resource definitions. Tests exercise `own`, `borrow`, `resource.new/drop/rep`, a lifted start function after three canonical core functions, recursive ABI identity, opaque child metadata and three length fields shrinking from three bytes to one. Structural checks do not establish resource lifetimes or full canonical ABI conformance.
 

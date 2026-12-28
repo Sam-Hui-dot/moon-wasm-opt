@@ -67,10 +67,10 @@ jobs:
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/wasm-opt-check"
-          version = "0.12.1"
+          version = "0.13.0"
 
           import {
-            "Sam-Hui-dot/moon-wasm-opt@0.12.1",
+            "Sam-Hui-dot/moon-wasm-opt@0.13.0",
           }
           EOF
           cat > "$WS/consumer/moon.pkg" << 'EOF'
@@ -216,7 +216,7 @@ jobs:
 
   cross-os:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

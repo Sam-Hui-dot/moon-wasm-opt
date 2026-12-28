@@ -1,6 +1,6 @@
 # moon-wasm-opt · 12 月验收评审导览
 
-**0.12.1** 已在 Mooncakes 正式发布（涵盖 W21 与 `moon 0.1.20261218` 兼容）。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
+**0.13.0** 已在 Mooncakes 正式发布（涵盖 W21–W24 与 `moon 0.1.20261218` 兼容）。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
 ## W24
 
@@ -75,7 +75,7 @@ python demo/generate_verification_receipt.py --check
 
 ## W23 验收结果（2026-12-27，独立分支）
 
-W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。版本保持 `0.12.1`，默认 `prune_unused_imports = false`。按完整文件计，外部八份 `-O1`、`-O2`、`-Oz` 分别胜 **7/8、8/8、8/8**。其中 `-O2` 的 moonflac GC、MoonJLS 和 cutoff 分别比 v133 小 **531、346、49 B**。cutoff 去掉双方自定义段后仍多 24 B。`-O1` 剩 a3dfm 多 1,230 B。
+W23 以 `c4d256d` 为同机基线，沿用 W21 的 Core 输入和三档参数。W23 测量时版本为 `0.12.1`，默认 `prune_unused_imports = false`。按完整文件计，外部八份 `-O1`、`-O2`、`-Oz` 分别胜 **7/8、8/8、8/8**。其中 `-O2` 的 moonflac GC、MoonJLS 和 cutoff 分别比 v133 小 **531、346、49 B**。cutoff 去掉双方自定义段后仍多 24 B。`-O1` 剩 a3dfm 多 1,230 B。
 
 **先看三个差距怎样消失。** CSE 按实际堆类型和局部组的编码增量决定是否提取。函数内多个短路检查可以共享失败出口，同一引用既用于字段测试又用于提前返回时，可由带值分支传递。三项都不需要识别文件名或应用特征。原始段大小、指令分布和分步收益见[外部剖析](external-corpus.md#w23-外部应用2026-12-27)。
 
@@ -311,6 +311,6 @@ Remove-Item Env:MOON_BASELINE_CLI
 
 [固定组的三档轮换命令](../README.md#3-本地测试与对拍)以 W18 为基线，每档测三轮。固定组复验需备齐[哈希清单](../demo/w10-inputs.json)中的原件及[运行夹具](../README.md#3-本地测试与对拍)，使用 [verify_corpus.py](../demo/verify_corpus.py) 校验、[benchmark_rotating.py](../demo/benchmark_rotating.py) 轮换计时。[外部组复现说明](external-corpus.md#复现)列出原六份哈希，另见[社区增量组](external-corpus.md#社区增量组)。
 
-[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml) · [CI 配置](../.github/workflows/ci.yml) · [GitHub Pages Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) · [Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) · [0.12.1 发版回执](release-verification.json)
+[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-wasm-opt/actions/workflows/ci.yml) · [CI 配置](../.github/workflows/ci.yml) · [GitHub Pages Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) · [Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-wasm-opt) · [0.13.0 发版回执](release-verification.json)
 
 [Apache-2.0](../LICENSE) · [NOTICE](../NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [Pages LICENSE](LICENSE) · [Pages NOTICE](NOTICE) · [样本声明](../demo/fixtures/NOTICE)

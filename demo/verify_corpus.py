@@ -338,7 +338,7 @@ def main():
                            "before_bytes": original.stat().st_size, "before_funcs": before["defined_func_count"]}
                     try:
                         times = measure(cmd, output, args.repeat)
-                        row.update(after_bytes=output.stat().st_size,
+                        row.update(sha256=sha256(output), after_bytes=output.stat().st_size,
                                    after_funcs=inspect(cli, output)["defined_func_count"],
                                    times_ms=times, median_ms=statistics.median(times))
                         row["saved_pct"] = 100 * (1 - row["after_bytes"] / row["before_bytes"])
@@ -362,6 +362,7 @@ def main():
                     results.append(row)
 
     write_report(args.out, {
+        "cli_sha256": sha256(Path(cli)),
         "environment": {"platform": platform.platform(), "python": platform.python_version(),
                         "moon": run(["moon", "version"]).stdout.strip() if not args.reuse else None,
                         "binaryen": binaryen_version, "binaryen_flags": flags,

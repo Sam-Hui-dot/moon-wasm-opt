@@ -53,6 +53,15 @@ class CorpusTests(unittest.TestCase):
         self.assertIn("bad index", public)
         self.assertIn("exit 3", public)
 
+    def test_guests_reject_corrupt_license_and_binaries(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(wasi, "OUT", Path(tmp)):
+            cache = Path(tmp, "wazero", wasi.REV)
+            cache.mkdir(parents=True)
+            for relative, digest in [("LICENSE", wasi.LICENSE), *wasi.UPSTREAM.values()]:
+                (cache / Path(relative).name).write_bytes(b"bad")
+                with self.assertRaisesRegex(ValueError, "cached hash mismatch"):
+                    wasi.fetch_guest(relative, digest)
+
     def test_adapter_rejects_corrupt_cache(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(wasi, "OUT", Path(tmp)):
             Path(tmp, "wasi_snapshot_preview1.command.wasm").write_bytes(b"bad")
@@ -262,7 +271,7 @@ class CorpusTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.object(corpus, "checked_inputs", return_value=([], {}, {})),
             patch.object(corpus, "read_cli_fixtures", return_value={}),
-            patch.object(corpus.shutil, "which", side_effect=lambda n, **kw: None if n == "moon" else n),
+            patch.object(corpus.shutil, "which", side_effect=lambda n, **kw: {"moon": None, "main": __file__}.get(n, n)),
             patch.object(corpus, "run") as run,
             patch.object(corpus, "binaryen_feature_flags", return_value=[]),
             patch.object(sys, "argv", ["demo", "--reuse", "--out", str(Path(tmp) / "out.json")]),
@@ -270,4 +279,6 @@ class CorpusTests(unittest.TestCase):
         ):
             run.return_value.stdout = "wasm-opt version 133"
             corpus.main()
+            report = json.loads(Path(tmp, "out.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["cli_sha256"], corpus.sha256(Path(__file__)))
             self.assertNotIn(["moon", "version"], [call.args[0] for call in run.call_args_list])

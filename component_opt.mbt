@@ -182,6 +182,17 @@ fn rewrite_component(
   for section in node.sections {
     let start = section.payload_offset
     let end = start + section.payload_bytes
+    // Remove only known, non-executable component metadata. Unknown
+    // annotations and legal notices stay byte-for-byte intact.
+    if config.strip_custom &&
+      (
+        section.name is Some("producers") ||
+        (!config.keep_names && section.name is Some("component-name"))
+      ) {
+      out.write_bytes(bytes[cursor:section.offset].to_owned())
+      cursor = end
+      continue
+    }
     let replacement = match section.id {
       1 => {
         let core = node.core_modules[cores.length()]
@@ -265,7 +276,7 @@ fn rewrite_component(
 
 ///|
 /// Validate the original tree before trying any individual core rewrite.
-/// Component sections are always retained. Import pruning is never enabled.
+/// Strip producers and, unless requested, component names in strip mode. Import pruning is never enabled.
 pub fn optimize_component_bytes(
   bytes : Bytes,
   config~ : OptConfig = opt_config(),

@@ -1,4 +1,4 @@
-"""Reduce W24 and W25 evidence, or replay the reduction against the committed receipt."""
+"""Reduce W26 evidence, or replay the reduction against the committed receipt."""
 
 import argparse
 from collections import Counter
@@ -13,6 +13,7 @@ import verify_wasi_wasmtime as wasi
 from benchmark_component import summarize
 from component_fixtures import PRESETS
 from component_runtime import JCO, LICENSE, PINS, REV, digest
+from wasi_sections import markdown, profile
 from verify_external import COMMUNITY, SHA256
 from verify_interp import PIN
 from verify_oracle import ROOT, OUT, run
@@ -92,7 +93,7 @@ def core(reports, cli, binaryen):
     require(ext["repeat"] == 3 and ext["warmups"] == 1 and
             ext["validators"] == ["moon", "wasm-tools", "V8"], "external protocol")
     require(ext["sha256"] == EXTERNAL and fixed["inputs"] == FIXED, "unpinned corpus")
-    require(ext["cli_sha256"] == cli and ext["binaryen"] == fixed["environment"]["binaryen"] == binaryen,
+    require(ext["cli_sha256"] == fixed["cli_sha256"] == cli and ext["binaryen"] == fixed["environment"]["binaryen"] == binaryen,
             "corpus tools differ")
     dimensions(ext["inputs"], EXTERNAL)
     dimensions(((r["input"], r["preset"]) for r in ext["rows"]),
@@ -130,9 +131,11 @@ def core(reports, cli, binaryen):
                 row[key] = b, median(item["samples"]["wall_ms"], item["medians"]["wall_ms"])
                 if key != "baseline":
                     reference = checked[n, p, "MoonBit" if key == "moon" else "Binaryen"]
-                    require(reference["after_bytes"] == b, "fixed output size mismatch")
+                    require(reference["after_bytes"] == b and item["sha256"] == reference["sha256"],
+                            "fixed output mismatch")
                 if p == "-O2":
                     hot_pins[n, key] = (b, checked_hash(item["sha256"]))
+            require(details["current"]["sha256"] == details["baseline"]["sha256"], "Core drift")
             rows.append(row)
         for t, name in zip(TOOLS, ("baseline", "current", "v133")):
             require(sum(r[t][1] for r in rows) == timed["sum_medians_ms"][name], "rotation sum")
@@ -151,6 +154,7 @@ def core(reports, cli, binaryen):
                 row[key] = b, median(item["samples_ms"][name], item[name + "_ms"])
                 if p == "-O2":
                     hot_pins[item["input"], key] = (b, checked_hash(item["sha256"][name]))
+            require(item["sha256"]["moon"] == item["sha256"]["baseline"], "external Core drift")
             external.append(row)
             if item["input"] in SHA256:
                 rows.append(row)
@@ -179,7 +183,7 @@ def hot_summary(hot, pins):
             require(all(len(group) == 72 for group in samples), "hot batch count")
             medians = [statistics.median(positive(v) for v in group) for group in samples]
             row[tool] = round(median(medians, data["hot_ms"], 6), 6)
-        row["vs_w22_pct"] = round(100 * (row["moon"] / row["baseline"] - 1), 3)
+        row["vs_w25_pct"] = round(100 * (row["moon"] / row["baseline"] - 1), 3)
     return {"preset": hot["preset"], "protocol": hot["warmups"], "batch_ms": rows}
 
 
@@ -310,8 +314,11 @@ def pooled_six(first, balanced, historical):
 
 def gates(log):
     results = {}
-    for name in ("info", "fmt", "build", "web", "array", "oracle", "property"):
+    for name in ("info", "fmt", "build", "web", "array", "oracle", "property", "interp", "spec", "wat"):
         require(re.findall(rf"^{name} (\d+)$", log, re.M) == ["0"], f"{name} did not pass")
+    for target in ("wasm", "wasm-gc"):
+        for label in ("gc", "kernel", "gc-valid", "kernel-valid"):
+            require(log.splitlines().count(f"{label} {target} 0") == 1, f"{label} {target}")
     for target in TARGETS:
         require(re.findall(rf"^check {target} (\d+)$", log, re.M) == ["0"], f"{target} check")
         results[target] = {}
@@ -320,7 +327,7 @@ def gates(log):
                                  + rf"{kind} {target} 0$", log, re.M)
             require(len(matches) == 1 and matches[0][0] == matches[0][1], f"{target} {kind}")
             count = int(matches[0][0])
-            minimum = 214 if target == "native" else 213
+            minimum = 216 if target == "native" else 215
             require(count == 4 if kind == "whitebox" else count >= minimum, "incomplete tests")
             results[target][kind] = count
     smoke = re.findall(r"^WEB_SMOKE_OK (\w+)", log, re.M)
@@ -374,17 +381,17 @@ def regression(reports, spec_text):
             stats["passed"] == sum(s["counts"].get(k, 0) for s in interp["suites"]
                                    for k in ("spec_and_node", "spec_only")), "interpreter totals")
     dimensions(interp["synthetic"], ("core", "multivalue", "gc"))
-    require(all(len(group) == 10 and all(x["calls"] == 16 for x in group)
+    require(all(len(group) == 180 and all(x["calls"] == 16 for x in group)
                 for group in interp["synthetic"].values()) and
             [x["calls"] for x in interp["real"]] == [32, 32, 5], "interpreter probes")
     variants = (*PRESETS, "-Os")
-    require(prop["failure"] is None and prop["cases_per_profile"] == 20 and prop["start_seed"] == 0
-            and prop["modules"] == dict.fromkeys(("core", "multivalue", "gc", "simd"), 20)
-            and prop["wat_roundtrips"] == 8 and prop["three_way_validated"] ==
-            {**dict.fromkeys(("input", *variants), 80), "wat": 8}, "property coverage")
+    require(prop["failure"] is None and prop["cases_per_profile"] == 1250 and prop["start_seed"] == 0
+            and prop["modules"] == dict.fromkeys(("core", "multivalue", "gc", "simd"), 1250)
+            and prop["wat_roundtrips"] == 500 and prop["three_way_validated"] ==
+            {**dict.fromkeys(("input", *variants), 5000), "wat": 500}, "property coverage")
     calls = prop["baseline_calls"]
-    require(calls == {"returns": 1202, "traps": 78} and prop["equivalent_calls"] ==
-            {**dict.fromkeys(variants, calls), "wat": {"returns": 128, "traps": 0}}, "property mismatch")
+    require(calls == {"returns": 74942, "traps": 5058} and prop["equivalent_calls"] ==
+            {**dict.fromkeys(variants, calls), "wat": {"returns": 7435, "traps": 565}}, "property mismatch")
     runtime = re.search(r"(\d+) returns, (\d+) traps .*?, (\d+) link failures, (\d+) skipped", spec_text)
     require("114/114 processed, 0 skipped" in spec_text and runtime and
             runtime.groups() == ("17093", "709", "150", "9"), "spec execution incomplete")
@@ -419,6 +426,7 @@ def moon_versions(lines):
 def wasmtime_matrix(report):
     require(report["wasmtime"].split()[:2] == ["wasmtime", wasi.VERSION] and
             report["adapter_sha256"] == wasi.ADAPTER, "wrong Wasmtime or adapter")
+    require(report.get("upstream") == wasi.SOURCE, "wrong guest revision, license or binary")
     rows = report["results"]
     dimensions(rows, {*wasi.CASES, wasi.LEGACY})
     summary = {}
@@ -428,7 +436,7 @@ def wasmtime_matrix(report):
                     {c.name: wasi.expected(name, c) for c in wasi.CASES[name]})
         summary[name] = {"observed": expected, "variants": {}}
         for key, row in variants.items():
-            dimensions(row["validated"], ("component validate", "validate", "wasm-tools"))
+            dimensions(row["validated"], ("component validate", "validate", "wasm-tools", "V8"))
             require(canonical(row["observed"]) == canonical(expected), f"{name}/{key} execution")
             if key.startswith("moon"):
                 require(row["bytes"] <= variants["baseline"]["bytes"], "command grew")
@@ -498,39 +506,95 @@ def comparison(report, reports, commands):
     return totals
 
 
-def verify_archive(source, evidence, cli):
-    # An unchanged optimizer can be relinked to a different PE. Keep the old
-    # executable identity tied to the frozen timing and spec reports.
-    frozen = "a094fe91a04829ad45190bcaef4fd2809f990b0c"
-    original = json.loads(run(["git", "show", frozen + ":docs/verification-receipt.json"]).stdout)
-    old = original["payload"]
-    require(checksum(old) == original["payload_sha256"] and cli == old["tools"]["cli_sha256"],
-            "unrecognized historical CLI")
-    require(not run(["git", "diff", "--name-only", frozen, source, "--", "*.mbt", "*.pkg",
-                     "moon.mod", "cmd"]).stdout.strip(), "optimizer changed, refresh measurements")
-    for path, sha in old["evidence_sha256"].items():
-        if path != "component-results.json":
-            require(evidence[path] == sha, f"historical report changed: {path}")
-    return old["source_commit"]
+def single_cli(current, reports):
+    checked_hash(current)
+    for name, row in reports.items():
+        require(row.get("cli_sha256") == current, f"{name}: CLI hash mismatch")
+
+
+def check_linux(native, linux):
+    require(native["platform"] == "Windows" and linux["platform"] == "Linux" and
+            linux["wasmtime"] == native["wasmtime"], "wrong replay platform or version")
+    dimensions(linux["results"], native["results"])
+    for name, group in native["results"].items():
+        rows = linux["results"][name]
+        dimensions(rows, group)
+        for key, row in group.items():
+            expected = row["observed"] if name != wasi.LEGACY else {"trap": "unreachable", "exit_code": 134}
+            require(rows[key] == {"sha256": row["sha256"], "observed": expected}, "Linux replay differs")
+
+
+def reference_summary(report, commands, bench, directory):
+    require(report["version"] == "wasm 3.0.0 reference interpreter" and report["spec_rev"] == PIN,
+            "wrong reference interpreter")
+    checked_hash(report["interpreter_sha256"])
+    results = report["results"]
+    dimensions(results, {*commands, "linear"})
+    count = 0
+    for name, rows in results.items():
+        expected = (bench["runtime"][name]["hashes"] if name == "linear" else
+                    {k: r["sha256"] for k, r in commands[name]["variants"].items()})
+        dimensions(rows, expected)
+        for key, row in rows.items():
+            path = directory / f"{name}-{key}.wasm"
+            require(row["sha256"] == expected[key] == digest(path) and row["cores"] and
+                    row["cores"] == list(profile(path.read_bytes())["cores"].values()), "unverified core")
+            count += len(row["cores"])
+    return {**{k: v for k, v in report.items() if k != "results"},
+            "cores": count, "linear_assertions": 4 * len(results["linear"])}
+
+
+def wasi_summary(native, directory):
+    summary = {}
+    methods = ["moon", "w25", "split"]
+    dimensions(native["timings"], wasi.CASES)
+    for name, rows in native["timings"].items():
+        dimensions(rows, PRESETS)
+        summary[name] = {}
+        for j, p in enumerate(PRESETS):
+            pair = rows[p]
+            dimensions(pair, [*methods, "orders"])
+            expected = [methods[i:] + methods[:i] for i in ((j + n) % 3 for n in range(4))]
+            require(pair["orders"] == expected, "WASI rotation order")
+            out = summary[name][p] = {}
+            for tool in methods:
+                key = tool + p
+                path = directory / f"{name}-{key}.wasm"
+                row = pair[tool]
+                sha, b = digest(path), path.stat().st_size
+                require(row["profile"] == profile(path.read_bytes()) and
+                        row["bytes"] == b and row["sha256"] == sha, "incorrect WASI attribution")
+                if tool != "w25":
+                    executed = native["results"][name][key]
+                    require(executed["bytes"] == b and executed["sha256"] == sha, "untested WASI timing")
+                out[tool] = {"bytes": b, "sha256": sha, "without_custom": row["profile"]["without_custom"],
+                             "median_ms": round(median(row["samples_ms"], row["median_ms"]), 4)}
+            require(out["moon"]["bytes"] <= out["w25"]["bytes"] and
+                    out["moon"]["without_custom"] == out["w25"]["without_custom"] and
+                    pair["moon"]["profile"]["cores"] == pair["w25"]["profile"]["cores"] and
+                    (p != "-O1" or out["moon"]["sha256"] == out["w25"]["sha256"]), "WASI ablation")
+    return summary
 
 
 def generate(source):
-    paths = {k: OUT / "w24" / (k + ".json") for k in ("fixed", "external", "O1", "O2", "Oz", "hot")}
+    paths = {k: OUT / "w26" / (k + ".json") for k in ("fixed", "external", "O1", "O2", "Oz", "hot")}
     paths.update({k: OUT / (k + "-results.json")
                   for k in ("component", "validate-spec", "wat-spec", "interp", "property")})
-    paths["benchmark"] = OUT / "w24/balanced-components.json"
-    paths["historical"] = OUT / "w24/w23-protocol.json"
-    paths["ci"] = OUT / "w24/ci-component.json"
+    paths["ci-wasi"] = OUT / "w26/ci-wasi.json"
+    paths["benchmark"] = OUT / "w26/balanced-components.json"
+    paths["historical"] = OUT / "w26/three-way.json"
+    paths["ci"] = OUT / "w26/ci-component.json"
     paths["first"] = OUT / "component-benchmark.json"
     reports = {k: read(path) for k, path in paths.items()}
-    paths["gates"] = OUT / "w24/gates.log"
+    paths["gates"] = OUT / "w26/gates.log"
     paths["spec"] = OUT / "spec-summary.md"
     hot, bench, oracle = (reports[k] for k in ("hot", "benchmark", "component"))
     release = ROOT / "_build/native/release/build/cmd/main"
     current = digest(next(p for p in (release / "main.exe", release / "main") if p.is_file()))
-    cli = hot["cli_sha256"]
-    require(cli == bench["cli_sha256"] and current == oracle["cli_sha256"] and
-            hot["baseline_sha256"] == reports["external"]["baseline_sha256"], "CLI hash mismatch")
+    cli = current
+    single_cli(cli, {k: reports[k] for k in ("fixed", "external", "benchmark", "first", "historical",
+                                              "ci", "component", "ci-wasi", "hot")})
+    require(hot["baseline_sha256"] == reports["external"]["baseline_sha256"], "W25 CLI hash mismatch")
     binaryen = run(["wasm-opt", "--version"]).stdout.strip()
     require(re.match(r"wasm-opt version 133\b", binaryen) and bench["binaryen"] == hot["binaryen"] == binaryen,
             "wrong Binaryen")
@@ -557,17 +621,23 @@ def generate(source):
                 ("cli_sha256", "environment", "binaryen", "flags", "wasm_tools", "runtime")), "changed between runs")
     initial = components(oracle, first)
     balanced = components(oracle, bench, 6)
-    require([balanced["totals"][p]["moon"]["bytes"] for p in PRESETS] ==
-            [1914408, 1776407, 1568208], "W23 component sizes differ")
     historical = reports["historical"]
     require(historical["baseline_sha256"] == hot["baseline_sha256"] and
             all(historical[k] == bench[k] for k in ("cli_sha256", "environment", "binaryen", "flags", "wasm_tools")),
-            "W23 rotation provenance")
+            "W25 rotation provenance")
     reference = components(oracle, historical, baseline=True)
+    require([reference["totals"][p]["baseline"]["bytes"] for p in PRESETS] ==
+            [1914408, 1776407, 1568208], "W25 component sizes differ")
     for name, entry in bench["runtime"].items():
         hashes = historical["runtime"][name]["hashes"]
-        require(all(hashes[k] == v for k, v in entry["hashes"].items()), "W23 output differs")
-    balanced["w23_rotation"] = {k: reference[k] for k in ("totals", "upstream_totals")}
+        require(all(hashes[k] == v for k, v in entry["hashes"].items()), "rotation output differs")
+    for group in ("results", "upstream"):
+        for row in historical[group].values():
+            for p in PRESETS:
+                moon, old = row[p]["moon"], row[p]["baseline"]
+                require(moon["bytes"] <= old["bytes"] and moon["stripped"] == old["stripped"]
+                        and (p != "-O1" or moon["sha256"] == old["sha256"]), "component regression")
+    balanced["w25_rotation"] = {k: reference[k] for k in ("totals", "upstream_totals")}
     ci = reports["ci"]
     validate_oracle(ci)
     require(ci["environment"] == environment and
@@ -586,18 +656,33 @@ def generate(source):
     balanced["pooled_six_12_samples"] = pooled_six(first, bench, historical)
     balanced["repeats"] = 6
     balanced["initial_3_repeats"] = {k: initial[k] for k in ("totals", "upstream_totals")}
-    paths.update(wasmtime=OUT / "wasmtime-results.json", comparison=compare.REPORT)
+    paths.update(wasmtime=OUT / "wasmtime-results.json", comparison=compare.REPORT,
+                 linux=OUT / "w26/linux.json", reference=OUT / "w26/reference.json")
     evidence = {p.relative_to(OUT).as_posix(): digest(p) for p in paths.values()}
-    archive = verify_archive(source, evidence, cli) if cli != current else source
+    require(paths["gates"].read_text(encoding="utf-8").splitlines().count("cli_sha256 " + cli) == 1,
+            "wrong gate executable")
     native, measured = read(paths["wasmtime"]), read(paths["comparison"])
     tools = measured["tools"]
     for k, value in {"cli_sha256": current, "wasm_tools": wt, "binaryen": binaryen,
                      "flags": bench["flags"], "wasmtime": native["wasmtime"],
                      "adapter_sha256": wasi.ADAPTER}.items():
-        require(native[k] == tools[k] == value, f"inconsistent W25 {k}")
+        require(native[k] == tools[k] == value, f"inconsistent W26 {k}")
     require(tools["wite_commit"] == compare.REV and moon_versions(tools["moon"]) == versions
             and all(tools[k] == v for k, v in environment.items()), "comparison tools")
+    require(native["baseline_sha256"] == hot["baseline_sha256"] != cli and
+            tools["upstream"] == wasi.SOURCE, "WASI provenance")
     commands = wasmtime_matrix(native)
+    ci_native = reports["ci-wasi"]
+    require(ci_native["wasm_tools"] == spec_tool and
+            all(native[k] == ci_native[k] for k in ("flags", "wasmtime", "binaryen", "platform")),
+            "CI Wasmtime tool versions")
+    wasmtime_matrix(ci_native)
+    linux = read(paths["linux"])
+    check_linux(native, linux)
+    timed = wasi_summary(native, OUT / "w26/saved")
+    require(markdown(native["timings"]) == (ROOT / "docs/wasi-sections.md").read_text(encoding="utf-8"),
+            "stale WASI section table")
+    interpreter = reference_summary(read(paths["reference"]), commands, bench, OUT / "w26/saved")
     legacy = commands[wasi.LEGACY]["variants"]
     for key, sha in bench["runtime"][wasi.LEGACY]["hashes"].items():
         require(legacy["baseline" if key == "original" else key]["sha256"] == sha,
@@ -607,16 +692,18 @@ def generate(source):
     require(compare.markdown(measured["inputs"]) in
             (ROOT / "docs/wite-comparison.md").read_text(encoding="utf-8"), "stale comparison table")
     return {
-        "schema": 2, "source_commit": source,
-        "timing_and_spec": {"source_commit": archive, "cli_sha256": cli},
+        "schema": 3, "source_commit": source,
+        "reference_interpreter": interpreter,
         "wasi_wasmtime": {"version": native["wasmtime"], "adapter_sha256": wasi.ADAPTER,
-                          "results": commands},
+                          "upstream": wasi.SOURCE, "hosts": [native["platform"], linux["platform"]],
+                          "cases_per_host": sum(map(len, wasi.CASES.values())) * len(wasi.VARIANTS),
+                          "timings": timed, "results": commands},
         "wite": {"commit": compare.REV, "js_sha256": checked_hash(tools["wite_js_sha256"]),
                  "groups": comparison(measured, reports, commands)},
         "tools": {**versions, **environment, "wasm_tools": wt, "spec_wasm_tools": spec_tool,
                   "binaryen": binaryen, "binaryen_flags": bench["flags"], "v8": hot["v8"],
                   "cpu": hot["cpu"], "cli_sha256": current,
-                  "w22_cli_sha256": hot["baseline_sha256"]},
+                  "w25_cli_sha256": hot["baseline_sha256"]},
         "core": sizes, "hot": hot_summary(hot, pins),
         "fixed_runtime": {tool: sum(r["runtime_equivalent"] for r in reports["fixed"]["results"]
                                     if r["optimizer"] == tool) for tool in ("MoonBit", "Binaryen")},

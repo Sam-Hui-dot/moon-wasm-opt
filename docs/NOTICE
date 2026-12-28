@@ -181,3 +181,5 @@ Wasmtime 52.0.1 and WASI command adapter, Bytecode Alliance (Apache-2.0 WITH LLV
 https://github.com/bytecodealliance/wasmtime/releases/tag/v52.0.1
 mizchi/wite, Apache-2.0
 https://github.com/mizchi/wite/tree/558b6c5b3f3dbd4e6500b758d0c04566f8ac6353
+wazero CLI (Go) and cat (Rust) verification guests, Apache-2.0
+https://github.com/wazero/wazero/tree/403749ff39e0dfbbee107d16f784595c16dfcae2

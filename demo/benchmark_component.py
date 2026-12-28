@@ -136,6 +136,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-dir", type=Path, default=OUT / "corpus")
     parser.add_argument("--baseline-cli", type=Path, help="Include a previous native release build in rotations")
+    parser.add_argument("--save-linear", type=Path, help="Save the linear batch under demo/out for reference execution")
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--out", type=Path, default=OUT / "component-benchmark.json")
     args = parser.parse_args()
@@ -185,6 +186,12 @@ def main():
                 print(name, preset, *(f"{key} {r['bytes']} B {r['median_ms']:.2f} ms"
                                        for key, r in pair.items()), flush=True)
         summary["runtime"] = runtime.execute(work, batches)
+        if args.save_linear:
+            if OUT not in args.save_linear.resolve().parents:
+                parser.error("use a directory below demo/out")
+            args.save_linear.mkdir(parents=True, exist_ok=True)
+            for key, path in batches["linear"].items():
+                shutil.copyfile(path, args.save_linear / f"linear-{key}.wasm")
     summary["totals"] = summarize(rows, names)
     summary["upstream_totals"] = summarize(summary["upstream"], names)
     args.out.parent.mkdir(exist_ok=True, parents=True)

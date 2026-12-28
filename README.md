@@ -16,11 +16,15 @@
 
 项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物。验证覆盖 V8 和 `wasm-tools` 二进制验签、官方 WebAssembly Core / GC 套件，以及真实 fixture 的优化前后运行对拍。
 
-## W25 · WASI 0.2 命令与同输入对照（开发分支）
+## W26 · 组件体积与真实命令（开发分支）
+
+[逐段表](docs/wasi-sections.md)解释了 W25 三件 WASI 命令在 `-O1` 下为何合计比 Binaryen 拆装大 7,062 B。两边同时去除元数据后，Moon 合计小 4,713 B。W26 保留 `-O1` 的名称和调试契约，`-O2` 与 `-Oz` 递归清理组件层的名称与生产工具信息。[验证记录](docs/JUDGING.md#w26)覆盖 wazero Go CLI、Rust cat、三条既有命令、Core 与 jco 执行、[wite 同输入对照](docs/wite-comparison.md)和[单一 CLI 回执](docs/verification-receipt.json)。发布版本仍为 0.13.0。
+
+## W25 · WASI 0.2 命令与同输入对照（历史记录）
 
 [Wasmtime 52.0.1 矩阵](docs/JUDGING.md#w25)用三个命令测试参数、环境变量、二进制标准输入、两路输出和成功／失败退出。原件与 `-O1 / -O2 / -Oz` 共 40 次执行均符合预期。拆包后用 Binaryen v133 分别优化再重打包的 30 次执行也一致。三个整包合计从 460,830 B 缩至 `-Oz` 的 299,380 B。原始 `wasi-cli` 的占位宿主另列为陷阱对照。
 
-[同输入逐件结果](docs/wite-comparison.md)覆盖 18 个核心模块与 20 个组件，列出 moon-wasm-opt、固定提交的 mizchi/wite 和核心模块上的 Binaryen 数据。[JSON](docs/wite-results.json)保留构建、校验和运行结果。W25 未改动优化器或已发布的 0.13.0，沿用 [W24 计时](docs/verification-receipt.json)。
+[同输入逐件结果](docs/wite-comparison.md)覆盖 18 个核心模块与 20 个组件，列出 moon-wasm-opt、固定提交的 mizchi/wite 和核心模块上的 Binaryen 数据。[JSON](docs/wite-results.json)保留构建、校验和运行结果。W25 未改动优化器或已发布的 0.13.0，当时沿用了 W24 计时。
 
 ## W24 · 完整组件执行与生态定位
 
@@ -381,7 +385,7 @@ WAT API 提供 `parse_wat_module(source)`、`parse_wat_module_bytes(utf8)`、`wa
 
 测试模块构造器接受显式 `UInt64` 种子和 `smith_config`。相同配置和种子生成相同的模块与字节，调用 `generate_test_module(seed, config~)` 可直接取得 AST，调用 `generate_test_wasm_bytes(seed, config~)` 可取得编码后的二进制。支持 `Core`、`Multivalue`、`Gc`、`Simd`。函数数上限包含导出的 `run(i32)`（1–64），嵌套深度上限为 0–16。辅助函数按索引降序调用，循环使用 1–8 次的独立计数器，每次调用都会初始化计算用的私有全局变量。部分种子和输入会触发整数除零 trap。
 
-`optimize_component_bytes(bytes, config=opt_config())` 返回优化后的组件和 `ComponentOptReport`。递归报告按输入绝对偏移列出每个模块的原始和输出字节数、跳过原因及子组件。先验证整个输入，再逐个调用 `optimize_bytes`，始终禁用导入清理。候选模块必须更小、静态验证通过且导入导出名称、种类、类型签名一致。只改写缩小的模块及其祖先的段长度，其余组件段逐字节复制。保留自定义段时，含不透明自定义段的组件子树跳过重写。默认尺寸档仍复制所有外层自定义段，无法更新其中私有的代码偏移。
+`optimize_component_bytes(bytes, config=opt_config())` 返回优化后的组件和 `ComponentOptReport`。递归报告按输入绝对偏移列出每个模块的原始和输出字节数、跳过原因及子组件。先验证整个输入，再逐个调用 `optimize_bytes`，始终禁用导入清理。候选模块必须更小、静态验证通过且导入导出名称、种类、类型签名一致。W26 在 `strip_custom` 模式递归删除组件级 `producers` 和 `component-name`，库配置 `keep_names=true` 保留后者。仅为变短的模块和子组件重写封装长度。其他组件段逐字节复制，其中私有的代码偏移可能失效。`-O1` 和 `--keep-custom` 保留组件自定义段，遇到不透明元数据会跳过对应子树。
 
 组件的 `decode_component(bytes)` 与 `inspect_component(bytes)` 返回 `ComponentReport`。调用 `render_component_wit_summary(report)` 或 `render_component_markdown(report)` 输出接口或账单。也可用 `validate_component(bytes)` 检查组件结构和内嵌 Core，错误中的 `offset()`、`section()`、`message()` 可分别读取。
 

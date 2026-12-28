@@ -2,6 +2,12 @@
 
 **0.13.0** 已在 Mooncakes 正式发布（涵盖 W21–W24 与 `moon 0.1.20261218` 兼容）。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
+## W26
+
+[逐项实测与复现](w26.md) · [WASI 逐段字节差](wasi-sections.md) · [wite 同输入对照](wite-comparison.md) · [回执](verification-receipt.json)
+
+本轮将同一 Native Release CLI 用于三档轮换、规范、jco 与 Wasmtime。W25 二进制仅作同期对照。W25 与更早章节保留当时的历史结果，复现当前回执请使用 W26 的命令。
+
 ## W25
 
 ### 原生 WASI 0.2 命令

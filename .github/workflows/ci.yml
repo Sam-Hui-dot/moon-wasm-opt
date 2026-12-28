@@ -157,7 +157,7 @@ jobs:
           persist-credentials: false
       - name: Run Component Model oracle and pinned jco execution matrix
         run: python3 demo/verify_component.py
-      - name: Run WASI 0.2 commands and split/repack controls
+      - name: Run WASI 0.2 commands including pinned wazero Go and Rust guests and split/repack controls
         run: python3 demo/verify_wasi_wasmtime.py
       - name: Run interp-oracle (all spec suites, 10 seeds per profile)
         id: interp-oracle

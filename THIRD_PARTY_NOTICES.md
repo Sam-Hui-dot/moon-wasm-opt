@@ -23,4 +23,6 @@ The [verification helper](demo/component_runtime.py) downloads four [Bytecode Al
 
 W25 uses [Wasmtime v52.0.1](https://github.com/bytecodealliance/wasmtime/releases/tag/v52.0.1) and its command adapter (Apache-2.0 WITH LLVM-exception). The local comparison builds [mizchi/wite at 558b6c5](https://github.com/mizchi/wite/tree/558b6c5b3f3dbd4e6500b758d0c04566f8ac6353) (Apache-2.0) outside the repository. Only the WAT guest and host sources, scripts and measurements are supplied here.
 
+W26 adapts two unmodified Preview 1 guests from [wazero](https://github.com/wazero/wazero/tree/403749ff39e0dfbbee107d16f784595c16dfcae2) using Wasmtime's command adapter. The [Go CLI](https://github.com/wazero/wazero/tree/403749ff39e0dfbbee107d16f784595c16dfcae2/examples/cli/testdata) and [Rust cat](https://github.com/wazero/wazero/tree/403749ff39e0dfbbee107d16f784595c16dfcae2/imports/wasi_snapshot_preview1/example/testdata/cargo-wasi) binaries and [Apache-2.0 license](https://github.com/wazero/wazero/blob/403749ff39e0dfbbee107d16f784595c16dfcae2/LICENSE) are SHA-256 checked on download and cache reuse in [the runner](demo/verify_wasi_wasmtime.py). Only the resulting measurements are published.
+
 These temporary verification dependencies and binaries are distributed with neither this repository nor the Mooncakes package.

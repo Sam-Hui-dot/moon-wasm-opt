@@ -6,20 +6,33 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
 from urllib.request import urlopen
 
-from benchmark_component import split_optimize, validate
+from benchmark_component import measure, module_ranges, split_optimize, validate
 from component_fixtures import PRESETS, assemble, cli_shell, map_cores, shim_exports, tools
 from component_runtime import digest
 from corpus_utils import require_v133
-from verify_oracle import FIXTURES, OUT, binaryen_feature_flags, run
+from verify_oracle import FIXTURES, OUT, binaryen_feature_flags, run, v8_validate
+from wasi_sections import markdown, profile
 
 VERSION = "52.0.1"
 ADAPTER = "e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+REV = "403749ff39e0dfbbee107d16f784595c16dfcae2"
+LICENSE = "c46f033d017a5af71a1de0105ec56c41bd47f81a0bbdf779fffe316336dc7c1f"
+UPSTREAM = {
+    "wazero-cli": ("examples/cli/testdata/cli.wasm",
+                   "9711d9a500ebac809399d03d44f8e614461e25f9cf7854a874c6681187849db5"),
+    "wazero-cat": ("imports/wasi_snapshot_preview1/example/testdata/cargo-wasi/cat.wasm",
+                   "302f6c5bf63d29c0eb0f894a241e7f373dc277adc0ae97359edb0fbab0746176"),
+}
+SOURCE = {"revision": REV, "license": "Apache-2.0", "license_sha256": LICENSE,
+          "cores": {k: v[1] for k, v in UPSTREAM.items()}}
 HELP = "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b"
 DEMO = Path(__file__).parent
 # Wasmtime v52.0.1 src/commands/run.rs maps traps to the platform abort status.
@@ -41,6 +54,13 @@ class Case:
 
 BLOCK = b"a\x00b\xff\r\n" * 400
 CASES = {
+    "wazero-cli": (Case("add", ("20", "22"), stdout=b"result: 42\n"),
+                   Case("subtract", ("-sub", "3", "9"), stdout=b"result: -6\n"),
+                   Case("invalid", ("x", "5"), stdout=b"bad arguments\n", code=1)),
+    "wazero-cat": (Case("binary", ("/data/block",), stdout=BLOCK),
+                   Case("concat", ("/data/text", "/data/block"), stdout="月\n".encode() + BLOCK),
+                   Case("missing", ("/data/missing",),
+                        stderr=b"error opening: /data/missing: No such file or directory\n", code=1)),
     COMMAND: (Case("help", ("--help",)), Case("unknown", ("unknown-command",), code=1),
               Case("absent", code=1)),
     "wasi-context": (
@@ -70,6 +90,22 @@ def adapter():
     return path
 
 
+def fetch_guest(relative, expected):
+    directory = OUT / "wazero" / REV
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / Path(relative).name
+    if not path.exists():
+        url = f"https://raw.githubusercontent.com/wazero/wazero/{REV}/{relative}"
+        with urlopen(url, timeout=90) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"{relative}: download hash mismatch")
+        path.write_bytes(data)
+    if digest(path) != expected:
+        raise ValueError(f"{relative}: cached hash mismatch")
+    return path
+
+
 def commands(tool, work):
     core = FIXTURES / "moonbit-self-cli-wasm.wasm"
     implemented = {"args_get", "string_array_read_string", "string_read_char",
@@ -77,9 +113,12 @@ def commands(tool, work):
     stubs, _ = shim_exports(tool, core, implemented)
     host = (DEMO / "wasi-cli.wat").read_text(encoding="utf-8").replace(";; STUBS", stubs)
     paths = {COMMAND: assemble(tool, work, COMMAND, host, [None, None, core, None])}
-    for name in ("wasi-context", "wasi-filter"):
+    fetch_guest("LICENSE", LICENSE)
+    guests = {n: DEMO / (n + ".wat") for n in ("wasi-context", "wasi-filter")}
+    guests.update({n: fetch_guest(*pin) for n, pin in UPSTREAM.items()})
+    for name, guest in guests.items():
         paths[name] = work / (name + ".wasm")
-        run([tool, "component", "new", DEMO / (name + ".wat"),
+        run([tool, "component", "new", guest,
              "--adapt", f"wasi_snapshot_preview1={adapter()}", "-o", paths[name]])
     return paths
 
@@ -90,7 +129,7 @@ def versions(parser, tool):
         parser.error(f"expected wasmtime {VERSION}, found {version}")
     binaryen = run(["wasm-opt", "--version"]).stdout.strip()
     require_v133(parser, binaryen)
-    return {"wasmtime": version, "wasm_tools": run([tool, "--version"]).stdout.strip(),
+    return {"wasmtime": version, "upstream": SOURCE, "wasm_tools": run([tool, "--version"]).stdout.strip(),
             "adapter_sha256": ADAPTER, "binaryen": binaryen, "flags": binaryen_feature_flags("wasm-opt")}
 
 
@@ -107,10 +146,20 @@ def expected(name, case):
 
 
 def execute(name, path):
+    with tempfile.TemporaryDirectory() as tmp:
+        preopen = []
+        if name == "wazero-cat":
+            (Path(tmp) / "block").write_bytes(BLOCK)
+            (Path(tmp) / "text").write_bytes("月\n".encode())
+            preopen = ["--dir", f"{tmp}::/data"]
+        return run_cases(name, path, preopen)
+
+
+def run_cases(name, path, preopen):
     results = {}
     for case in CASES[name]:
         env = ["--env", case.env] if case.env else []
-        proc = subprocess.run(["wasmtime", "run", *env, path, *case.args], input=case.stdin,
+        proc = subprocess.run(["wasmtime", "run", *preopen, *env, path, *case.args], input=case.stdin,
                               capture_output=True, timeout=60)
         results[case.name] = (proc.returncode, proc.stdout, proc.stderr)
     return results
@@ -138,17 +187,44 @@ def trap(path):
     return {"trap": "unreachable", "exit_code": result.returncode}
 
 
-def matrix(cli, tool, work, flags):
+def timings(cli, previous, tool, source, work, flags):
+    clis = {"moon": cli, "w25": previous}
+    methods = [*clis, "split"]
+    count = len(module_ranges(tool, source))
+    wit = validate(tool, source)
+    rows, batch = {}, {}
+    for j, preset in enumerate(PRESETS):
+        orders = []
+        for i in range(4):
+            k = (i + j) % 3
+            orders.append(methods[k:] + methods[:k])
+        data = measure(clis, tool, "wasm-opt", flags, source, preset, work, wit, orders, batch, count)
+        for method, row in data.items():
+            row["profile"] = profile(batch[method + preset].read_bytes())
+        rows[preset] = {**data, "orders": orders}
+    return rows, batch
+
+
+def matrix(cli, tool, work, info, previous=None, save=None):
+    flags = info["flags"]
     core = FIXTURES / "moonbit-self-cli-wasm.wasm"
     paths = commands(tool, work)
     paths[LEGACY] = assemble(tool, work, LEGACY, cli_shell(tool, core), [None, core])
     rows = {}
     for name, source in paths.items():
         rows[name] = variants = {}
+        batch = {}
+        if previous and name != LEGACY:
+            info["timings"][name], batch = timings(cli, previous, tool, source, work, flags)
+            if save:
+                for preset in PRESETS:
+                    shutil.copyfile(batch["w25" + preset], save / f"{name}-w25{preset}.wasm")
         for key in VARIANTS:
             path = work / f"{name}-{key}.wasm"
             if key == "baseline":
                 path = source
+            elif key in batch:
+                path = batch[key]
             elif key.startswith("moon"):
                 run([cli, "opt-component", source, key[4:], "--out", path])
             else:
@@ -160,6 +236,7 @@ def matrix(cli, tool, work, flags):
                 module = work / "validate-core.wasm"
                 module.write_bytes(raw)
                 run([cli, "validate", module])
+                v8_validate(module)
                 return raw
 
             map_cores(path.read_bytes(), validate_core)
@@ -177,20 +254,61 @@ def matrix(cli, tool, work, flags):
                 if key == "baseline":
                     baseline = actual
                 records = check_cases(name, actual, baseline)
+            if save:
+                shutil.copyfile(path, save / f"{name}-{key}.wasm")
             variants[key] = {"bytes": path.stat().st_size, "sha256": digest(path),
-                             "validated": ["component validate", "validate", "wasm-tools"], "observed": records}
+                             "validated": ["component validate", "validate", "wasm-tools", "V8"], "observed": records}
             print(name, key, path.stat().st_size, "OK", flush=True)
     return rows
+
+
+def replay(directory):
+    """Re-execute the exact validated binaries under a second OS."""
+    version = run(["wasmtime", "--version"]).stdout.strip()
+    if version.split()[:2] != ["wasmtime", VERSION]:
+        raise ValueError(version)
+    results = {}
+    for name in [*CASES, LEGACY]:
+        rows = results[name] = {}
+        for key in VARIANTS:
+            path = directory / f"{name}-{key}.wasm"
+            if name == LEGACY:
+                records = trap(path)
+            else:
+                actual = execute(name, path)
+                if key == "baseline":
+                    baseline = actual
+                records = check_cases(name, actual, baseline)
+            rows[key] = {"sha256": digest(path), "observed": records}
+            print(name, key, "OK", flush=True)
+    return {"platform": platform.system(), "wasmtime": version, "results": results}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=OUT / "wasmtime-results.json")
+    parser.add_argument("--baseline-cli", type=Path, help="Time W25, current and split in rotation")
+    parser.add_argument("--save", type=Path, help="Save validated binaries under demo/out for OS replay")
+    parser.add_argument("--replay", type=Path, help="Only run saved binaries on this host")
     args = parser.parse_args()
+    if args.replay:
+        if args.out.resolve() == OUT / "wasmtime-results.json" or args.save or args.baseline_cli:
+            parser.error("replay needs its own --out and no build options")
+        args.out.write_text(json.dumps(replay(args.replay), indent=2) + "\n", encoding="utf-8")
+        return
+    if args.save:
+        if OUT not in args.save.resolve().parents:
+            parser.error("use a directory below demo/out")
+        args.save.mkdir(parents=True, exist_ok=True)
     cli, tool = tools(parser)
     info = versions(parser, tool)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
-        info.update(cli_sha256=digest(Path(cli)), results=matrix(cli, tool, Path(tmp), info["flags"]))
+        info.update(platform=platform.system(), cli_sha256=digest(Path(cli)))
+        if args.baseline_cli:
+            info.update(baseline_sha256=digest(args.baseline_cli), timings={})
+        info["results"] = matrix(cli, tool, Path(tmp), info, args.baseline_cli, args.save)
+    if args.baseline_cli:
+        (OUT / "wasi-sections.md").write_text(markdown(info["timings"]), encoding="utf-8")
     args.out.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
 
 

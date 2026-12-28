@@ -1,6 +1,15 @@
 {
   "tools": {
     "wasmtime": "wasmtime 52.0.1 (f2806c6e8 2026-12-22)",
+    "upstream": {
+      "revision": "403749ff39e0dfbbee107d16f784595c16dfcae2",
+      "license": "Apache-2.0",
+      "license_sha256": "c46f033d017a5af71a1de0105ec56c41bd47f81a0bbdf779fffe316336dc7c1f",
+      "cores": {
+        "wazero-cli": "9711d9a500ebac809399d03d44f8e614461e25f9cf7854a874c6681187849db5",
+        "wazero-cat": "302f6c5bf63d29c0eb0f894a241e7f373dc277adc0ae97359edb0fbab0746176"
+      }
+    },
     "wasm_tools": "wasm-tools 1.227.1 (3b3e1ac6c 2025-03-07)",
     "adapter_sha256": "e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6",
     "binaryen": "wasm-opt version 133 (version_133)",
@@ -14,7 +23,7 @@
     "jco_lock_sha256": "b27369861751baafa155ebbd022e9d9fb67141766a0201f95ce397bdbab31b5f",
     "wite_commit": "558b6c5b3f3dbd4e6500b758d0c04566f8ac6353",
     "wite_js_sha256": "f26b41e1eaa3aaddfde4d528e9c969d67ba0896499c1cfea63b64230d7739103",
-    "cli_sha256": "3b49457afd83cea34635ef1aca3d0eeee85ee8a138870cb0da5b6ea62b504cd3",
+    "cli_sha256": "01acb2ea9b0c9c84072a8b113a54410eea9bc3b21106345ad7cfb711f344e7d6",
     "moon": [
       "moon 0.1.20261218 (6ec65ea 2026-12-18) ~\\.moon\\bin\\moon.exe",
       "moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~\\.moon\\bin\\moonc.exe"
@@ -1451,8 +1460,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 7832,
-          "sha256": "96a3d5a969e20e1f16841d95fbb73bdd0379b27c2ab4fb0f2b669f241b6fb41b",
+          "bytes": 7719,
+          "sha256": "29c6bed4eddb9ea65f585a8cc2fd893e9998712517e25321662411cdd7f16920",
           "validation": {
             "exit": 0
           },
@@ -1462,8 +1471,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 7567,
-          "sha256": "a9cd75112a5e19ccb5d9c152767fb5d3a22c967884bdae170855865d16919345",
+          "bytes": 7454,
+          "sha256": "d26767609c23fc35ba637ec6cb8f6cf19f536f031e405889461bcf9b482772a8",
           "validation": {
             "exit": 0
           },
@@ -1519,8 +1528,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 156663,
-          "sha256": "ec4534ecc2e60c19d57167aaa57234b3baf03adbdd99c9daf4c259cd76ff4dbc",
+          "bytes": 156484,
+          "sha256": "33fa89b7c62bf573c2752f7be03573eb812bdf2046e534d83fb14fb062d177d0",
           "validation": {
             "exit": 0
           },
@@ -1530,8 +1539,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 148677,
-          "sha256": "bb218afdc1a08573d72f138c1f361f8e0c369b4f8aff5e3670af96c8f24882c5",
+          "bytes": 148498,
+          "sha256": "ecb30cae70254d64278142d4e5bce1058cce4058fdab03c4e2fe77b77f70f240",
           "validation": {
             "exit": 0
           },
@@ -1566,8 +1575,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 310608,
-          "sha256": "a07993565480ccffe365bb8a98ac3b6fb5fe777f721e6a0b010120b973508cb5",
+          "bytes": 310495,
+          "sha256": "7e652ffc66a99675d2c8750d30891c51cb0314d8dc4c5943b490416f2eb3e34e",
           "validation": {
             "exit": 0
           },
@@ -1577,8 +1586,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 273414,
-          "sha256": "64ed4e65220fb6c2226054972f069423925b74f5af4eeb4ec85bbf4e64cad0f1",
+          "bytes": 273301,
+          "sha256": "bd259a1baab71f8c93c59237851843d6fb9275dc4ab80b4891b520056db72476",
           "validation": {
             "exit": 0
           },
@@ -1637,8 +1646,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 613152,
-          "sha256": "eda1041e8aa7994c3941dbeb86659368071fc53888090984be8d0a916f6efbd5",
+          "bytes": 613039,
+          "sha256": "b25573713ffe0f0a0b0335275cf7355d4b14f60afb9cca154225e149ddc9e3e1",
           "validation": {
             "exit": 0
           },
@@ -1648,8 +1657,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 523523,
-          "sha256": "7a4cb9d4ab5d1842ac17f1461759f747331ee79796dd548d1f7ab85615cae923",
+          "bytes": 523410,
+          "sha256": "221367ad7d0391ec99999bb13d5bf38504892bb49c5d6762fd51a7ccf4ad7136",
           "validation": {
             "exit": 0
           },
@@ -1708,8 +1717,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 406576,
-          "sha256": "dd3ab7593e0e04fe73a735bfe94d62fcc27e9acccdfa9c4ddd0a7185bb73b404",
+          "bytes": 406463,
+          "sha256": "bd729c6688bf8af8940d3b3559b4ab189c8be391d3072785c53770d62e954acf",
           "validation": {
             "exit": 0
           },
@@ -1719,8 +1728,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 350328,
-          "sha256": "b4b6a86a7fdd73f720174957eef26d85db3dc99c206d20a7d1ea87d410e264c5",
+          "bytes": 350215,
+          "sha256": "a2427d17afc1250c0432ac582e0d1ec405d37d0bd9c8cfb1f115d5d914c9b8e8",
           "validation": {
             "exit": 0
           },
@@ -1779,8 +1788,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 281576,
-          "sha256": "b2d2ff298b39b40d49f42f4639c5154781392a528745902aca61b04d868ec5fd",
+          "bytes": 281471,
+          "sha256": "d860f5b3578b8a541c357dcc4e35d5ba07d7b7955f233c3b5fc8fd9e8bc58b62",
           "validation": {
             "exit": 0
           },
@@ -1790,8 +1799,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 264699,
-          "sha256": "7335a314d35d58901d4efc4a610e9bb4e1d8cae2a794de009ac14037bcd4cbc0",
+          "bytes": 264594,
+          "sha256": "bbe3320f2089aefc1ed1cd9728f73607474b2843519fb80416efe79d29eaf7e4",
           "validation": {
             "exit": 0
           },
@@ -1826,8 +1835,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 12505,
-          "sha256": "4ffc47f21e6dfa1a1dc2f157b9b9e7d309ffff61ad56eff56784acfeee9240db",
+          "bytes": 12456,
+          "sha256": "01c89d84231e07f3f9b37f1706a8a5ffd8c27495288907c8ac4b713c11436a40",
           "validation": {
             "exit": 0
           },
@@ -1837,8 +1846,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 11784,
-          "sha256": "04c4dc2c743d1dc00b7d0e2ce28fd4493e921e941b99ca8c074c3daeaee2c6d0",
+          "bytes": 11735,
+          "sha256": "aee7d049da631406f4234aaa1f00d9027702fc492c47ce66461e0b0aad806552",
           "validation": {
             "exit": 0
           },
@@ -1873,8 +1882,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 43444,
-          "sha256": "c736956484e13d1a0ca242d8ba06b73435257bfa0d9b734f0f9a0ab8f6cab8b8",
+          "bytes": 43395,
+          "sha256": "38568de14fcb322b0f802b11a34f91fc821ad819c3ef69f7db6aa7a93193e25c",
           "validation": {
             "exit": 0
           },
@@ -1884,8 +1893,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 39501,
-          "sha256": "7848c91c5995c2fb2115ef06df3be245a6ead171c0f16a2b03f6701610802d2f",
+          "bytes": 39452,
+          "sha256": "cdacff996edb51d7bbd210ad7a164000958c31f7b3b8913359beb0d9d84aa1ee",
           "validation": {
             "exit": 0
           },
@@ -1939,8 +1948,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 64417,
-          "sha256": "7362ebffae8ddcdf438a3660331237d021c98fa8edbe7d02e2a9c0153404c94f",
+          "bytes": 64368,
+          "sha256": "fe012d96df5688260f514f8b9b395e7a37ed05a30169bc2a6728d22154956fb8",
           "validation": {
             "exit": 0
           },
@@ -1950,8 +1959,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 58494,
-          "sha256": "b080bf2c593352e0089295b0e30de53e5c949e785a960f8d6c224a4ce1fb834d",
+          "bytes": 58445,
+          "sha256": "59d6413e76a3448ace47deef2736631c7f7052fc2a0e22ba2c624594f4841f3c",
           "validation": {
             "exit": 0
           },
@@ -2001,8 +2010,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 48549,
-          "sha256": "554ecb64774f846f57bc2a79dbdba1acd7f4eb0a5e10d38a65e7690a5c597cb8",
+          "bytes": 48500,
+          "sha256": "4cbad93ed757859b6bb38f58526a18ba47664bf77f1d88463e75c99d506b4613",
           "validation": {
             "exit": 0
           },
@@ -2012,8 +2021,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 44428,
-          "sha256": "e898d7623ba1b28f9e959cf400c89e037f6b1d2a5bb005cb19f56ec9e278a5a4",
+          "bytes": 44379,
+          "sha256": "44906478457054c22f2a8571f27f5e89388ed3f9be7f7aa3457c0e7802e85112",
           "validation": {
             "exit": 0
           },
@@ -2067,8 +2076,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 312032,
-          "sha256": "12112e2d0df4c1015fd9dcf0fdee007cfb979712dade683bbe8fb696883f78ad",
+          "bytes": 311746,
+          "sha256": "20322b571917f78928655f252cb466f8584e05b28be789a9927d79c9fef7b647",
           "validation": {
             "exit": 0
           },
@@ -2101,8 +2110,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 274838,
-          "sha256": "b75a566baf7577e0e96903349b43f8c133e6b556ba153d2e36ac17fbca3fc906",
+          "bytes": 274552,
+          "sha256": "d4120237cbddde93c47e5a9e6c98862dc759f791e8ef4415c00325f862222ef4",
           "validation": {
             "exit": 0
           },
@@ -2160,8 +2169,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 12746,
-          "sha256": "11584682f2ed84978a06aede62550d2d7b9c8c34da1afb8ff2c2fe09cf37e670",
+          "bytes": 12697,
+          "sha256": "e4788b9239b34666ab99348afd974b1b73d7832b48c1cc0db12928846d6d5ca3",
           "validation": {
             "exit": 0
           },
@@ -2201,8 +2210,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 12338,
-          "sha256": "2e878a3b31be99ee2b15086e2a843a9406a53dea4b9208757af61241df99a9d3",
+          "bytes": 12289,
+          "sha256": "f882c566d4126482aaf168ef508e1a9f3de8b312b7fbcca283a39a795b77f67d",
           "validation": {
             "exit": 0
           },
@@ -2285,8 +2294,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 12247,
-          "sha256": "b59b7d5334cee3883bbc4dad4bf0b550d2f2c94fe59d41195b6ced4c5ad85729",
+          "bytes": 12198,
+          "sha256": "1e79a24b6afdd9b1bc57d5a55efc5e95270867f0cf97fe737ac37e32f1552282",
           "validation": {
             "exit": 0
           },
@@ -2319,8 +2328,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 12204,
-          "sha256": "bde23cd6066f7a8159f227b818ab278754c76fe84fa9adaaac6e5d26bf837efb",
+          "bytes": 12155,
+          "sha256": "a7cc3f22ca85925a4d5977041437e9d16b6566eac914724d7beb649f16d5d677",
           "validation": {
             "exit": 0
           },
@@ -2387,6 +2396,228 @@
         }
       }
     },
+    "wazero-cli": {
+      "group": "command",
+      "bytes": 141466,
+      "sha256": "1053d2f600e6817642b4e2d487992e9a9d3d1b59e62c15a52b9d19db84764f2d",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 128145,
+          "sha256": "0b49141a54049ea1a53fb7b5b51798230b209086b2443a73821e5ceea3e02730",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "add": {
+              "exit_code": 0,
+              "stdout_bytes": 11,
+              "stderr_bytes": 0,
+              "stdout_sha256": "030550eacb3582998a3b9c4657a0bf21dcf24efce95fcc9716b4b070cdbc42f1",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "subtract": {
+              "exit_code": 0,
+              "stdout_bytes": 11,
+              "stderr_bytes": 0,
+              "stdout_sha256": "43532b165ce0b46520be3771a91f35a73344b684b2346e07b55835082dd629c7",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "invalid": {
+              "exit_code": 1,
+              "stdout_bytes": 14,
+              "stderr_bytes": 0,
+              "stdout_sha256": "9b8420922742842389bd21ec837693f50925c7f4a6d960cbf99f4d4a46f93518",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 124540,
+          "sha256": "a37dc9d15310919ca6c301b4c4d5a7583b75735acbb743d238ab59609ceb58c9",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "add": {
+              "exit_code": 0,
+              "stdout_bytes": 11,
+              "stderr_bytes": 0,
+              "stdout_sha256": "030550eacb3582998a3b9c4657a0bf21dcf24efce95fcc9716b4b070cdbc42f1",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "subtract": {
+              "exit_code": 0,
+              "stdout_bytes": 11,
+              "stderr_bytes": 0,
+              "stdout_sha256": "43532b165ce0b46520be3771a91f35a73344b684b2346e07b55835082dd629c7",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "invalid": {
+              "exit_code": 1,
+              "stdout_bytes": 14,
+              "stderr_bytes": 0,
+              "stdout_sha256": "9b8420922742842389bd21ec837693f50925c7f4a6d960cbf99f4d4a46f93518",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 128749,
+          "sha256": "61db22a2fd327dba05a77e8c0ba5f564e65de006f07f7a51dcf5c8d19955dea2",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wazero-cli/add: exit 1, stdout b'', failed to run main module"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 128707,
+          "sha256": "7967f8b758f48b139e9b71b110644e081775a943f86e4fbc2a228262395094b0",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wazero-cli/add: exit 3, stdout b'', failed to run main module"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 128707,
+          "sha256": "7967f8b758f48b139e9b71b110644e081775a943f86e4fbc2a228262395094b0",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wazero-cli/add: exit 3, stdout b'', failed to run main module"
+        }
+      }
+    },
+    "wazero-cat": {
+      "group": "command",
+      "bytes": 116470,
+      "sha256": "8f60a5286d9db536d3ebea90c8f1f9e7f94f27f66c5e6250193d68d68f421e84",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 84111,
+          "sha256": "84b359595e17fc4d8e045b99f8dda6350bede87f0a6cb4210af8f3c9a636c1d8",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "binary": {
+              "exit_code": 0,
+              "stdout_bytes": 2400,
+              "stderr_bytes": 0,
+              "stdout_sha256": "10b2d0a178db43f0a6d47427b813a3cf6d15061c701d6f169fe390ce8b622d6f",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "concat": {
+              "exit_code": 0,
+              "stdout_bytes": 2404,
+              "stderr_bytes": 0,
+              "stdout_sha256": "1a233d7214d99a18ac5a9b7af7b41ecc594130159d0d4d79bb957fce40fffdb5",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "missing": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 56,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "69d1c887296f11d8c170f7539aed4de85b300bd0f443af6311f6ee01eebb5341"
+            }
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 80231,
+          "sha256": "27415f074adf4a3d341a3ae6281b0e4f23fdf50a10b4fb1e7469e46498bb1cbd",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "binary": {
+              "exit_code": 0,
+              "stdout_bytes": 2400,
+              "stderr_bytes": 0,
+              "stdout_sha256": "10b2d0a178db43f0a6d47427b813a3cf6d15061c701d6f169fe390ce8b622d6f",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "concat": {
+              "exit_code": 0,
+              "stdout_bytes": 2404,
+              "stderr_bytes": 0,
+              "stdout_sha256": "1a233d7214d99a18ac5a9b7af7b41ecc594130159d0d4d79bb957fce40fffdb5",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "missing": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 56,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "69d1c887296f11d8c170f7539aed4de85b300bd0f443af6311f6ee01eebb5341"
+            }
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 89657,
+          "sha256": "eb85299c9e3671e50bb133baa7faa458dd13055b66656afb085007ac34104d99",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wazero-cat/binary: exit 3, stdout b'', failed to run main module"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 87133,
+          "sha256": "44ecca4c298a17a6e52de9a47e1f30897bf58bc5c5cedbe1b1c488d300dddb06",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wazero-cat/binary: exit 3, stdout b'', failed to run main module"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 87133,
+          "sha256": "44ecca4c298a17a6e52de9a47e1f30897bf58bc5c5cedbe1b1c488d300dddb06",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wazero-cat/binary: exit 3, stdout b'', failed to run main module"
+        }
+      }
+    },
     "minimal": {
       "group": "control",
       "bytes": 196,
@@ -2396,8 +2627,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 147,
-          "sha256": "7a580fbe98f530ec6d934faf629afd7142e4b2498f20ef499825a0b1c2d965db",
+          "bytes": 98,
+          "sha256": "8185f6158a98e80f4eea41fe58ac91a26abfb08f43022aee0c97bd11cf2203e4",
           "validation": {
             "exit": 0
           },
@@ -2407,8 +2638,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 147,
-          "sha256": "7a580fbe98f530ec6d934faf629afd7142e4b2498f20ef499825a0b1c2d965db",
+          "bytes": 98,
+          "sha256": "8185f6158a98e80f4eea41fe58ac91a26abfb08f43022aee0c97bd11cf2203e4",
           "validation": {
             "exit": 0
           },
@@ -2458,8 +2689,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 770,
-          "sha256": "fa7c9581f9d1f6208ab3c6e94ab22e5d108bb5d262fea8241abe7cb6b073d075",
+          "bytes": 721,
+          "sha256": "fbe0f78d795e6644889c60fe9d9a1bb8a0eae4b90be07b81cc3451d3fc2c6957",
           "validation": {
             "exit": 0
           },
@@ -2469,8 +2700,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 770,
-          "sha256": "fa7c9581f9d1f6208ab3c6e94ab22e5d108bb5d262fea8241abe7cb6b073d075",
+          "bytes": 721,
+          "sha256": "fbe0f78d795e6644889c60fe9d9a1bb8a0eae4b90be07b81cc3451d3fc2c6957",
           "validation": {
             "exit": 0
           },
@@ -2520,8 +2751,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 334,
-          "sha256": "973d8d54e91577c32617a7c041671be0ac687434eb5cf6dd2aa1449c9d91180c",
+          "bytes": 171,
+          "sha256": "dcc2c439d9a30f4dc25a8a231e8db7125fb7b7e99efa870e7d1042a86fd52130",
           "validation": {
             "exit": 0
           },
@@ -2531,8 +2762,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 334,
-          "sha256": "973d8d54e91577c32617a7c041671be0ac687434eb5cf6dd2aa1449c9d91180c",
+          "bytes": 171,
+          "sha256": "dcc2c439d9a30f4dc25a8a231e8db7125fb7b7e99efa870e7d1042a86fd52130",
           "validation": {
             "exit": 0
           },
@@ -2582,8 +2813,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 294,
-          "sha256": "c5eb49a2de027c222e5831923371b338095ab59e4e2c589c1b7ee4a1b0527771",
+          "bytes": 245,
+          "sha256": "dfb8d646304b65b88aeb3e33202e43ced2379fb57ea084f5ddb797f6e6316f9f",
           "validation": {
             "exit": 0
           },
@@ -2593,8 +2824,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 294,
-          "sha256": "c5eb49a2de027c222e5831923371b338095ab59e4e2c589c1b7ee4a1b0527771",
+          "bytes": 245,
+          "sha256": "dfb8d646304b65b88aeb3e33202e43ced2379fb57ea084f5ddb797f6e6316f9f",
           "validation": {
             "exit": 0
           },
@@ -2768,8 +2999,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 542,
-          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "bytes": 442,
+          "sha256": "7cc65058d70f00fd340be8c80e60d0296900598f264e1fe80ee953fbefe085b0",
           "validation": {
             "exit": 0
           },
@@ -2779,8 +3010,8 @@
           "build": {
             "exit": 0
           },
-          "bytes": 542,
-          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "bytes": 442,
+          "sha256": "7cc65058d70f00fd340be8c80e60d0296900598f264e1fe80ee953fbefe085b0",
           "validation": {
             "exit": 0
           },

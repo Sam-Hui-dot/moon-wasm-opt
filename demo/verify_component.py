@@ -218,7 +218,9 @@ def verify_optimization(cli, tool, path, work, before, nodes, real):
             require(stats["offset"] == old["offset"] and stats["after_bytes"] == new["total_bytes"],
                     f"{label}: invalid component offset/length")
             require(wiring(old) == wiring(new), f"{label}: component wiring changed")
-            for a, b in zip(old["sections"], new["sections"], strict=True):
+            retained = [s for s in old["sections"] if preset == "-O1" or
+                        s.get("name") not in ("component-name", "producers")]
+            for a, b in zip(retained, new["sections"], strict=True):
                 require(a["id"] == b["id"], f"{label}: section order changed")
                 if a["id"] not in (1, 4) or a["payload_bytes"] == b["payload_bytes"]:
                     require(before[a["offset"]:a["payload_offset"] + a["payload_bytes"]] ==

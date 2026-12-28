@@ -47,13 +47,13 @@ class ReceiptTests(unittest.TestCase):
 
     def test_wasmtime_receipt_is_complete(self):
         w = r.wasi
-        report = {"wasmtime": "wasmtime " + w.VERSION, "adapter_sha256": w.ADAPTER, "results": {}}
+        report = {"wasmtime": "wasmtime " + w.VERSION, "adapter_sha256": w.ADAPTER, "upstream": w.SOURCE, "results": {}}
         for name in [*w.CASES, w.LEGACY]:
             values = ({"trap": "unreachable", "exit_code": w.TRAP_EXIT} if name == w.LEGACY else
                       {c.name: w.expected(name, c) for c in w.CASES[name]})
             report["results"][name] = {
                 mode: {"bytes": 100, "sha256": "a" * 64, "observed": values,
-                       "validated": ["component validate", "validate", "wasm-tools"]}
+                       "validated": ["component validate", "validate", "wasm-tools", "V8"]}
                 for mode in w.VARIANTS}
         r.wasmtime_matrix(report)
         for key, bad in (("bytes", 101), ("sha256", "bad"), ("observed", {}),
@@ -61,9 +61,29 @@ class ReceiptTests(unittest.TestCase):
             row = report["results"][w.COMMAND]["moon-Oz"]
             with self.subTest(key=key), patch.dict(row, {key: bad}), self.assertRaises(ValueError):
                 r.wasmtime_matrix(report)
+        with patch.dict(report, upstream={}), self.assertRaisesRegex(ValueError, "revision"):
+            r.wasmtime_matrix(report)
+        report["platform"] = "Windows"
+        linux = {"platform": "Linux", "wasmtime": report["wasmtime"], "results": {
+            n: {k: {"sha256": row["sha256"], "observed": row["observed"] if n != w.LEGACY else
+                    {"trap": "unreachable", "exit_code": 134}} for k, row in group.items()}
+            for n, group in report["results"].items()}}
+        r.check_linux(report, linux)
+        linux["results"]["wazero-cat"]["split-O2"]["sha256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "Linux replay"):
+            r.check_linux(report, linux)
         del report["results"][w.LEGACY]["split-O1"]
         with self.assertRaises(ValueError):
             r.wasmtime_matrix(report)
+
+    def test_recursive_wire_accounting(self):
+        h = b"\0asm\x0d\0\x01\0"
+        core = b"\0asm\1\0\0\0" + b"\0\x78\0" + bytes(119)
+        report = r.profile(h + b"\x01\x82\x01" + core)
+        self.assertEqual(report["sections"]["root/core[0]/custom:[0]"], 122)
+        self.assertEqual(report["without_custom"], 18)
+        with self.assertRaises(ValueError):
+            r.profile(h + b"\x01\x82\x01" + core[:-1])
 
     def test_moon_versions_exclude_paths(self):
         moon = "moon 0.1.20261218 (6ec65ea 2026-12-18)"
@@ -73,6 +93,11 @@ class ReceiptTests(unittest.TestCase):
                              {"moon": moon, "moonc": moonc})
         with self.assertRaises(ValueError):
             r.moon_versions([moon, "moonc invalid /opt/bin"])
+
+    def test_cli_drift_is_fatal(self):
+        for bad in ({}, {"cli_sha256": "b" * 64}):
+            with self.assertRaisesRegex(ValueError, "hot: CLI hash mismatch"):
+                r.single_cli("a" * 64, {"first": {"cli_sha256": "a" * 64}, "hot": bad})
 
     def test_regression_provenance(self):
         cli, wt, spec, node = "a" * 64, "wasm-tools 1.227.1", "wasm-tools 1.264.0 (rev)", "v24"

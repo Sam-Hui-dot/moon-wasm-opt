@@ -415,6 +415,23 @@ def verify_negative(cli, tool, path):
     return {"fixture": path.stem, **detail}
 
 
+def controls(tool, work):
+    minimal = wrap(tool, work, "minimal", MINIMAL, MINIMAL_WIT)
+    interfaces = wrap(tool, work, "interfaces", INTERFACES, INTERFACES_WIT)
+    nested = parse(tool, work, "nested", NESTED)
+    qualified = wrap(tool, work, "qualified", QUALIFIED, QUALIFIED_WIT)
+    arithmetic = wrap(tool, work, "arithmetic", REDUNDANT, REDUNDANT_WIT)
+    gc_nested = parse(tool, work, "gc-nested", GC_NESTED)
+    # Exclude metadata savings and exercise O1 on the original metadata-free controls.
+    for fixture in (arithmetic, gc_nested):
+        stripped = fixture.with_suffix(".stripped.wasm")
+        run([tool, "strip", "--all", str(fixture), "-o", str(stripped)])
+        stripped.replace(fixture)
+    paths = {p.stem: p for p in (minimal, interfaces, nested, qualified, arithmetic, gc_nested)}
+    paths["abi"] = parse(tool, work, "abi", ABI)
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=OUT / "component-results.json")
@@ -424,19 +441,8 @@ def main():
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(dir=OUT, prefix="moon-component-") as tmp:
         work = Path(tmp)
-        minimal = wrap(tool, work, "minimal", MINIMAL, MINIMAL_WIT)
-        interfaces = wrap(tool, work, "interfaces", INTERFACES, INTERFACES_WIT)
-        nested = parse(tool, work, "nested", NESTED)
-        qualified = wrap(tool, work, "qualified", QUALIFIED, QUALIFIED_WIT)
-        arithmetic = wrap(tool, work, "arithmetic", REDUNDANT, REDUNDANT_WIT)
-        gc_nested = parse(tool, work, "gc-nested", GC_NESTED)
-        # Exclude metadata savings and exercise O1 on the original metadata-free controls.
-        for fixture in (arithmetic, gc_nested):
-            stripped = fixture.with_suffix(".stripped.wasm")
-            run([tool, "strip", "--all", str(fixture), "-o", str(stripped)])
-            stripped.replace(fixture)
-        paths = {p.stem: p for p in (minimal, interfaces, nested, qualified, arithmetic, gc_nested)}
-        paths["abi"] = parse(tool, work, "abi", ABI)
+        paths = controls(tool, work)
+        interfaces = paths["interfaces"]
         real = real_components(tool, work)
         paths.update(real)
         paths.update(runtime.upstream())

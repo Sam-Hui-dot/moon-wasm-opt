@@ -1,0 +1,2825 @@
+{
+  "tools": {
+    "wasmtime": "wasmtime 52.0.1 (f2806c6e8 2026-12-22)",
+    "wasm_tools": "wasm-tools 1.227.1 (3b3e1ac6c 2025-03-07)",
+    "adapter_sha256": "e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6",
+    "binaryen": "wasm-opt version 133 (version_133)",
+    "flags": [
+      "--all-features",
+      "--disable-custom-descriptors",
+      "--disable-compact-imports"
+    ],
+    "node": "v24.14.1",
+    "jco": "1.44.0",
+    "jco_lock_sha256": "b27369861751baafa155ebbd022e9d9fb67141766a0201f95ce397bdbab31b5f",
+    "wite_commit": "558b6c5b3f3dbd4e6500b758d0c04566f8ac6353",
+    "wite_js_sha256": "f26b41e1eaa3aaddfde4d528e9c969d67ba0896499c1cfea63b64230d7739103",
+    "cli_sha256": "3b49457afd83cea34635ef1aca3d0eeee85ee8a138870cb0da5b6ea62b504cd3",
+    "moon": [
+      "moon 0.1.20261218 (6ec65ea 2026-12-18) ~\\.moon\\bin\\moon.exe",
+      "moonc v1.0.0-rc3+59b6157b9 (2026-12-22) ~\\.moon\\bin\\moonc.exe"
+    ]
+  },
+  "inputs": {
+    "moonbit-kernel-wasm.wasm": {
+      "group": "fixed",
+      "bytes": 10285,
+      "sha256": "ca508d35817ddcd7dcbe776826472a06eaf3b0a51826ba9f27a13a810d192f27",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 7581,
+          "sha256": "c5d7b3bd294976d546d3dd9643edf08cad350d22c524d28f37da8a2c5ad80629",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 7316,
+          "sha256": "5ee63c982ea0b93eb6f4f837fe3f0314c1022dd9b3b2f31b89acf44df839b9e5",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 10029,
+          "sha256": "1f48111272937ec1db5c15f00359ab13a854c2a06609fb3f2657aa617eded544",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 56 failed to validate Caused by: 0: unknown type: type index out of bounds (at offset 0x1b1d)"
+          },
+          "runtime": false,
+          "runtime_error": "Error: WebAssembly.validate failed"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 9864,
+          "sha256": "6bed0dc7eb3cd21be778949b421d2b1dbe17af259d0552560d550310f31eedb5",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 52 failed to validate Caused by: 0: unknown type: type index out of bounds (at offset 0x1aaf)"
+          },
+          "runtime": false,
+          "runtime_error": "Error: WebAssembly.validate failed"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 9864,
+          "sha256": "6bed0dc7eb3cd21be778949b421d2b1dbe17af259d0552560d550310f31eedb5",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 52 failed to validate Caused by: 0: unknown type: type index out of bounds (at offset 0x1aaf)"
+          },
+          "runtime": false,
+          "runtime_error": "Error: WebAssembly.validate failed"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 7106,
+          "sha256": "d528adf9994e81856ab8e1d881cd9b65390f76515bd746ab203e76558f0e8d0b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "runtime mismatch: 32 calls + NaN; export identity changed vs 32 calls + NaN / identity"
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 6928,
+          "sha256": "5afff26d380c9d0bb1d81523e43f913eff667bb0e087063f1825da35516b9f78",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "runtime mismatch: 32 calls + NaN; export identity changed vs 32 calls + NaN / identity"
+        }
+      }
+    },
+    "moonbit-kernel-wasmgc.wasm": {
+      "group": "fixed",
+      "bytes": 5988,
+      "sha256": "ac729b86c1ef60a989ac20eb179d6e5099474ac03ef17fa640584db5b456d532",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 4295,
+          "sha256": "81cfe2087ed08cd4495a5316dffd0306cc451a8b8dbc2cc91607d03e5793e0ab",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 4315,
+          "sha256": "383e36c314c56408df9190dab0917a7bcf1809a1efe7fdefce67f4b7e8da5646",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 78"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 78"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 78"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 4282,
+          "sha256": "2c82c28ee3619aa09e095540b946502cf70f5f0fd29284f6a436eba6ec513168",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "runtime mismatch: 32 calls + NaN; export identity changed vs 32 calls + NaN / identity"
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 4180,
+          "sha256": "9457747c171502f612301a2b8b1b34c658ff8f4b5757969830e61beabb90f3db",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "runtime mismatch: 32 calls + NaN; export identity changed vs 32 calls + NaN / identity"
+        }
+      }
+    },
+    "moonbit-self-cli-wasm.wasm": {
+      "group": "fixed",
+      "bytes": 419023,
+      "sha256": "fa913100de46397779a552a20fc2444c2bc25cdf1d8750d33b1ae3352863d783",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 307703,
+          "sha256": "0e853811b5b5e3bf6aa48f5540223f7a4a919c35b25163dc2eac97e564c1632c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 270509,
+          "sha256": "32b5d81b08d0f78692a9e5f95def80ff99f28387f6f674c933169167572f76eb",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 401716,
+          "sha256": "d3e3cfa96a9ae21a475c6ff1b3ad5d6481b9829ffcbfeb5d21ee15e5b68e0087",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 141 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x3639)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #141 failed: not enough arguments on the stack for if (need 4, got 0) @+13881\\n'"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 376883,
+          "sha256": "7702e81b16f7da5669fd3ce34220bf7ca6859b564fd2053ca27b1479e0ab5137",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x34e5)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #139 failed: not enough arguments on the stack for if (need 4, got 0) @+13541\\n'"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 376883,
+          "sha256": "7702e81b16f7da5669fd3ce34220bf7ca6859b564fd2053ca27b1479e0ab5137",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x34e5)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #139 failed: not enough arguments on the stack for if (need 4, got 0) @+"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 314985,
+          "sha256": "785d302b1f926bc90cca8af2b49388c10d0ed472dd4fbca94af810ae671e2175",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 287204,
+          "sha256": "620b0dce09b2106a84b85975e390330bf4f62fa2e7e27325f4d2738a830c75cd",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moonbit-self-lib-wasmgc.wasm": {
+      "group": "fixed",
+      "bytes": 204727,
+      "sha256": "50cc07762550b7e7b8cddbf6898faa23e77c2e78a30fda3c8204a289f8dd0269",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 152025,
+          "sha256": "9d0f6a64327eab2b83c5977839aa3e26290d57a455f6bf5b868c7f4369fb0f1f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 144019,
+          "sha256": "117ccf7200c829663125bac593f23e0f4bd6d00bbe5ee1017200a14d2212fd73",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 154365,
+          "sha256": "dbe9ec94d4600743dc6573c917ef60a3849c3927e0896abff02e16d94fa24768",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 150256,
+          "sha256": "9ef8c19605469f93780606b82062bd1a76363071efa11f2c925bf441af9efc2e",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon-tla-wasm.wasm": {
+      "group": "fixed",
+      "bytes": 822436,
+      "sha256": "ba45a428d35f5ba015c9b96f8d8dd412280a55bcda21493bc2c993f0d4fa7461",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 610247,
+          "sha256": "bba4f4652851c7c655fc81ac9940f9d4356825e68792ceec1c4fe840cdf774f1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 520618,
+          "sha256": "13a6dbbe842096d8a8e2057f6bd03122e286e244810318044cc827200b14c600",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 785140,
+          "sha256": "9be0c61236ac9cad97830496524d8862ff12e8786be3a76c026666340f1dbc33",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 141 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4305)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-tla-wasm.wasm ['eval', '{x * x : x \\\\in 1..8}']: moonrun output or exit status changed"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 748845,
+          "sha256": "3104d6ec0b0e48407da65b8163f3a0fac71e69f7879918d3fdb12d4e555d7ea7",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4118)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-tla-wasm.wasm ['eval', '{x * x : x \\\\in 1..8}']: moonrun output or exit status changed"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 748845,
+          "sha256": "3104d6ec0b0e48407da65b8163f3a0fac71e69f7879918d3fdb12d4e555d7ea7",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4118)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-tla-wasm.wasm ['eval', '{x * x : x \\\\in 1..8}']: moonrun output or exit status changed"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 636485,
+          "sha256": "4964b8f7d81a4eaf7a90fee0065e4cb82448e6311a03c0f9b910ea7e3e4c9239",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 593526,
+          "sha256": "b6dbca52e6b0dd65201e3f5b52b5662d6712ec2fac90712b3b03e1d334082c4b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon-tla-wasm-gc.wasm": {
+      "group": "fixed",
+      "bytes": 353022,
+      "sha256": "0c8a1384887269b9be99ec3488f062e7ca0320ed6215d77bca13963fb562a05a",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 266206,
+          "sha256": "2eb798fdc5f82b0d9d9f6c531847c9e583b48b4833d41c755222be453dd1143d",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 250143,
+          "sha256": "8408d5840bedcbb11b1793a131657216c4881a813c4241d041af971b10460a95",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 274549,
+          "sha256": "c6f078c51c477ab3bfa67254920baa02ec63746394c591679775c49acef60082",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 267744,
+          "sha256": "8cf3a452f3dc5461231711279ae6956333840e50acee1e6a12118a49c2e90baf",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon-zk-wasm.wasm": {
+      "group": "fixed",
+      "bytes": 536404,
+      "sha256": "0f09641577901781377f90c1f3e4a7082ab056d3202385f1583e15f70d4ea7c9",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 403465,
+          "sha256": "c6800409b43bcd503eb03d12aba436706b464ec94e5e11846a9c11475635a6bc",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 347217,
+          "sha256": "3cb625194e279c3b73d9909490a62a8a7bd4e7a3a34b9e991d8e5a63b959835e",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 525398,
+          "sha256": "511eeac1529e92f528fe0ccd37ccc3d18fbba94c79d9623dfe7554f73a8c937f",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 156 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x45bc)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-zk-wasm.wasm ['inspect', 'merkle_mimc', '--format', 'json']: moonrun output or exit status changed"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 506216,
+          "sha256": "a7b8d601cf37a68a7b579345ec3d67af34289d5539da39a42c4492d3f5b82114",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 153 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x44dc)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-zk-wasm.wasm ['inspect', 'merkle_mimc', '--format', 'json']: moonrun output or exit status changed"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 506216,
+          "sha256": "a7b8d601cf37a68a7b579345ec3d67af34289d5539da39a42c4492d3f5b82114",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 153 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x44dc)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-zk-wasm.wasm ['inspect', 'merkle_mimc', '--format', 'json']: moonrun output or exit status changed"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 414762,
+          "sha256": "8d0b96289f94d1e23dd3c72b1b52b9e04805c951b78d61746398bb5655d07473",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 381247,
+          "sha256": "1111180de91981a910f36f7394459c0e77001b924e38261e572f102be8d962e2",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon-zk-wasm-gc.wasm": {
+      "group": "fixed",
+      "bytes": 19909,
+      "sha256": "acd0014b380dbab9c8977eccd590ad42f1533cb498ae8823abfcb9e5a196aee2",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 15141,
+          "sha256": "a2c6da4ac9221c195c0cb8975c1d283eb986172e15090a931004dd4a8165cd93",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 14327,
+          "sha256": "08106c46329dd38b40b5cb1270af37f64c20d8fd811c467d743af87a921de0a8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 15092,
+          "sha256": "380e8b614389e1063db8e2bf8d07f70271d91652c9532c84e882d69e8f0bfbf9",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 14814,
+          "sha256": "63cb105236da32c7cdd01ffba18965baaba816b1e40fa8db6db6700c8c069706",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon-pprof-wasm.wasm": {
+      "group": "fixed",
+      "bytes": 639246,
+      "sha256": "46a3753e8024b165c7238e5e753be1f9b16e755c99ff477bd57ac8884f20d0da",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 470489,
+          "sha256": "dd328fb889789646549df4cd98a6392cc4e71509b6bfa2ed5028f94e4e05bd37",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 412376,
+          "sha256": "271a693196ecd6ae9635a2a24aa4989a112d196c5aa15ec4752b980bf61b293c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 614470,
+          "sha256": "79e985431a2a8b9249685fd078211ee110e72c9a7384ba9bb9f30a54b3eed62a",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 146 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x44f2)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-pprof-wasm.wasm ['top', 'baseline-cpu.pb.gz', '--format', 'json']: moonrun output or exit status changed"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 581435,
+          "sha256": "553a0e28816861a667ec7c4225a663966159760377ecf752856c99cd93cef2ce",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 142 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x4383)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-pprof-wasm.wasm ['top', 'baseline-cpu.pb.gz', '--format', 'json']: moonrun output or exit status changed"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 581435,
+          "sha256": "553a0e28816861a667ec7c4225a663966159760377ecf752856c99cd93cef2ce",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 142 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x4383)"
+          },
+          "runtime": false,
+          "runtime_error": "moon-pprof-wasm.wasm ['top', 'baseline-cpu.pb.gz', '--format', 'json']: moonrun output or exit status changed"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 478382,
+          "sha256": "b3a4636cfa5eaceb22ad51d35621f4d22eff3d5a5af3d51bd7ec205f86862d02",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 443862,
+          "sha256": "b01db2faf5ef0a6efcd162d2bbcce67e5e5f5bc9352d64c5aa7fe0e2b5003713",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon-pprof-wasm-gc.wasm": {
+      "group": "fixed",
+      "bytes": 183640,
+      "sha256": "c783d0bec1ee26e6655a4de1045ec726b14131537e8e973b6dd8ab0b59030417",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 133135,
+          "sha256": "e947b1fb2ff76e81e54d1d532cdb01a09ef106977b428b6f96bf16430ecda949",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 125689,
+          "sha256": "95814f23417efb6fc1668f399782c5b2d4dd7b45905527ec7667e0b282aa1090",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 149127,
+          "sha256": "13165571618ec7edaa3bebf188c5e4c78a45fafb82f47a8d35ae3ae41e936c29",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 144477,
+          "sha256": "716002316605ae09a26c04ea5dff5d5f67523a1a0d74971863a31b5628989158",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon_cel_arena_gc.wasm": {
+      "group": "external",
+      "bytes": 484793,
+      "sha256": "28b8b2651b598348bb16684a0ab379f7fa9cdd3b590d099251379eb60536b196",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 365542,
+          "sha256": "dccb87ba574fb0452b6e660bd9e734d1544a27b26b7d5f12780cc4e8ef2a5522",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 342337,
+          "sha256": "b5bc64a00d7e66a9629dd82a30fca46d220620a2a2abb152476c8c550e62ef35",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 382007,
+          "sha256": "4b41ffe035404839b9a0610b91cb1203ec28d0de5c805a6db5350414088dc855",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 369173,
+          "sha256": "3ff532ee3cef9017c0ed8bef5c5c40bcc2b6f0118ca3745d3b3b8350fcf5d958",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moon_cel_arena_wasm.wasm": {
+      "group": "external",
+      "bytes": 647344,
+      "sha256": "d5f22a804a58d3ea88cd5f39644fffc0006cf49dc1f314034220f27829256935",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 485086,
+          "sha256": "8365b7c3bb504c1a6a9e88001157c6e8715cc4beeeba14c023a9c55e9f85a0b5",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 421313,
+          "sha256": "bb5fa88d38c832af2c7b387607fe71387eb6087073705f0b2f91433ecf6cacd8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 641570,
+          "sha256": "c67dc594dc078f15201130ab89e72e0509c872b5656687001db0347603179c87",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 55 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x443c)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #55 failed: expected 1 elements on the stack for fallthru, found 0 @+17468"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 623469,
+          "sha256": "b2b64e75a03cbe7c78a1541d6dca59e0c2716d879aa029265fdeba34e44c0650",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 52 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4388)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #52 failed: expected 1 elements on the stack for fallthru, found 0 @+17288"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 623469,
+          "sha256": "b2b64e75a03cbe7c78a1541d6dca59e0c2716d879aa029265fdeba34e44c0650",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 52 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4388)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #52 failed: expected 1 elements on the stack for fallthru, found 0 @+17288"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 498732,
+          "sha256": "19c9b879f8663152832d0e1a167db8abd326139546e596944faf05457bd3371a",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 454582,
+          "sha256": "834995f1236be36b31c0e250ee114c8bade6da02b445ddab9c3119857bb7d084",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "playground.wasm": {
+      "group": "external",
+      "bytes": 270687,
+      "sha256": "4bf3637789645a5359c128c49eabedf6960697e059501ce3d21d5adc9b0f7422",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 207847,
+          "sha256": "e7d8f8e4e6488bec5fa4a98135f8cf4bb08f1e3889624064b127bc3975165f7e",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 198287,
+          "sha256": "7c4d9b77625a16f25191bd6aad7b1a378c1d5fab0089cf7d59c19387df67e6ed",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 209663,
+          "sha256": "64a80b1cbdeebf82d9d53da30bd488cb91b892f391850b52947d40dae94df1db",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 204029,
+          "sha256": "e934db20ca4f8f5a94346daa533cf35789dfb54502ad3e50bd64e3288f6450d1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "engine.wasm": {
+      "group": "external",
+      "bytes": 413980,
+      "sha256": "dee8e51ca9cd49c499cd8bf82e3a6c2b22b1440386da2955d5d5a3877eccc522",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 283445,
+          "sha256": "70b302f0fcebaedf56a1f155c133d4841695611cd804c5fb7adabe5c42d53ab8",
+          "validation": {
+            "exit": 0
+          },
+          "notice_preserved": false,
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 247804,
+          "sha256": "2b4d4167a826cedb203835a45a205a0c62a3e8160f9ae068323eba552c6ef6ff",
+          "validation": {
+            "exit": 0
+          },
+          "notice_preserved": false,
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 406910,
+          "sha256": "d7510e02c26e76a715cac876dc107fabf9153e1ead4d878cf60af296fcfadc58",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 50 failed to validate Caused by: 0: type mismatch: expected f32 but nothing on stack (at offset 0x25e2)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #50 failed: expected 1 elements on the stack for fallthru, found 0 @+9698"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 404380,
+          "sha256": "41b39563f030078028669eaeffea803a796ff49cafef6d8fc421718b03cc92dd",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 45 failed to validate Caused by: 0: type mismatch: expected f32 but nothing on stack (at offset 0x2546)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #45 failed: expected 1 elements on the stack for fallthru, found 0 @+9542"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 404380,
+          "sha256": "41b39563f030078028669eaeffea803a796ff49cafef6d8fc421718b03cc92dd",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 45 failed to validate Caused by: 0: type mismatch: expected f32 but nothing on stack (at offset 0x2546)"
+          },
+          "runtime": false,
+          "runtime_error": "CompileError: WebAssembly.Module(): Compiling function #45 failed: expected 1 elements on the stack for fallthru, found 0 @+9542"
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 293911,
+          "sha256": "c24301ccab6f7ae751b1ed25f454c92698e9545174daec1e1648ffa6439474c3",
+          "validation": {
+            "exit": 0
+          },
+          "notice_preserved": true,
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 282505,
+          "sha256": "f07e6a05d2a07118ae7883001694e16522c064ab33b252d7d8b301b3f359e54f",
+          "validation": {
+            "exit": 0
+          },
+          "notice_preserved": true,
+          "runtime": true
+        },
+        "moon-O2-keep-custom": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 285667,
+          "sha256": "7904636c08cb0c0b33375e34912f6a7a4f6e8b1777717d843c29e17f06c5a55e",
+          "validation": {
+            "exit": 0
+          },
+          "notice_preserved": true,
+          "runtime": true
+        },
+        "moon-Oz-keep-custom": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 253993,
+          "sha256": "10ecf7129123d355e7af01860fb4e4df85ad1cca3744a5d7b9161c3437bbec44",
+          "validation": {
+            "exit": 0
+          },
+          "notice_preserved": true,
+          "runtime": true
+        }
+      }
+    },
+    "web.wasm": {
+      "group": "external",
+      "bytes": 737603,
+      "sha256": "d90ab2c28be51a3abfe5f730e9229932f48991e3617509ebf43e99c67cd3a529",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 577132,
+          "sha256": "6ffb5ca0952d6632d126ae6301e0ca606ee10fb7fba7e2e343c8f180e8a9875c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 553319,
+          "sha256": "384d720c37e3bc1b7b1fabd4de960e96a3559f096217e0870b97e84d4f4c8fe1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 597462,
+          "sha256": "20bd1d4c73e4d5b75eecf0b26c9b7d1b3b477a14d95d6c01d209b25d3f72eac9",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 580829,
+          "sha256": "0073bd0c8610a5d8a16567d50bac7a9daaac4287dbce752502a2151f4ef7f42e",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "browser.wasm": {
+      "group": "external",
+      "bytes": 66766,
+      "sha256": "84a5994aea8c4e9a4d245d031c1855f2e72813a2bcb40595618372fab4b44202",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 52833,
+          "sha256": "9fa040000c09bba250ce57871b2f096bbcce6533275d4817723641c3ea0982b1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 49460,
+          "sha256": "f940954c45f0350714c7b14b1bab1c96f912728bf0fe9a413c9f0e430adfb5a1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 53364,
+          "sha256": "8d414a8572e323df83a44d4a464ec51e1da87d632c09d002f625355b70b21e17",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 51690,
+          "sha256": "1fb696ede058f0a10f08c5cf2520a328cecb8be654365aee5eb7dd291df1f0ec",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "recalc.wasm": {
+      "group": "external",
+      "bytes": 85183,
+      "sha256": "8a8b819f9d250ddd76c20b8645e10c09510f869eb201ed0cb7d4ceffbca42916",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 67163,
+          "sha256": "d9264a97992ca7ab7f14d38902d60f8de4da0d5faba5aba80c81472cecd05b22",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 63405,
+          "sha256": "ad77d081d3435331eb3ccf4c91f1caebf9f47d702f1dca8ea8640ac2844bf4bb",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 67212,
+          "sha256": "49f8a201488facc6a91c2a0c8675b0d7457ede2108a9f318d843203db8b20e85",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 64974,
+          "sha256": "9e7acbb79064fe1f69f64ca900c2429fbb88bef8c46b8521162e77cda30659ba",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "moonjls.wasm": {
+      "group": "external",
+      "bytes": 51017,
+      "sha256": "0a52ef136f7526769b0cf54e40981fdd7649fcdaa75d2bf32c9251b884880e61",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 43030,
+          "sha256": "b7a3726fc028809818210119c12fde7d1f7181c76b6bd33c6299083658d5d43f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 40329,
+          "sha256": "8dfb7e50b1d416ec07a3b206d5cb45e5ee1dedf2d059537d9728e6b9d838e6c3",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "binaryen-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 43376,
+          "sha256": "994cbc24009a4cd244d046435943161c628254dac36c5bdc8a8f85e6baf5dc6e",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "binaryen-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 42276,
+          "sha256": "e0b0f290f8ef8add9673ccf23ac698dbc966e104bde0ca88b7716ba3c24e5fc1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "linear": {
+      "group": "historical",
+      "bytes": 10561,
+      "sha256": "b82acacf25028efe6c7685f8209a82711aa06dd6677d669854363fc71560666b",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 7832,
+          "sha256": "96a3d5a969e20e1f16841d95fbb73bdd0379b27c2ab4fb0f2b669f241b6fb41b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 7567,
+          "sha256": "a9cd75112a5e19ccb5d9c152767fb5d3a22c967884bdae170855865d16919345",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 10561,
+          "sha256": "b82acacf25028efe6c7685f8209a82711aa06dd6677d669854363fc71560666b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 10107,
+          "sha256": "76534c21e0e85193970a9c952a277c79d4dc5a1da910092af0a9bd75db5df6ff",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 52 failed to validate Caused by: 0: unknown type: type index out of bounds (at offset 0x1aba)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: unknown type: type index out of bounds (at offset 0x1aaf)"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 10107,
+          "sha256": "76534c21e0e85193970a9c952a277c79d4dc5a1da910092af0a9bd75db5df6ff",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 52 failed to validate Caused by: 0: unknown type: type index out of bounds (at offset 0x1aba)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: unknown type: type index out of bounds (at offset 0x1aaf)"
+        }
+      }
+    },
+    "self-gc": {
+      "group": "historical",
+      "bytes": 211058,
+      "sha256": "c0bc0b667b2d1287b2a49e764139a553ffd395e785a59e3434cb99f1d72ebd15",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 156663,
+          "sha256": "ec4534ecc2e60c19d57167aaa57234b3baf03adbdd99c9daf4c259cd76ff4dbc",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 148677,
+          "sha256": "bb218afdc1a08573d72f138c1f361f8e0c369b4f8aff5e3670af96c8f24882c5",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        }
+      }
+    },
+    "wasi-cli": {
+      "group": "historical",
+      "bytes": 421942,
+      "sha256": "3aef6bbd60afe099700f6f8b9f260c7d4fff61a18ce21fd1fe243158d078bb3c",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 310608,
+          "sha256": "a07993565480ccffe365bb8a98ac3b6fb5fe777f721e6a0b010120b973508cb5",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 273414,
+          "sha256": "64ed4e65220fb6c2226054972f069423925b74f5af4eeb4ec85bbf4e64cad0f1",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 404635,
+          "sha256": "30f742eeed797a1dade9841cb040f0a2b37d241dbc87eff4ec2cea150826860f",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 141 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x40b9)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i64 but nothing on stack (at offset 0x3639)"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 379486,
+          "sha256": "8fac800334049eb360a6a4610824e39dbd26ed9ea683a4bda2b2ee9a2a082823",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x3e70)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i64 but nothing on stack (at offset 0x34e4)"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 379486,
+          "sha256": "8fac800334049eb360a6a4610824e39dbd26ed9ea683a4bda2b2ee9a2a082823",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x3e70)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i64 but nothing on stack (at offset 0x34e4)"
+        }
+      }
+    },
+    "moon-tla": {
+      "group": "historical",
+      "bytes": 825355,
+      "sha256": "a09ec75c522d9d2cc49fb22bbc454b86413fa05aec923d7be9c07f9d436b5090",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 613152,
+          "sha256": "eda1041e8aa7994c3941dbeb86659368071fc53888090984be8d0a916f6efbd5",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 523523,
+          "sha256": "7a4cb9d4ab5d1842ac17f1461759f747331ee79796dd548d1f7ab85615cae923",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 788059,
+          "sha256": "1e3e99430046553319081121c5f75e90d637666c885c072ed2c1712cf849cdad",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 141 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4d85)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i64 but nothing on stack (at offset 0x4305)"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 751520,
+          "sha256": "a8931346e7a697ae047dc6e5fc97b5835ea824a03babb4ccd29b666a202f2a0a",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4aa4)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i64 but nothing on stack (at offset 0x4118)"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 751520,
+          "sha256": "a8931346e7a697ae047dc6e5fc97b5835ea824a03babb4ccd29b666a202f2a0a",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 139 failed to validate Caused by: 0: type mismatch: expected i64 but nothing on stack (at offset 0x4aa4)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i64 but nothing on stack (at offset 0x4118)"
+        }
+      }
+    },
+    "moon-zk": {
+      "group": "historical",
+      "bytes": 539529,
+      "sha256": "1c727eed30be7cd3fbfbc3937dfa303eda4bd74156eba46e27cad332fd1cc56e",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 406576,
+          "sha256": "dd3ab7593e0e04fe73a735bfe94d62fcc27e9acccdfa9c4ddd0a7185bb73b404",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 350328,
+          "sha256": "b4b6a86a7fdd73f720174957eef26d85db3dc99c206d20a7d1ea87d410e264c5",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 528523,
+          "sha256": "89444a47dc4dfa43603d625bbc0d89d3584417960968226bdbb4e2a3a1499b2b",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 156 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x50f0)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i32 but nothing on stack (at offset 0x45bc)"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 509091,
+          "sha256": "aba7594dd4423e45d3218905466e319c50a0e262b629086f5860a824c935713a",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 153 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x4f16)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i32 but nothing on stack (at offset 0x44dc)"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 509091,
+          "sha256": "aba7594dd4423e45d3218905466e319c50a0e262b629086f5860a824c935713a",
+          "validation": {
+            "exit": 1,
+            "error": "error: func 153 failed to validate Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x4f16)"
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "ComponentError: type mismatch: expected i32 but nothing on stack (at offset 0x44dc)"
+        }
+      }
+    },
+    "pair-gc": {
+      "group": "historical",
+      "bytes": 373161,
+      "sha256": "dbf0e03abebda39f4373b017c9070740ad633ed66bb2195627998d5a3cc3cd9f",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 281576,
+          "sha256": "b2d2ff298b39b40d49f42f4639c5154781392a528745902aca61b04d868ec5fd",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 264699,
+          "sha256": "7335a314d35d58901d4efc4a610e9bb4e1d8cae2a794de009ac14037bcd4cbc0",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: unsupported type form in coalesce-locals: 80"
+          }
+        }
+      }
+    },
+    "adder": {
+      "group": "upstream",
+      "bytes": 14474,
+      "sha256": "0cc8e6d9070606467e47c118957e68a1c219c8964634ee7651056f1b70b1b8d5",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 12505,
+          "sha256": "4ffc47f21e6dfa1a1dc2f157b9b9e7d309ffff61ad56eff56784acfeee9240db",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 11784,
+          "sha256": "04c4dc2c743d1dc00b7d0e2ce28fd4493e921e941b99ca8c074c3daeaee2c6d0",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: dce remap missing function index: 1"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: dce remap missing function index: 1"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 0: invalid format: dce remap missing function index: 1"
+          }
+        }
+      }
+    },
+    "strings": {
+      "group": "upstream",
+      "bytes": 60692,
+      "sha256": "e52ce36afdbc366acf212ae6d6abc3725d2f4c69fd824bbb9748f9b72afca2a7",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 43444,
+          "sha256": "c736956484e13d1a0ca242d8ba06b73435257bfa0d9b734f0f9a0ab8f6cab8b8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 39501,
+          "sha256": "7848c91c5995c2fb2115ef06df3be245a6ead171c0f16a2b03f6701610802d2f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 52102,
+          "sha256": "76a5bd3555a6cc71730fd1f089ec7416b1e8695710d7dfc69d2f6bd79230693b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 51753,
+          "sha256": "989214e6ca438c43c7999f5061e1070191d586eb16749d9c2a371afe740f5d0d",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "RuntimeError: null function or function signature mismatch"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 51753,
+          "sha256": "989214e6ca438c43c7999f5061e1070191d586eb16749d9c2a371afe740f5d0d",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "RuntimeError: null function or function signature mismatch"
+        }
+      }
+    },
+    "lists": {
+      "group": "upstream",
+      "bytes": 131386,
+      "sha256": "41bdea64394a688e85939fa6ac11616345e33acc54276f0df1a275cca70be826",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 64417,
+          "sha256": "7362ebffae8ddcdf438a3660331237d021c98fa8edbe7d02e2a9c0153404c94f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 58494,
+          "sha256": "b080bf2c593352e0089295b0e30de53e5c949e785a960f8d6c224a4ce1fb834d",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 114380,
+          "sha256": "cd84676127f832b81ca9f6517c32259a8e8478569d1aa620cce7996993423e9c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 110484,
+          "sha256": "b2468c8608b87e14b44dd222ac99ce664bf91238e1dc15599f71df769253e326",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 110484,
+          "sha256": "b2468c8608b87e14b44dd222ac99ce664bf91238e1dc15599f71df769253e326",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "resources": {
+      "group": "upstream",
+      "bytes": 75851,
+      "sha256": "691b78bbe1f8306c189f223d1778a8724f53226494b9ada37ae702792130c3d2",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 48549,
+          "sha256": "554ecb64774f846f57bc2a79dbdba1acd7f4eb0a5e10d38a65e7690a5c597cb8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 44428,
+          "sha256": "e898d7623ba1b28f9e959cf400c89e037f6b1d2a5bb005cb19f56ec9e278a5a4",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 65676,
+          "sha256": "513d8d3234d8231048fceb8c82cbfb316fd724bc0214fc5f1662b37a9e8e180a",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 65198,
+          "sha256": "7e0e8cbe876778499a65a65cf0c54457e03be26d0eb55f2038e9005e670c407a",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "RuntimeError: null function or function signature mismatch"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 65198,
+          "sha256": "7e0e8cbe876778499a65a65cf0c54457e03be26d0eb55f2038e9005e670c407a",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "probe_exit": 1,
+          "runtime_error": "RuntimeError: null function or function signature mismatch"
+        }
+      }
+    },
+    "wasi-cli-command": {
+      "group": "command",
+      "bytes": 423520,
+      "sha256": "aa0b89bce85303fe7fdb6a9866309a61705b02b04e897cad61cc1741c02459a1",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 312032,
+          "sha256": "12112e2d0df4c1015fd9dcf0fdee007cfb979712dade683bbe8fb696883f78ad",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "help": {
+              "exit_code": 0,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "unknown": {
+              "exit_code": 1,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "absent": {
+              "exit_code": 1,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 274838,
+          "sha256": "b75a566baf7577e0e96903349b43f8c133e6b556ba153d2e36ac17fbca3fc906",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "help": {
+              "exit_code": 0,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "unknown": {
+              "exit_code": 1,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "absent": {
+              "exit_code": 1,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 3: invalid format: dce remap missing function index: 4"
+          }
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 3: invalid format: dce remap missing function index: 4"
+          }
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 1,
+            "error": "build failed: core module optimize failed at index 3: invalid format: dce remap missing function index: 4"
+          }
+        }
+      }
+    },
+    "wasi-context": {
+      "group": "command",
+      "bytes": 18811,
+      "sha256": "c50f292f2956d8ca98a996d58b522bb99a67a4ef30035763c9023ab578c30ebb",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 12746,
+          "sha256": "11584682f2ed84978a06aede62550d2d7b9c8c34da1afb8ff2c2fe09cf37e670",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "ascii": {
+              "exit_code": 0,
+              "stdout_bytes": 21,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cc5e11d1520bf13b12440280f4c6a3b3f422a231fad8b68e6fdfab04535eb00b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "utf8": {
+              "exit_code": 0,
+              "stdout_bytes": 12,
+              "stderr_bytes": 0,
+              "stdout_sha256": "b33927c4dc27f8b9441c444e9eb3fda5b871241f23ae4cf63e189fef45049043",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "missing-env": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 20,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "45787e53919e9889a81573745358dbcecd81ecc062162522c53c8eef4129f761"
+            },
+            "bad-flag": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 21,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "2c1795f196f6884ef5119f28e5e040e9ef37ba164d1a048e4fcc24cda7d2601c"
+            }
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 12338,
+          "sha256": "2e878a3b31be99ee2b15086e2a843a9406a53dea4b9208757af61241df99a9d3",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "ascii": {
+              "exit_code": 0,
+              "stdout_bytes": 21,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cc5e11d1520bf13b12440280f4c6a3b3f422a231fad8b68e6fdfab04535eb00b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "utf8": {
+              "exit_code": 0,
+              "stdout_bytes": 12,
+              "stderr_bytes": 0,
+              "stdout_sha256": "b33927c4dc27f8b9441c444e9eb3fda5b871241f23ae4cf63e189fef45049043",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "missing-env": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 20,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "45787e53919e9889a81573745358dbcecd81ecc062162522c53c8eef4129f761"
+            },
+            "bad-flag": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 21,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "2c1795f196f6884ef5119f28e5e040e9ef37ba164d1a048e4fcc24cda7d2601c"
+            }
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 14184,
+          "sha256": "4fdcb717ff3ce13af95f1c6de68faf6f9090290595d308238064abecad6399a4",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wasi-context/ascii: exit 1, stdout b'', failed to run main module"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 14143,
+          "sha256": "e512eba3e84b68fbd1177cbaf8b133c11c872adbb7bd21a1b024ad0bae5df9c6",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wasi-context/ascii: exit 3, stdout b'', failed to run main module"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 14143,
+          "sha256": "e512eba3e84b68fbd1177cbaf8b133c11c872adbb7bd21a1b024ad0bae5df9c6",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wasi-context/ascii: exit 3, stdout b'', failed to run main module"
+        }
+      }
+    },
+    "wasi-filter": {
+      "group": "command",
+      "bytes": 18499,
+      "sha256": "57176996a7e461f5e0d0ddeae77af7778d953275693e3cbb302128a4b632f869",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 12247,
+          "sha256": "b59b7d5334cee3883bbc4dad4bf0b550d2f2c94fe59d41195b6ced4c5ad85729",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "text": {
+              "exit_code": 0,
+              "stdout_bytes": 3,
+              "stderr_bytes": 0,
+              "stdout_sha256": "aa5c9422d8dbf52d57e323192f5420340b83a3b5cb6ae575ab2d5710a2c0c630",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "binary": {
+              "exit_code": 0,
+              "stdout_bytes": 2400,
+              "stderr_bytes": 0,
+              "stdout_sha256": "9602e73fbb46eb6474e7c80172e503cc88369dce9e4f1a33bc83cb8c91d09afc",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "eof": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 12,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "1bf5077f8d2e6d2f6ef416260e465bd28939a7158c33596346560f5e71491555"
+            }
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 12204,
+          "sha256": "bde23cd6066f7a8159f227b818ab278754c76fe84fa9adaaac6e5d26bf837efb",
+          "validation": {
+            "exit": 0
+          },
+          "cases": {
+            "text": {
+              "exit_code": 0,
+              "stdout_bytes": 3,
+              "stderr_bytes": 0,
+              "stdout_sha256": "aa5c9422d8dbf52d57e323192f5420340b83a3b5cb6ae575ab2d5710a2c0c630",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "binary": {
+              "exit_code": 0,
+              "stdout_bytes": 2400,
+              "stderr_bytes": 0,
+              "stdout_sha256": "9602e73fbb46eb6474e7c80172e503cc88369dce9e4f1a33bc83cb8c91d09afc",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "eof": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 12,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "1bf5077f8d2e6d2f6ef416260e465bd28939a7158c33596346560f5e71491555"
+            }
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 13597,
+          "sha256": "d3ad14b23f5a6c25d3293a860fb45d5db614081a39c422893181998a8ad0a263",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wasi-filter/text: exit 1, stdout b'', failed to run main module"
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 13558,
+          "sha256": "60771770cce4a453a96ccc4e4adcd508273850857e5c1741396136c78d60e009",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wasi-filter/text: exit 3, stdout b'', failed to run main module"
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 13558,
+          "sha256": "60771770cce4a453a96ccc4e4adcd508273850857e5c1741396136c78d60e009",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": false,
+          "runtime_error": "wasi-filter/text: exit 3, stdout b'', failed to run main module"
+        }
+      }
+    },
+    "minimal": {
+      "group": "control",
+      "bytes": 196,
+      "sha256": "718a6488b891b895570a8c0aa9294bd7ae8c69eb6c21e253cf38730bad10954b",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 147,
+          "sha256": "7a580fbe98f530ec6d934faf629afd7142e4b2498f20ef499825a0b1c2d965db",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 147,
+          "sha256": "7a580fbe98f530ec6d934faf629afd7142e4b2498f20ef499825a0b1c2d965db",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 196,
+          "sha256": "718a6488b891b895570a8c0aa9294bd7ae8c69eb6c21e253cf38730bad10954b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 196,
+          "sha256": "718a6488b891b895570a8c0aa9294bd7ae8c69eb6c21e253cf38730bad10954b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 196,
+          "sha256": "718a6488b891b895570a8c0aa9294bd7ae8c69eb6c21e253cf38730bad10954b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "interfaces": {
+      "group": "control",
+      "bytes": 1005,
+      "sha256": "f0cf67ef54004aefe6da1d33e64915e82f3de7d1782c2aa3563ac40b7d6f97c8",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 770,
+          "sha256": "fa7c9581f9d1f6208ab3c6e94ab22e5d108bb5d262fea8241abe7cb6b073d075",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 770,
+          "sha256": "fa7c9581f9d1f6208ab3c6e94ab22e5d108bb5d262fea8241abe7cb6b073d075",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 1005,
+          "sha256": "f0cf67ef54004aefe6da1d33e64915e82f3de7d1782c2aa3563ac40b7d6f97c8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 980,
+          "sha256": "580721479473b14788b633be967e7ca793e4dc5693686968f02db110351564d4",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 980,
+          "sha256": "580721479473b14788b633be967e7ca793e4dc5693686968f02db110351564d4",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "nested": {
+      "group": "control",
+      "bytes": 393,
+      "sha256": "99387f6a3e30f954e1a669e6218e2610b96417d93ef25ee7b2b7210ea3426dd8",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 334,
+          "sha256": "973d8d54e91577c32617a7c041671be0ac687434eb5cf6dd2aa1449c9d91180c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 334,
+          "sha256": "973d8d54e91577c32617a7c041671be0ac687434eb5cf6dd2aa1449c9d91180c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 393,
+          "sha256": "99387f6a3e30f954e1a669e6218e2610b96417d93ef25ee7b2b7210ea3426dd8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 393,
+          "sha256": "99387f6a3e30f954e1a669e6218e2610b96417d93ef25ee7b2b7210ea3426dd8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 393,
+          "sha256": "99387f6a3e30f954e1a669e6218e2610b96417d93ef25ee7b2b7210ea3426dd8",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "qualified": {
+      "group": "control",
+      "bytes": 343,
+      "sha256": "23f82c1bb9d619d800fc7f3a354a1fe273240f1ace2e6095b2b6ee001b05f479",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 294,
+          "sha256": "c5eb49a2de027c222e5831923371b338095ab59e4e2c589c1b7ee4a1b0527771",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 294,
+          "sha256": "c5eb49a2de027c222e5831923371b338095ab59e4e2c589c1b7ee4a1b0527771",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 343,
+          "sha256": "23f82c1bb9d619d800fc7f3a354a1fe273240f1ace2e6095b2b6ee001b05f479",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 337,
+          "sha256": "8d6ecf672540481dc8a3ef4132eb3c6d495c15c1fa9070ac51cf568d2cd99ef7",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 337,
+          "sha256": "8d6ecf672540481dc8a3ef4132eb3c6d495c15c1fa9070ac51cf568d2cd99ef7",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "arithmetic": {
+      "group": "control",
+      "bytes": 133,
+      "sha256": "84fe49d387f974931cddba71d5518e7cb85cc3bd9a8403e1fd0a631f48e6d603",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 108,
+          "sha256": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 108,
+          "sha256": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 108,
+          "sha256": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 108,
+          "sha256": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 108,
+          "sha256": "9d0edd4c6701c47e8b2570fbb633dbbcf6c42021028543021ba11b2e1fc6175b",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "gc-nested": {
+      "group": "control",
+      "bytes": 204,
+      "sha256": "4523c94388cfa7bd181c3585108e08607c5f2d5e65c1aac962b27c9b5f45f10f",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 157,
+          "sha256": "e286527603fc0c889eea55949a1b4f0ee7edb09c7ba6631e10bb54020160ab0c",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 153,
+          "sha256": "a1b99cd5e4effbff5662bd7d812f39ce062aac378c2dc24fd4f142726e5e5254",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 204,
+          "sha256": "4523c94388cfa7bd181c3585108e08607c5f2d5e65c1aac962b27c9b5f45f10f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 204,
+          "sha256": "4523c94388cfa7bd181c3585108e08607c5f2d5e65c1aac962b27c9b5f45f10f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 204,
+          "sha256": "4523c94388cfa7bd181c3585108e08607c5f2d5e65c1aac962b27c9b5f45f10f",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    },
+    "abi": {
+      "group": "control",
+      "bytes": 579,
+      "sha256": "707aa410e5026424fcbe3d905dd6e7d3e92c06ff9ef7b77fb5734e53ae2c20eb",
+      "outputs": {
+        "moon-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 542,
+          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "moon-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 542,
+          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-O2": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 542,
+          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 542,
+          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        },
+        "wite-Oz-converge": {
+          "build": {
+            "exit": 0
+          },
+          "bytes": 542,
+          "sha256": "59866e8a8041ed642cc260c8cbef50c9e8b1683b595574db8035f352c962c428",
+          "validation": {
+            "exit": 0
+          },
+          "runtime": true
+        }
+      }
+    }
+  }
+}

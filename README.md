@@ -16,6 +16,12 @@
 
 项目以**全目标纯 MoonBit 核心库**（`Sam-Hui-dot/moon-wasm-opt`，支持 `wasm` / `wasm-gc` / `js` / `native`）、**命令行工具**（`cmd/main`）与**零上传浏览器工作台**（`web/` + [GitHub Pages](https://sam-hui-dot.github.io/moon-wasm-opt/)）三形态交付。能够直接解析、优化并重编码真实 MoonBit 1.0 `--release` Linear Wasm 与 WasmGC 产物。验证覆盖 V8 和 `wasm-tools` 二进制验签、官方 WebAssembly Core / GC 套件，以及真实 fixture 的优化前后运行对拍。
 
+## W25 · WASI 0.2 命令与同输入对照（开发分支）
+
+[Wasmtime 52.0.1 矩阵](docs/JUDGING.md#w25)用三个命令测试参数、环境变量、二进制标准输入、两路输出和成功／失败退出。原件与 `-O1 / -O2 / -Oz` 共 40 次执行均符合预期。拆包后用 Binaryen v133 分别优化再重打包的 30 次执行也一致。三个整包合计从 460,830 B 缩至 `-Oz` 的 299,380 B。原始 `wasi-cli` 的占位宿主另列为陷阱对照。
+
+[同输入逐件结果](docs/wite-comparison.md)覆盖 18 个核心模块与 20 个组件，列出 moon-wasm-opt、固定提交的 mizchi/wite 和核心模块上的 Binaryen 数据。[JSON](docs/wite-results.json)保留构建、校验和运行结果。W25 未改动优化器或已发布的 0.13.0，沿用 [W24 计时](docs/verification-receipt.json)。
+
 ## W24 · 完整组件执行与生态定位
 
 W24 已纳入 [0.13.0 发布](docs/release-verification.json)。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。独立验证脚本使用 Node 24 和锁定的 jco 1.44.0，不进入库或 CLI 的依赖图。

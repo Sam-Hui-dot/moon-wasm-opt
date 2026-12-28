@@ -107,10 +107,7 @@ def assemble(tool, work, name, wat, inputs):
     return result
 
 
-def cli_shell(tool, cli):
-    # Preview1 alone cannot supply MoonBit's async and externref host ABI.
-    # Link a signature shim for structural validation only. Execution tests
-    # supply the real host separately and never rely on stubbed file I/O.
+def shim_exports(tool, cli, implemented=()):
     text = run([tool, "print", cli]).stdout
     types = dict(re.findall(r"^  \(type \(;(\d+);\) \(func(.*)\)\)$", text, re.M))
     imports = re.findall(r'^  \(import "([^"]+)" "([^"]+)" \(func .*?\(type (\d+)\)', text, re.M)
@@ -120,12 +117,20 @@ def cli_shell(tool, cli):
              "externref": "ref.null extern"}
     exports = []
     for _, field, index in imports:
+        if field in implemented:
+            continue
         signature = types[index]
         body = " ".join(value[t] for t in re.findall(r"\(result (\w+)\)", signature))
         exports.append(f'(func (export "{field}"){signature} {body})')
     args = " ".join(f'(with "{name}" (instance $host))' for name in sorted({i[0] for i in imports}))
+    return " ".join(exports), args
+
+
+def cli_shell(tool, cli):
+    # Structural shim only. The W25 command supplies real arguments and I/O.
+    exports, args = shim_exports(tool, cli)
     return f"""(component $cli
-      (core module $shim {' '.join(exports)})
+      (core module $shim {exports})
       (core module $command)
       (core instance $host (instantiate $shim))
       (core instance $app (instantiate $command {args}))

@@ -21,4 +21,6 @@ The component checks install [`@bytecodealliance/jco@1.44.0`](https://www.npmjs.
 
 The [verification helper](demo/component_runtime.py) downloads four [Bytecode Alliance jco runtime components](https://github.com/bytecodealliance/jco/tree/c9ce440d506442098c0b360d6fec70091e934771/packages/jco-transpile/test/fixtures/components/runtime) (`adder`, `strings`, `lists`, and `resources`) into the Git-ignored `demo/out/upstream/` directory. It checks each component and the [upstream license](https://github.com/bytecodealliance/jco/blob/c9ce440d506442098c0b360d6fec70091e934771/packages/jco-transpile/LICENSE) (Apache-2.0 WITH LLVM-exception) against pinned SHA-256 digests before use.
 
+W25 uses [Wasmtime v52.0.1](https://github.com/bytecodealliance/wasmtime/releases/tag/v52.0.1) and its command adapter (Apache-2.0 WITH LLVM-exception). The local comparison builds [mizchi/wite at 558b6c5](https://github.com/mizchi/wite/tree/558b6c5b3f3dbd4e6500b758d0c04566f8ac6353) (Apache-2.0) outside the repository. Only the WAT guest and host sources, scripts and measurements are supplied here.
+
 These temporary verification dependencies and binaries are distributed with neither this repository nor the Mooncakes package.

@@ -170,8 +170,9 @@ assert.notEqual(before,after);
 const queries = [e.query(384,240),e.query(700,20),e.query(0,0)];
 assert.deepEqual([reset,spawned,...queries], [0,1,1,0,0]);
 const notices = WebAssembly.Module.customSections(mod, "license");
-assert.equal(notices.length, 1);
-const license = require("node:crypto").createHash("sha256").update(Buffer.from(notices[0])).digest("hex");
+if (process.argv[2] !== "--report-notice") assert.equal(notices.length, 1);
+const license = notices.length === 1 ?
+  require("node:crypto").createHash("sha256").update(Buffer.from(notices[0])).digest("hex") : null;
 report(mod, {license,reset,spawned,before,after,queries});
 """
 
@@ -306,9 +307,13 @@ def breakdown(cli, path):
             "core_bytes": total - custom, "functions": info["defined_func_count"]}
 
 
+def probe_for(source):
+    return {"playground.wasm": LEAN, "engine.wasm": A3DFM, "web.wasm": CALC,
+            "browser.wasm": FLAC, "recalc.wasm": RECALC, "moonjls.wasm": MOONJLS}.get(source.name, CEL)
+
+
 def compare(cli, baseline, binaryen, flags, source, tmp, repeat):
-    probe = {"playground.wasm": LEAN, "engine.wasm": A3DFM, "web.wasm": CALC,
-             "browser.wasm": FLAC, "recalc.wasm": RECALC, "moonjls.wasm": MOONJLS}.get(source.name, CEL)
+    probe = probe_for(source)
     before = verify(cli, source, probe)
     original = breakdown(cli, source)
     keep = ["--keep-custom"] if source.name == "engine.wasm" else []

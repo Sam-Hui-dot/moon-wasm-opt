@@ -45,6 +45,26 @@ class ReceiptTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "local evidence"):
                     r.main()
 
+    def test_wasmtime_receipt_is_complete(self):
+        w = r.wasi
+        report = {"wasmtime": "wasmtime " + w.VERSION, "adapter_sha256": w.ADAPTER, "results": {}}
+        for name in [*w.CASES, w.LEGACY]:
+            values = ({"trap": "unreachable", "exit_code": w.TRAP_EXIT} if name == w.LEGACY else
+                      {c.name: w.expected(name, c) for c in w.CASES[name]})
+            report["results"][name] = {
+                mode: {"bytes": 100, "sha256": "a" * 64, "observed": values,
+                       "validated": ["component validate", "validate", "wasm-tools"]}
+                for mode in w.VARIANTS}
+        r.wasmtime_matrix(report)
+        for key, bad in (("bytes", 101), ("sha256", "bad"), ("observed", {}),
+                         ("validated", ["wasm-tools"])):
+            row = report["results"][w.COMMAND]["moon-Oz"]
+            with self.subTest(key=key), patch.dict(row, {key: bad}), self.assertRaises(ValueError):
+                r.wasmtime_matrix(report)
+        del report["results"][w.LEGACY]["split-O1"]
+        with self.assertRaises(ValueError):
+            r.wasmtime_matrix(report)
+
     def test_moon_versions_exclude_paths(self):
         moon = "moon 0.1.20261218 (6ec65ea 2026-12-18)"
         moonc = "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)"

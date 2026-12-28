@@ -65,14 +65,15 @@ def install():
     return {"node": version, "jco": JCO, "jco_lock_sha256": digest(directory / "package-lock.json")}
 
 
-def execute(work, batches):
+def execute(work, batches, *, capture_errors=False):
     """Batch transpilation only. Instantiate a fresh component for each file."""
     manifest = work / "runtime.json"
     manifest.write_text(json.dumps({k: {v: str(p.resolve()) for v, p in group.items()}
                                     for k, group in batches.items()}), encoding="utf-8")
     runner = Path(__file__).with_suffix(".mjs")
     result = subprocess.run(["node", runner, manifest.resolve()], timeout=240, check=True,
-                            stdout=subprocess.PIPE, encoding="utf-8")
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture_errors else None,
+                            encoding="utf-8", errors="replace")
     data = json.loads(result.stdout)
     if data.keys() != batches.keys():
         raise ValueError("missing runtime fixture")

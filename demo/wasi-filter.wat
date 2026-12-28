@@ -1,0 +1,32 @@
+;; Fold ASCII lowercase to uppercase. Reject empty input.
+(module
+  (import "wasi_snapshot_preview1" "fd_read" (func $read (param i32 i32 i32 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "fd_write" (func $write (param i32 i32 i32 i32) (result i32)))
+  (import "wasi_snapshot_preview1" "proc_exit" (func $exit (param i32)))
+  (memory (export "memory") 2)
+  (data (i32.const 32) "empty input\0a")
+  (func (export "_start") (local $seen i32) (local $p i32) (local $c i32)
+    (loop $next
+      (i32.store (i32.const 0) (i32.const 128))
+      (i32.store (i32.const 4) (i32.const 1024))
+      (if (call $read (i32.const 0) (i32.const 0) (i32.const 1) (i32.const 8))
+        (then unreachable))
+      (if (i32.eqz (i32.load (i32.const 8))) (then
+        (if (local.get $seen) (then return))
+        (i32.store (i32.const 0) (i32.const 32))
+        (i32.store (i32.const 4) (i32.const 12))
+        (drop (call $write (i32.const 2) (i32.const 0) (i32.const 1) (i32.const 12)))
+        (call $exit (i32.const 1)) unreachable))
+      (local.set $seen (i32.const 1))
+      (local.set $p (i32.const 0))
+      (loop $fold
+        (local.set $c (i32.load8_u offset=128 (local.get $p)))
+        (if (i32.lt_u (i32.sub (local.get $c) (i32.const 97)) (i32.const 26))
+          (then (i32.store8 offset=128 (local.get $p) (i32.sub (local.get $c) (i32.const 32)))))
+        (br_if $fold (i32.lt_u (local.tee $p (i32.add (local.get $p) (i32.const 1)))
+                               (i32.load (i32.const 8)))))
+      (i32.store (i32.const 4) (i32.load (i32.const 8)))
+      (if (call $write (i32.const 1) (i32.const 0) (i32.const 1) (i32.const 12))
+        (then unreachable))
+      (if (i32.ne (i32.load (i32.const 12)) (i32.load (i32.const 8))) (then unreachable))
+      (br $next))))

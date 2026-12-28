@@ -39,6 +39,13 @@ jobs:
           tar -xzf /tmp/wasm-tools.tar.gz -C /tmp
           sudo mv "/tmp/wasm-tools-${WT_VER}-x86_64-linux/wasm-tools" /usr/local/bin/wasm-tools
           wasm-tools --version
+      - name: Install Wasmtime 52.0.1
+        run: |
+          archive=wasmtime-v52.0.1-x86_64-linux
+          curl -fsSL --retry 3 "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/$archive.tar.xz" -o /tmp/wasmtime.tar.xz
+          echo "d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b  /tmp/wasmtime.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/wasmtime.tar.xz -C /tmp
+          echo "/tmp/$archive" >> "$GITHUB_PATH"
       - name: Format, multi-target check, unit tests, fuzzing, and native build
         run: |
           moon version --all
@@ -150,6 +157,8 @@ jobs:
           persist-credentials: false
       - name: Run Component Model oracle and pinned jco execution matrix
         run: python3 demo/verify_component.py
+      - name: Run WASI 0.2 commands and split/repack controls
+        run: python3 demo/verify_wasi_wasmtime.py
       - name: Run interp-oracle (all spec suites, 10 seeds per profile)
         id: interp-oracle
         run: python3 demo/verify_interp.py --spec-dir .spec-oracle --cases-per-profile 10 --jobs 4
@@ -209,6 +218,7 @@ jobs:
         with:
           name: spec-validation
           path: |
+            demo/out/wasmtime-results.json
             demo/out/interp-results.json
             demo/out/validate-spec-results.json
             demo/out/wat-spec-results.json

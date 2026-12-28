@@ -175,3 +175,9 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 --- END moonbitlang/core NOTICE ---
+
+Verification only (not redistributed)
+Wasmtime 52.0.1 and WASI command adapter, Bytecode Alliance (Apache-2.0 WITH LLVM-exception)
+https://github.com/bytecodealliance/wasmtime/releases/tag/v52.0.1
+mizchi/wite, Apache-2.0
+https://github.com/mizchi/wite/tree/558b6c5b3f3dbd4e6500b758d0c04566f8ac6353

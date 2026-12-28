@@ -9,10 +9,56 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import compare_wite as compare
 import verify_corpus as corpus
+import verify_wasi_wasmtime as wasi
 
 
 class CorpusTests(unittest.TestCase):
+    def test_wasi_byte_exact_and_expected(self):
+        for name, cases in wasi.CASES.items():
+            self.assertEqual({c.code for c in cases}, {0, 1})
+        name = "wasi-filter"
+        baseline = {c.name: (c.code, c.stdout, c.stderr) for c in wasi.CASES[name]}
+        wasi.check_cases(name, baseline, baseline)
+        for case, changed in (("text", (0, b"AZ\r\n", b"")), ("eof", (0, b"", b"empty input\n")),
+                              ("eof", (1, b"", b"")), ("binary", (0, b"A", b""))):
+            with self.subTest(case=case):
+                damaged = {**baseline, case: changed}
+                for reference in (baseline, damaged):
+                    with self.assertRaises(ValueError):
+                        wasi.check_cases(name, damaged, reference)
+
+    def test_wite_commands_and_output_gates(self):
+        for mode, flag in (("moon-O2-keep-custom", "--keep-custom"),
+                           ("wite-Oz-converge", "--converge")):
+            cmd = compare.command(mode, "a", "b", True, "cli", "wite", [])
+            self.assertIn(flag, cmd)
+            self.assertIn("a", cmd)
+            self.assertEqual(cmd[-2:], ["--out", "b"])
+        self.assertFalse(compare.passed({"build": {"exit": 1}}))
+        for field in ("build", "validation", "runtime"):
+            good = {"build": {"exit": 0}, "validation": {"exit": 0}, "runtime": True}
+            self.assertTrue(compare.passed(good))
+            good[field] = False if field == "runtime" else {"exit": 1}
+            self.assertFalse(compare.passed(good))
+
+    def test_comparison_diagnostics_omit_local_paths(self):
+        data = {"inputs": {"cli": {"outputs": {
+            "a": {"runtime_error": "file:///D:/Private/app.js ComponentError: bad index at fn"},
+            "b": {"runtime_error": r"exit 3 failed to run main module `D:\\Private\\app.wasm`"},
+        }}}}
+        public = json.dumps(compare.public_report(data))
+        self.assertNotIn("Private", public)
+        self.assertIn("bad index", public)
+        self.assertIn("exit 3", public)
+
+    def test_adapter_rejects_corrupt_cache(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(wasi, "OUT", Path(tmp)):
+            Path(tmp, "wasi_snapshot_preview1.command.wasm").write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "adapter hash"):
+                wasi.adapter()
+
     def test_reuse_rejects_incomplete_or_substituted_inputs_before_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

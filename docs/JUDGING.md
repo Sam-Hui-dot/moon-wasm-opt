@@ -2,6 +2,48 @@
 
 **0.13.0** 已在 Mooncakes 正式发布（涵盖 W21–W24 与 `moon 0.1.20261218` 兼容）。可先在 [Playground](https://sam-hui-dot.github.io/moon-wasm-opt/) 选择内置示例，查看优化前后的双重验证结果和各段字节数。
 
+## W25
+
+### 原生 WASI 0.2 命令
+
+[验证脚本](../demo/verify_wasi_wasmtime.py)在独立的 Wasmtime 52.0.1 进程内执行完整组件。Windows x64、wasm-tools 1.227.1 下的完整文件字节数如下。前三列优化结果分别由一次 `opt-component` 生成。后三列使用[同一拆装器](../demo/benchmark_component.py)逐个调用 Binaryen v133，重写包含它们的段长度。
+
+| 输入 | 原件 | 整包 O1 | 整包 O2 | 整包 Oz | 拆装 O1 | 拆装 O2 | 拆装 Oz |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [wasi-cli-command](../demo/wasi-cli.wat) | 423520 | 338864 | 312032 | 274838 | 343364 | 319125 | 291335 |
+| [wasi-context](../demo/wasi-context.wat) | 18811 | 18573 | 12746 | 12338 | 12970 | 12826 | 12719 |
+| [wasi-filter](../demo/wasi-filter.wat) | 18499 | 18418 | 12247 | 12204 | 12459 | 12315 | 12232 |
+| 三个命令合计 | 460830 | 375855 | 337025 | 299380 | 368793 | 344266 | 316286 |
+| 历史 wasi-cli（陷阱对照） | 421942 | 337289 | 310608 | 273414 | 341899 | 317660 | 289879 |
+
+每个版本都运行 `component validate`、每个内嵌核心的 `validate` 和 `wasm-tools validate --features all`，再检查 WIT 与原件相同。28 个文件全部通过。三个命令的每个用例预先指定期望值，再把实际 stdout、stderr 原始字节和退出码与原件逐一比对。共 40 次原件及整包执行、30 次拆装执行，全部匹配。每个用例的输出长度、SHA-256 和退出码见[回执](verification-receipt.json)中的 `wasi_wasmtime`。
+
+| 命令 | 成功路径 | 失败路径 |
+| --- | --- | --- |
+| wasi-cli-command | 原样嵌入仓库的 MoonBit CLI 核心，用 WASI 参数、内存分配器、输出流和间接调用表连接宿主。`--help` 输出 479 B，退出 0。 | 未知命令和无参数均输出同一帮助文本，退出 1。WASI 0.2 的 `exit(result)` 把原始错误码 2 映射为失败。 |
+| wasi-context | 宿主 `--env MODE=…` 及客户程序 `--arg VALUE`，覆盖空格和 UTF-8。stdout 逐行回显环境项和值，退出 0。 | 缺环境项或标志错误分别向 stderr 输出 `missing environment` 或 `expected --arg VALUE` 加换行，退出 1。 |
+| wasi-filter | 逐块将 ASCII 小写转为大写。测试普通文本及含 NUL、0xff、CRLF 的 2400 B 输入，退出 0。 | 空输入向 stderr 写 `empty input` 加换行，退出 1。 |
+
+后两件通过 `wasm-tools component new --adapt` 和[官方命令适配器](https://github.com/bytecodealliance/wasmtime/releases/tag/v52.0.1)生成，包含适配器、跳板、内存、canonical lift/lower。脚本下载后和复用时均核对 SHA-256。首件直接导出 `wasi:cli/run@0.2.0`，只实现串行 ASCII 参数读取、单缓冲区 stdout 和退出所需的宿主路径。未覆盖异步任务、文件访问、网络、并发和任意 Unicode CLI 参数。另两件使用 `wasi:cli/run@0.2.12`。Wasmtime 命令未授予目录访问权限。
+
+历史 `wasi-cli` 仅导出普通 `run`。对原件和六个输出调用 `wasmtime run --invoke 'run()'`，Windows 7 次都返回 3、stdout 为空且报告 `unreachable`。按 [Wasmtime 的平台映射](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/src/commands/run.rs#L504-L515)，本机 WSL Ubuntu 下另用 Linux 版实测 7 次退出码均为 134。诊断中的函数号、偏移和文件名会变化，故只断言陷阱类别，不计入 70 次逐字节核验。真实 CLI 文件工作流仍由 W24 的 moonrun 与 Node 宿主覆盖。
+
+### W25 复现与回执
+
+在 PATH 放入固定版本 Wasmtime、Binaryen v133、wasm-tools 1.227.1，使用下节的 MoonBit 与 Node 环境。执行下列命令。第三步另需[同输入语料](wite-comparison.md#复现)，CI 只增加 Wasmtime 矩阵。Windows 另用 CI 同版 wasm-tools 1.264.0 通过了同样的命令检查。对这组产物逐件核对哈希后，用 WSL Ubuntu 的 Linux x86_64 Wasmtime 52.0.1 重放，70 次命令的两路输出和退出码均一致。组装工具不同会改变适配器和封装字节数。
+
+```powershell
+moon build --target native --release --deny-warn cmd/main
+python demo/verify_wasi_wasmtime.py
+python demo/compare_wite.py
+python -m unittest discover -s demo
+python demo/generate_verification_receipt.py --check
+```
+
+[同输入完整对照](wite-comparison.md)及[机器数据](wite-results.json)把构建、静态校验和运行分别记录。W25 没有修改优化器。重新构建的原生 CLI 哈希见 `tools.cli_sha256`，本轮组件、Wasmtime 及同输入报告都必须匹配它。旧的计时、规范与回归数据在 `timing_and_spec` 绑定到 W24 原始源码和可执行文件。当复用 W24 数据时，生成器核对冻结提交的源码范围和原始报告摘要，再逐件匹配 W25 两档输出与旧协议下的哈希。保留许可段的附加测量用于对齐旧协议。未重新计时。
+
+`--check` 是本地证据重放，需要原始报告和对应可执行文件。独立复跑可直接看 `demo/out/wasmtime-results.json`、`demo/out/wite-results.json` 和同名 Markdown。下节保留 W24 数据采集流程，最后的回执步骤在 W25 还需要本节新增报告。不同机器和重新链接产生的 SHA-256 可能不同。
+
 ## W24
 
 [机器回执](verification-receipt.json)记录源码提交、工具版本、原始报告摘要、三档对照和实际观测。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。组件验证单独安装 jco 1.44.0，`npm ci --ignore-scripts` 按 [lockfile](../demo/jco/package-lock.json) 校验包完整性，工具、下载和临时转译文件都在被忽略的 `demo/out/`。

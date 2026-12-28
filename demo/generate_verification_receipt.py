@@ -1,4 +1,4 @@
-"""Reduce local W24 evidence, or replay the reduction against the committed receipt."""
+"""Reduce W24 and W25 evidence, or replay the reduction against the committed receipt."""
 
 import argparse
 from collections import Counter
@@ -8,6 +8,8 @@ import math
 import re
 import statistics
 
+import compare_wite as compare
+import verify_wasi_wasmtime as wasi
 from benchmark_component import summarize
 from component_fixtures import PRESETS
 from component_runtime import JCO, LICENSE, PINS, REV, digest
@@ -414,6 +416,104 @@ def moon_versions(lines):
     return versions
 
 
+def wasmtime_matrix(report):
+    require(report["wasmtime"].split()[:2] == ["wasmtime", wasi.VERSION] and
+            report["adapter_sha256"] == wasi.ADAPTER, "wrong Wasmtime or adapter")
+    rows = report["results"]
+    dimensions(rows, {*wasi.CASES, wasi.LEGACY})
+    summary = {}
+    for name, variants in rows.items():
+        dimensions(variants, wasi.VARIANTS)
+        expected = ({"trap": "unreachable", "exit_code": wasi.TRAP_EXIT} if name == wasi.LEGACY else
+                    {c.name: wasi.expected(name, c) for c in wasi.CASES[name]})
+        summary[name] = {"observed": expected, "variants": {}}
+        for key, row in variants.items():
+            dimensions(row["validated"], ("component validate", "validate", "wasm-tools"))
+            require(canonical(row["observed"]) == canonical(expected), f"{name}/{key} execution")
+            if key.startswith("moon"):
+                require(row["bytes"] <= variants["baseline"]["bytes"], "command grew")
+            summary[name]["variants"][key] = {"bytes": size(row["bytes"]),
+                                              "sha256": checked_hash(row["sha256"])}
+    return summary
+
+
+def comparison(report, reports, commands):
+    inputs = report["inputs"]
+    groups = {"fixed": FIXED, "external": EXTERNAL, "historical": SIX, "upstream": PINS,
+              "command": wasi.CASES, "control": PROBES}
+    dimensions(inputs, {n for names in groups.values() for n in names})
+    ext = {(r["input"], r["preset"]): r for r in reports["external"]["rows"]}
+    totals = {}
+    for group, names in groups.items():
+        modes = compare.MODES + (compare.BINARYEN if group in ("fixed", "external") else ())
+        totals[group] = {}
+        for name in names:
+            item = inputs[name]
+            require(item["group"] == group, "unexpected input group")
+            size(item["bytes"])
+            rows = item["outputs"]
+            keep = name in reports["external"]["keep_custom"]
+            dimensions(rows, modes + (("moon-O2-keep-custom", "moon-Oz-keep-custom") if keep else ()))
+            for mode, row in rows.items():
+                if "bytes" in row:
+                    size(row["bytes"])
+                    checked_hash(row["sha256"])
+                    require(type(row["runtime"]) is bool and
+                            (row["validation"]["exit"] == 0 or row["validation"]["error"]) and
+                            (row["runtime"] or row["runtime_error"]), "unchecked output")
+                else:
+                    require(row["build"]["error"] and "runtime" not in row, "missing build outcome")
+                if mode.startswith("moon-"):
+                    require(compare.passed(row), f"{name}/{mode} failed")
+            for p in ("-O2", "-Oz"):
+                moon = rows["moon" + p + ("-keep-custom" if keep else "")]
+                if group == "fixed":
+                    original = FIXED[name]
+                    expected = reports[p[1:]]["results"][name]["current"]["sha256"]
+                elif group == "external":
+                    original = EXTERNAL[name]
+                    expected = ext[name, p]["sha256"]["moon"]
+                    if keep:
+                        require(moon["notice_preserved"] is True, "license changed")
+                elif group == "command":
+                    variants = commands[name]["variants"]
+                    original = variants["baseline"]["sha256"]
+                    expected = variants["moon" + p]["sha256"]
+                    require(moon["cases"] == commands[name]["observed"], "command replay mismatch")
+                elif group == "control":
+                    hashes = reports["component"]["runtime"][name]["hashes"]
+                    original, expected = hashes["original"], hashes[p]
+                else:
+                    hashes = reports["benchmark"]["runtime"][name]["hashes"]
+                    original, expected = hashes["original"], hashes["moon" + p]
+                require(item["sha256"] == original and moon["sha256"] == expected,
+                        f"{name}/{p} input or output drift")
+        for mode in modes:
+            cells = [inputs[n]["outputs"][mode] for n in names]
+            ok = [cell for cell in cells if compare.passed(cell)]
+            totals[group][mode] = {
+                "attempts": len(cells), "emitted": sum("bytes" in c for c in cells),
+                "valid": sum(c.get("validation", {}).get("exit") == 0 for c in cells),
+                "matched": len(ok), "matched_bytes": sum(c["bytes"] for c in ok)}
+    return totals
+
+
+def verify_archive(source, evidence, cli):
+    # An unchanged optimizer can be relinked to a different PE. Keep the old
+    # executable identity tied to the frozen timing and spec reports.
+    frozen = "a094fe91a04829ad45190bcaef4fd2809f990b0c"
+    original = json.loads(run(["git", "show", frozen + ":docs/verification-receipt.json"]).stdout)
+    old = original["payload"]
+    require(checksum(old) == original["payload_sha256"] and cli == old["tools"]["cli_sha256"],
+            "unrecognized historical CLI")
+    require(not run(["git", "diff", "--name-only", frozen, source, "--", "*.mbt", "*.pkg",
+                     "moon.mod", "cmd"]).stdout.strip(), "optimizer changed, refresh measurements")
+    for path, sha in old["evidence_sha256"].items():
+        if path != "component-results.json":
+            require(evidence[path] == sha, f"historical report changed: {path}")
+    return old["source_commit"]
+
+
 def generate(source):
     paths = {k: OUT / "w24" / (k + ".json") for k in ("fixed", "external", "O1", "O2", "Oz", "hot")}
     paths.update({k: OUT / (k + "-results.json")
@@ -427,8 +527,9 @@ def generate(source):
     paths["spec"] = OUT / "spec-summary.md"
     hot, bench, oracle = (reports[k] for k in ("hot", "benchmark", "component"))
     release = ROOT / "_build/native/release/build/cmd/main"
-    cli = digest(next(p for p in (release / "main.exe", release / "main") if p.is_file()))
-    require(cli == hot["cli_sha256"] == bench["cli_sha256"] == oracle["cli_sha256"] and
+    current = digest(next(p for p in (release / "main.exe", release / "main") if p.is_file()))
+    cli = hot["cli_sha256"]
+    require(cli == bench["cli_sha256"] and current == oracle["cli_sha256"] and
             hot["baseline_sha256"] == reports["external"]["baseline_sha256"], "CLI hash mismatch")
     binaryen = run(["wasm-opt", "--version"]).stdout.strip()
     require(re.match(r"wasm-opt version 133\b", binaryen) and bench["binaryen"] == hot["binaryen"] == binaryen,
@@ -485,11 +586,36 @@ def generate(source):
     balanced["pooled_six_12_samples"] = pooled_six(first, bench, historical)
     balanced["repeats"] = 6
     balanced["initial_3_repeats"] = {k: initial[k] for k in ("totals", "upstream_totals")}
+    paths.update(wasmtime=OUT / "wasmtime-results.json", comparison=compare.REPORT)
+    evidence = {p.relative_to(OUT).as_posix(): digest(p) for p in paths.values()}
+    archive = verify_archive(source, evidence, cli) if cli != current else source
+    native, measured = read(paths["wasmtime"]), read(paths["comparison"])
+    tools = measured["tools"]
+    for k, value in {"cli_sha256": current, "wasm_tools": wt, "binaryen": binaryen,
+                     "flags": bench["flags"], "wasmtime": native["wasmtime"],
+                     "adapter_sha256": wasi.ADAPTER}.items():
+        require(native[k] == tools[k] == value, f"inconsistent W25 {k}")
+    require(tools["wite_commit"] == compare.REV and moon_versions(tools["moon"]) == versions
+            and all(tools[k] == v for k, v in environment.items()), "comparison tools")
+    commands = wasmtime_matrix(native)
+    legacy = commands[wasi.LEGACY]["variants"]
+    for key, sha in bench["runtime"][wasi.LEGACY]["hashes"].items():
+        require(legacy["baseline" if key == "original" else key]["sha256"] == sha,
+                "historical shim drift")
+    require(canonical(compare.public_report(measured)) == canonical(read(ROOT / "docs/wite-results.json")),
+            "published comparison differs")
+    require(compare.markdown(measured["inputs"]) in
+            (ROOT / "docs/wite-comparison.md").read_text(encoding="utf-8"), "stale comparison table")
     return {
-        "schema": 1, "source_commit": source,
+        "schema": 2, "source_commit": source,
+        "timing_and_spec": {"source_commit": archive, "cli_sha256": cli},
+        "wasi_wasmtime": {"version": native["wasmtime"], "adapter_sha256": wasi.ADAPTER,
+                          "results": commands},
+        "wite": {"commit": compare.REV, "js_sha256": checked_hash(tools["wite_js_sha256"]),
+                 "groups": comparison(measured, reports, commands)},
         "tools": {**versions, **environment, "wasm_tools": wt, "spec_wasm_tools": spec_tool,
                   "binaryen": binaryen, "binaryen_flags": bench["flags"], "v8": hot["v8"],
-                  "cpu": hot["cpu"], "cli_sha256": cli,
+                  "cpu": hot["cpu"], "cli_sha256": current,
                   "w22_cli_sha256": hot["baseline_sha256"]},
         "core": sizes, "hot": hot_summary(hot, pins),
         "fixed_runtime": {tool: sum(r["runtime_equivalent"] for r in reports["fixed"]["results"]
@@ -497,7 +623,7 @@ def generate(source):
         "components": balanced,
         "tests": gates(paths["gates"].read_text(encoding="utf-8")),
         "regression": regression(reports, spec_text),
-        "evidence_sha256": {p.relative_to(OUT).as_posix(): digest(p) for p in paths.values()},
+        "evidence_sha256": evidence,
     }
 
 

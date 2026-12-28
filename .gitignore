@@ -1,6 +1,7 @@
 /_build/
 /.mooncakes/
 /demo/out/
+/demo/.cache/
 /demo/kernel_fixture/_build/
 /demo/kernel_fixture/.mooncakes/
 /docs/moon-wasm-opt.js

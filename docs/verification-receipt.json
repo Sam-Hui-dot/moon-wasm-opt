@@ -1,7 +1,481 @@
 {
   "payload": {
-    "schema": 1,
-    "source_commit": "bc0b0006044b48748f3aa9e4e2ca4d95bf1f49d6",
+    "schema": 2,
+    "source_commit": "91e2c381611f3d626d842b1a6a88c90189de7391",
+    "timing_and_spec": {
+      "source_commit": "bc0b0006044b48748f3aa9e4e2ca4d95bf1f49d6",
+      "cli_sha256": "c3c87eae3508102521f8872e5a772d037de6f1c294a0c46f7a0b3a543319ef31"
+    },
+    "wasi_wasmtime": {
+      "version": "wasmtime 52.0.1 (f2806c6e8 2026-12-22)",
+      "adapter_sha256": "e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6",
+      "results": {
+        "wasi-cli-command": {
+          "observed": {
+            "help": {
+              "exit_code": 0,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "unknown": {
+              "exit_code": 1,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "absent": {
+              "exit_code": 1,
+              "stdout_bytes": 479,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cfff44bf2e82976748b7125e0342f732ae6a5a9baaad05570abcd529dab4b08b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "variants": {
+            "baseline": {
+              "bytes": 423520,
+              "sha256": "aa0b89bce85303fe7fdb6a9866309a61705b02b04e897cad61cc1741c02459a1"
+            },
+            "moon-O1": {
+              "bytes": 338864,
+              "sha256": "05f30a0219b77d11ef56d7800a185a1db6c80d701296203e5a28325af1ab624a"
+            },
+            "moon-O2": {
+              "bytes": 312032,
+              "sha256": "12112e2d0df4c1015fd9dcf0fdee007cfb979712dade683bbe8fb696883f78ad"
+            },
+            "moon-Oz": {
+              "bytes": 274838,
+              "sha256": "b75a566baf7577e0e96903349b43f8c133e6b556ba153d2e36ac17fbca3fc906"
+            },
+            "split-O1": {
+              "bytes": 343364,
+              "sha256": "d8f19c0e5ecc4a3ebe7759cde2b74b11ea1c3774abe1a315fd16874db7d7755f"
+            },
+            "split-O2": {
+              "bytes": 319125,
+              "sha256": "d66ab7789b3fc377e46da0de3612598cb22ec173fba24ca37974b89318303006"
+            },
+            "split-Oz": {
+              "bytes": 291335,
+              "sha256": "19efcb9e32a3d8529715001fac6f8f7991ad9314c21d15782d708bde41f9140f"
+            }
+          }
+        },
+        "wasi-context": {
+          "observed": {
+            "ascii": {
+              "exit_code": 0,
+              "stdout_bytes": 21,
+              "stderr_bytes": 0,
+              "stdout_sha256": "cc5e11d1520bf13b12440280f4c6a3b3f422a231fad8b68e6fdfab04535eb00b",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "utf8": {
+              "exit_code": 0,
+              "stdout_bytes": 12,
+              "stderr_bytes": 0,
+              "stdout_sha256": "b33927c4dc27f8b9441c444e9eb3fda5b871241f23ae4cf63e189fef45049043",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "missing-env": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 20,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "45787e53919e9889a81573745358dbcecd81ecc062162522c53c8eef4129f761"
+            },
+            "bad-flag": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 21,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "2c1795f196f6884ef5119f28e5e040e9ef37ba164d1a048e4fcc24cda7d2601c"
+            }
+          },
+          "variants": {
+            "baseline": {
+              "bytes": 18811,
+              "sha256": "c50f292f2956d8ca98a996d58b522bb99a67a4ef30035763c9023ab578c30ebb"
+            },
+            "moon-O1": {
+              "bytes": 18573,
+              "sha256": "4223c0397e321e1031829a71551a45d0cd3f2ee25987e66b2b800a1b624dedf4"
+            },
+            "moon-O2": {
+              "bytes": 12746,
+              "sha256": "11584682f2ed84978a06aede62550d2d7b9c8c34da1afb8ff2c2fe09cf37e670"
+            },
+            "moon-Oz": {
+              "bytes": 12338,
+              "sha256": "2e878a3b31be99ee2b15086e2a843a9406a53dea4b9208757af61241df99a9d3"
+            },
+            "split-O1": {
+              "bytes": 12970,
+              "sha256": "193b5b3499e32b5a349a72d750836286b36a62222e858ccedad28782d9ac99a4"
+            },
+            "split-O2": {
+              "bytes": 12826,
+              "sha256": "e0cf3725d4fea3e1224e92c925c1f2be89eb839f68a38b27be42203817d66af6"
+            },
+            "split-Oz": {
+              "bytes": 12719,
+              "sha256": "abb31c77cb5466c243fbbb008b62506b2992b7e14a560ffd7245044185a109df"
+            }
+          }
+        },
+        "wasi-filter": {
+          "observed": {
+            "text": {
+              "exit_code": 0,
+              "stdout_bytes": 3,
+              "stderr_bytes": 0,
+              "stdout_sha256": "aa5c9422d8dbf52d57e323192f5420340b83a3b5cb6ae575ab2d5710a2c0c630",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "binary": {
+              "exit_code": 0,
+              "stdout_bytes": 2400,
+              "stderr_bytes": 0,
+              "stdout_sha256": "9602e73fbb46eb6474e7c80172e503cc88369dce9e4f1a33bc83cb8c91d09afc",
+              "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "eof": {
+              "exit_code": 1,
+              "stdout_bytes": 0,
+              "stderr_bytes": 12,
+              "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "stderr_sha256": "1bf5077f8d2e6d2f6ef416260e465bd28939a7158c33596346560f5e71491555"
+            }
+          },
+          "variants": {
+            "baseline": {
+              "bytes": 18499,
+              "sha256": "57176996a7e461f5e0d0ddeae77af7778d953275693e3cbb302128a4b632f869"
+            },
+            "moon-O1": {
+              "bytes": 18418,
+              "sha256": "38088ba6244e160104a4d5c0298c21055a63bd0c3e8cbf0ff98e0933fcd00408"
+            },
+            "moon-O2": {
+              "bytes": 12247,
+              "sha256": "b59b7d5334cee3883bbc4dad4bf0b550d2f2c94fe59d41195b6ced4c5ad85729"
+            },
+            "moon-Oz": {
+              "bytes": 12204,
+              "sha256": "bde23cd6066f7a8159f227b818ab278754c76fe84fa9adaaac6e5d26bf837efb"
+            },
+            "split-O1": {
+              "bytes": 12459,
+              "sha256": "204246095f0e36cb7ce66e976f4a71ea38be16401486a35952f5f22eec54cba3"
+            },
+            "split-O2": {
+              "bytes": 12315,
+              "sha256": "308a115bfbc96f31729539915d9e856f20ea64ea8c73721dd7487a2cf0ce265a"
+            },
+            "split-Oz": {
+              "bytes": 12232,
+              "sha256": "fd99f7ab1f13eff2a9410d1c2d6955227ef26c56c607ca7490029c40cfee70c9"
+            }
+          }
+        },
+        "wasi-cli": {
+          "observed": {
+            "trap": "unreachable",
+            "exit_code": 3
+          },
+          "variants": {
+            "baseline": {
+              "bytes": 421942,
+              "sha256": "3aef6bbd60afe099700f6f8b9f260c7d4fff61a18ce21fd1fe243158d078bb3c"
+            },
+            "moon-O1": {
+              "bytes": 337289,
+              "sha256": "72b84adccb872b015b7265c0a55437deb4bf883ae387e762328dc64c51b79524"
+            },
+            "moon-O2": {
+              "bytes": 310608,
+              "sha256": "a07993565480ccffe365bb8a98ac3b6fb5fe777f721e6a0b010120b973508cb5"
+            },
+            "moon-Oz": {
+              "bytes": 273414,
+              "sha256": "64ed4e65220fb6c2226054972f069423925b74f5af4eeb4ec85bbf4e64cad0f1"
+            },
+            "split-O1": {
+              "bytes": 341899,
+              "sha256": "fa2849493c525067ded6a98106e96e89a3caa3ebc9c68cafa2d88a4af365dee5"
+            },
+            "split-O2": {
+              "bytes": 317660,
+              "sha256": "33268b3b098d0a3392e450fa1a68932682b10847827975536bc33f4fc6aaf62e"
+            },
+            "split-Oz": {
+              "bytes": 289879,
+              "sha256": "0e0ed5af9f28c7a35c548e1718fadb481db860ab3836157bcde839544d3eb148"
+            }
+          }
+        }
+      }
+    },
+    "wite": {
+      "commit": "558b6c5b3f3dbd4e6500b758d0c04566f8ac6353",
+      "js_sha256": "f26b41e1eaa3aaddfde4d528e9c969d67ba0896499c1cfea63b64230d7739103",
+      "groups": {
+        "fixed": {
+          "moon-O2": {
+            "attempts": 10,
+            "emitted": 10,
+            "valid": 10,
+            "matched": 10,
+            "matched_bytes": 2370287
+          },
+          "moon-Oz": {
+            "attempts": 10,
+            "emitted": 10,
+            "valid": 10,
+            "matched": 10,
+            "matched_bytes": 2096529
+          },
+          "wite-O2": {
+            "attempts": 10,
+            "emitted": 5,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz": {
+            "attempts": 10,
+            "emitted": 5,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz-converge": {
+            "attempts": 10,
+            "emitted": 5,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "binaryen-O2": {
+            "attempts": 10,
+            "emitted": 10,
+            "valid": 10,
+            "matched": 8,
+            "matched_bytes": 2437747
+          },
+          "binaryen-Oz": {
+            "attempts": 10,
+            "emitted": 10,
+            "valid": 10,
+            "matched": 8,
+            "matched_bytes": 2283130
+          }
+        },
+        "external": {
+          "moon-O2": {
+            "attempts": 8,
+            "emitted": 8,
+            "valid": 8,
+            "matched": 8,
+            "matched_bytes": 2082078
+          },
+          "moon-Oz": {
+            "attempts": 8,
+            "emitted": 8,
+            "valid": 8,
+            "matched": 8,
+            "matched_bytes": 1916254
+          },
+          "wite-O2": {
+            "attempts": 8,
+            "emitted": 2,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz": {
+            "attempts": 8,
+            "emitted": 2,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz-converge": {
+            "attempts": 8,
+            "emitted": 2,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "binaryen-O2": {
+            "attempts": 8,
+            "emitted": 8,
+            "valid": 8,
+            "matched": 8,
+            "matched_bytes": 2145727
+          },
+          "binaryen-Oz": {
+            "attempts": 8,
+            "emitted": 8,
+            "valid": 8,
+            "matched": 8,
+            "matched_bytes": 2050058
+          }
+        },
+        "historical": {
+          "moon-O2": {
+            "attempts": 6,
+            "emitted": 6,
+            "valid": 6,
+            "matched": 6,
+            "matched_bytes": 1776407
+          },
+          "moon-Oz": {
+            "attempts": 6,
+            "emitted": 6,
+            "valid": 6,
+            "matched": 6,
+            "matched_bytes": 1568208
+          },
+          "wite-O2": {
+            "attempts": 6,
+            "emitted": 4,
+            "valid": 1,
+            "matched": 1,
+            "matched_bytes": 10561
+          },
+          "wite-Oz": {
+            "attempts": 6,
+            "emitted": 4,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz-converge": {
+            "attempts": 6,
+            "emitted": 4,
+            "valid": 0,
+            "matched": 0,
+            "matched_bytes": 0
+          }
+        },
+        "upstream": {
+          "moon-O2": {
+            "attempts": 4,
+            "emitted": 4,
+            "valid": 4,
+            "matched": 4,
+            "matched_bytes": 168915
+          },
+          "moon-Oz": {
+            "attempts": 4,
+            "emitted": 4,
+            "valid": 4,
+            "matched": 4,
+            "matched_bytes": 154207
+          },
+          "wite-O2": {
+            "attempts": 4,
+            "emitted": 3,
+            "valid": 3,
+            "matched": 3,
+            "matched_bytes": 232158
+          },
+          "wite-Oz": {
+            "attempts": 4,
+            "emitted": 3,
+            "valid": 3,
+            "matched": 1,
+            "matched_bytes": 110484
+          },
+          "wite-Oz-converge": {
+            "attempts": 4,
+            "emitted": 3,
+            "valid": 3,
+            "matched": 1,
+            "matched_bytes": 110484
+          }
+        },
+        "command": {
+          "moon-O2": {
+            "attempts": 3,
+            "emitted": 3,
+            "valid": 3,
+            "matched": 3,
+            "matched_bytes": 337025
+          },
+          "moon-Oz": {
+            "attempts": 3,
+            "emitted": 3,
+            "valid": 3,
+            "matched": 3,
+            "matched_bytes": 299380
+          },
+          "wite-O2": {
+            "attempts": 3,
+            "emitted": 2,
+            "valid": 2,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz": {
+            "attempts": 3,
+            "emitted": 2,
+            "valid": 2,
+            "matched": 0,
+            "matched_bytes": 0
+          },
+          "wite-Oz-converge": {
+            "attempts": 3,
+            "emitted": 2,
+            "valid": 2,
+            "matched": 0,
+            "matched_bytes": 0
+          }
+        },
+        "control": {
+          "moon-O2": {
+            "attempts": 7,
+            "emitted": 7,
+            "valid": 7,
+            "matched": 7,
+            "matched_bytes": 2352
+          },
+          "moon-Oz": {
+            "attempts": 7,
+            "emitted": 7,
+            "valid": 7,
+            "matched": 7,
+            "matched_bytes": 2348
+          },
+          "wite-O2": {
+            "attempts": 7,
+            "emitted": 7,
+            "valid": 7,
+            "matched": 7,
+            "matched_bytes": 2791
+          },
+          "wite-Oz": {
+            "attempts": 7,
+            "emitted": 7,
+            "valid": 7,
+            "matched": 7,
+            "matched_bytes": 2760
+          },
+          "wite-Oz-converge": {
+            "attempts": 7,
+            "emitted": 7,
+            "valid": 7,
+            "matched": 7,
+            "matched_bytes": 2760
+          }
+        }
+      }
+    },
     "tools": {
       "moon": "moon 0.1.20261218 (6ec65ea 2026-12-18)",
       "moonc": "moonc v1.0.0-rc3+59b6157b9 (2026-12-22)",
@@ -18,7 +492,7 @@
       ],
       "v8": "13.6.233.17-node.44",
       "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
-      "cli_sha256": "c3c87eae3508102521f8872e5a772d037de6f1c294a0c46f7a0b3a543319ef31",
+      "cli_sha256": "3b49457afd83cea34635ef1aca3d0eeee85ee8a138870cb0da5b6ea62b504cd3",
       "w22_cli_sha256": "444c1edb30d96b068e37b116db73650db087fcc01b7542658519ec9a5bcdea45"
     },
     "core": {
@@ -1567,7 +2041,7 @@
       "w24/O2.json": "7f3056fcac566d2730c1b13a2e125eaf0dbdc9a46dc6351b140ed616d525e4cf",
       "w24/Oz.json": "b42499cfdef5cc2235ba2636a164e0e0a2f287d893d4a2ef6fb5e384c8024803",
       "w24/hot.json": "5a96e900948b07d7537372aa0582f885a564bb595e304692c73ea542c3130676",
-      "component-results.json": "10a38b03620fea69953082d537d6ce8608f00c36acc86272513237ac9295231c",
+      "component-results.json": "c99fa8234b0cd7925f945ab25d188446afb7347f7cafc05073bf708d87656c26",
       "validate-spec-results.json": "873dd1769dffe84b49ca4b1b62b9ecc4defd8eb6ef5d0d1e9ce33ca39a95ed3c",
       "wat-spec-results.json": "2e01569dcc53266a204e0db79bfb6cfcae5f6d92deb6cfccad8228eef719ffbd",
       "interp-results.json": "b9adbf8a893e74374132751b21ddfd94e64f45ef7b8408ee7b023ae500681c0c",
@@ -1577,8 +2051,10 @@
       "w24/ci-component.json": "5104c58b8893fc72c890103c73aae197eb670e5afb1a6283ed85d632779a642d",
       "component-benchmark.json": "3e4a1c44d6292798d88026b973e8dd2074f6e4d40f4671184caa8bea2b285cab",
       "w24/gates.log": "cd86b9e781dc98e7824804a220039d87ea47507a2f3c4eb9068b292365b4f981",
-      "spec-summary.md": "d436e39bd66a4bb2e05f07c372f9f68149f7368fd4937593a4acfbc445668e57"
+      "spec-summary.md": "d436e39bd66a4bb2e05f07c372f9f68149f7368fd4937593a4acfbc445668e57",
+      "wasmtime-results.json": "1b304deaa8884f7717b9dd88f9f7ac932cc68b1685135411b47c58ed0e9d457e",
+      "wite-results.json": "87a8564515c3dcf94ea969e7c5a3a5d74d57544ac92e74ecbdec9875fb076ddc"
     }
   },
-  "payload_sha256": "68df06cfce817f444ed18e1cfda04551c2d3d37f2b44608f12f9a4a4eec65d9f"
+  "payload_sha256": "9dacb13f29b64ee7b9603bb562ea463d0028121d56216d87b843149b5bed5aec"
 }

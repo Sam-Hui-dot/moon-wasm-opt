@@ -15,6 +15,22 @@ import verify_wasi_wasmtime as wasi
 
 
 class CorpusTests(unittest.TestCase):
+    def test_wasmtime_host_logging_isolated(self):
+        with (patch.dict(wasi.os.environ, WASMTIME_LOG="debug", RUST_LOG="trace", OTHER="keep"),
+              patch.object(wasi.subprocess, "run") as run):
+            compare.probe("command", "wasi-context", None, "app.wasm", None, None, None)
+            self.assertIn("MODE=alpha", run.call_args_list[0].args[0])
+            run.return_value.returncode = wasi.TRAP_EXIT
+            run.return_value.stdout = b""
+            run.return_value.stderr = b"wasm trap: wasm \x60unreachable\x60 instruction executed"
+            wasi.trap("shim.wasm")
+            for call in run.call_args_list:
+                env = call.kwargs["env"]
+                self.assertNotIn("WASMTIME_LOG", env)
+                self.assertNotIn("RUST_LOG", env)
+                self.assertEqual(env["OTHER"], "keep")
+            self.assertEqual(wasi.os.environ["WASMTIME_LOG"], "debug")
+
     def test_wasi_byte_exact_and_expected(self):
         for name, cases in wasi.CASES.items():
             self.assertEqual({c.code for c in cases}, {0, 1})
@@ -44,7 +60,12 @@ class CorpusTests(unittest.TestCase):
             self.assertFalse(compare.passed(good))
 
     def test_comparison_diagnostics_omit_local_paths(self):
-        data = {"inputs": {"cli": {"outputs": {
+        data = {"tools": {"moon": [r"moon 1 C:\Private Folder\moon.exe", "moonc 2 ~/.Private/bin/moonc"]},
+                "inputs": {"cli": {"outputs": {
+            "c": {"build": {"exit": 1, "error": "failed /home/Private Folder/app.wasm: bad module i32/i64"}},
+            "d": {"validation": {"exit": 1, "error": r"invalid \\server\Private\file.wasm"}},
+            "e": {"runtime_error": "failed file:///C:/Private Folder/app.js"},
+            "f": {"runtime_error": "failed /tmp/Private/app.js"},
             "a": {"runtime_error": "file:///D:/Private/app.js ComponentError: bad index at fn"},
             "b": {"runtime_error": r"exit 3 failed to run main module `D:\\Private\\app.wasm`"},
         }}}}
@@ -52,6 +73,9 @@ class CorpusTests(unittest.TestCase):
         self.assertNotIn("Private", public)
         self.assertIn("bad index", public)
         self.assertIn("exit 3", public)
+        self.assertIn("bad module i32/i64", public)
+        self.assertIn("moonc 2", public)
+        self.assertIn("Private", json.dumps(data))
 
     def test_guests_reject_corrupt_license_and_binaries(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(wasi, "OUT", Path(tmp)):
@@ -62,10 +86,31 @@ class CorpusTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "cached hash mismatch"):
                     wasi.fetch_guest(relative, digest)
 
+    def test_download_retries_and_verified_cache(self):
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(wasi, "OUT", Path(tmp)),
+              patch.object(wasi.time, "sleep"), patch.object(wasi, "urlopen") as fetch):
+            fetch.side_effect = [TimeoutError(), io.BytesIO(b"ok")]
+            expected = wasi.hashlib.sha256(b"ok").hexdigest()
+            path = wasi.fetch_guest("LICENSE", expected)
+            self.assertEqual(path.read_bytes(), b"ok")
+            self.assertEqual(wasi.fetch_guest("LICENSE", expected), path)
+            self.assertEqual(fetch.call_count, 2)
+            fetch.reset_mock()
+            fetch.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                wasi.adapter()
+            self.assertEqual(fetch.call_count, 3)
+            fetch.side_effect = [io.BytesIO(b"bad")]
+            with self.assertRaisesRegex(ValueError, "download hash mismatch"):
+                wasi.adapter()
+            self.assertEqual(list(Path(tmp, "wasmtime", wasi.VERSION).iterdir()), [])
+
     def test_adapter_rejects_corrupt_cache(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(wasi, "OUT", Path(tmp)):
-            Path(tmp, "wasi_snapshot_preview1.command.wasm").write_bytes(b"bad")
-            with self.assertRaisesRegex(ValueError, "adapter hash"):
+            cache = Path(tmp, "wasmtime", wasi.VERSION)
+            cache.mkdir(parents=True)
+            (cache / "wasi_snapshot_preview1.command.wasm").write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "cached hash mismatch"):
                 wasi.adapter()
 
     def test_reuse_rejects_incomplete_or_substituted_inputs_before_validation(self):

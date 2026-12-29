@@ -8,7 +8,7 @@ let usage : String =
   #|moon-wasm-opt validate <FILE.wasm> [--format text|json]
   #|moon-wasm-opt inspect <FILE.wasm> [--top-k N] [--format text|json|md|svg] [--out FILE]
   #|moon-wasm-opt disasm <FILE.wasm> --func <IDX_OR_NAME> [--out FILE]
-  #|moon-wasm-opt opt-component <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--keep-custom] [--report-format text|json]
+  #|moon-wasm-opt opt-component <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--keep-names] [--keep-custom] [--report-format text|json]
   #|moon-wasm-opt opt <IN.wasm> --out <OUT.wasm> [-O1|-O2|-Os|-Oz] [--no-converge] [--no-inline] [--no-coalesce] [--no-dae] [--keep-names] [--keep-custom] [--prune-unused-imports] [--report-format text|json|md|svg] [--report-out FILE]
   #|  --prune-unused-imports may suppress link errors. Use only with a host that satisfies all original imports and has side-effect-free lookups.
   #|moon-wasm-opt diff <BEFORE.wasm> <AFTER.wasm> [--top-k N] [--format text|json|md] [--out FILE]

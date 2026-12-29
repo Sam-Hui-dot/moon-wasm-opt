@@ -22,7 +22,7 @@
 | 三个命令合计 | 460830 | 375855 | 337025 | 299380 | 368793 | 344266 | 316286 |
 | 历史 wasi-cli（陷阱对照） | 421942 | 337289 | 310608 | 273414 | 341899 | 317660 | 289879 |
 
-每个版本都运行 `component validate`、每个内嵌核心的 `validate` 和 `wasm-tools validate --features all`，再检查 WIT 与原件相同。28 个文件全部通过。三个命令的每个用例预先指定期望值，再把实际 stdout、stderr 原始字节和退出码与原件逐一比对。共 40 次原件及整包执行、30 次拆装执行，全部匹配。每个用例的输出长度、SHA-256 和退出码见[回执](verification-receipt.json)中的 `wasi_wasmtime`。
+每个版本都运行 `component validate`、每个内嵌核心的 `validate` 和 `wasm-tools validate --features all`，再检查 WIT 与原件相同。28 个文件全部通过。三个命令的每个用例预先指定期望值，再把实际 stdout、stderr 原始字节和退出码与原件逐一比对。共 40 次原件及整包执行、30 次拆装执行，全部匹配。每个用例的输出长度、SHA-256 和退出码见[回执](https://github.com/Sam-Hui-dot/moon-wasm-opt/blob/34c5cba5a65783cf635e8e0eb8534884e1221b2e/docs/verification-receipt.json)中的 `wasi_wasmtime`。
 
 | 命令 | 成功路径 | 失败路径 |
 | --- | --- | --- |
@@ -36,7 +36,7 @@
 
 ### W25 复现与回执
 
-在 PATH 放入固定版本 Wasmtime、Binaryen v133、wasm-tools 1.227.1，使用下节的 MoonBit 与 Node 环境。执行下列命令。第三步另需[同输入语料](wite-comparison.md#复现)，CI 只增加 Wasmtime 矩阵。Windows 另用 CI 同版 wasm-tools 1.264.0 通过了同样的命令检查。对这组产物逐件核对哈希后，用 WSL Ubuntu 的 Linux x86_64 Wasmtime 52.0.1 重放，70 次命令的两路输出和退出码均一致。组装工具不同会改变适配器和封装字节数。
+以下命令使用 [W25 源码](https://github.com/Sam-Hui-dot/moon-wasm-opt/tree/34c5cba5a65783cf635e8e0eb8534884e1221b2e/)。在 PATH 放入固定版本 Wasmtime、Binaryen v133、wasm-tools 1.227.1，使用下节的 MoonBit 与 Node 环境。执行下列命令。第三步另需[同输入语料](https://github.com/Sam-Hui-dot/moon-wasm-opt/blob/34c5cba5a65783cf635e8e0eb8534884e1221b2e/docs/wite-comparison.md#复现)，CI 只增加 Wasmtime 矩阵。Windows 另用 CI 同版 wasm-tools 1.264.0 通过了同样的命令检查。对这组产物逐件核对哈希后，用 WSL Ubuntu 的 Linux x86_64 Wasmtime 52.0.1 重放，70 次命令的两路输出和退出码均一致。组装工具不同会改变适配器和封装字节数。
 
 ```powershell
 moon build --target native --release --deny-warn cmd/main
@@ -46,13 +46,13 @@ python -m unittest discover -s demo
 python demo/generate_verification_receipt.py --check
 ```
 
-[同输入完整对照](wite-comparison.md)及[机器数据](wite-results.json)把构建、静态校验和运行分别记录。W25 没有修改优化器。重新构建的原生 CLI 哈希见 `tools.cli_sha256`，本轮组件、Wasmtime 及同输入报告都必须匹配它。旧的计时、规范与回归数据在 `timing_and_spec` 绑定到 W24 原始源码和可执行文件。当复用 W24 数据时，生成器核对冻结提交的源码范围和原始报告摘要，再逐件匹配 W25 两档输出与旧协议下的哈希。保留许可段的附加测量用于对齐旧协议。未重新计时。
+[同输入完整对照](https://github.com/Sam-Hui-dot/moon-wasm-opt/blob/34c5cba5a65783cf635e8e0eb8534884e1221b2e/docs/wite-comparison.md)及[机器数据](https://github.com/Sam-Hui-dot/moon-wasm-opt/blob/34c5cba5a65783cf635e8e0eb8534884e1221b2e/docs/wite-results.json)把构建、静态校验和运行分别记录。W25 没有修改优化器。重新构建的原生 CLI 哈希见 `tools.cli_sha256`，本轮组件、Wasmtime 及同输入报告都必须匹配它。旧的计时、规范与回归数据通过[历史回执](https://github.com/Sam-Hui-dot/moon-wasm-opt/blob/34c5cba5a65783cf635e8e0eb8534884e1221b2e/docs/verification-receipt.json)的 `timing_and_spec` 绑定到 W24 原始源码和可执行文件。当复用 W24 数据时，生成器核对冻结提交的源码范围和原始报告摘要，再逐件匹配 W25 两档输出与旧协议下的哈希。保留许可段的附加测量用于对齐旧协议。未重新计时。
 
 `--check` 是本地证据重放，需要原始报告和对应可执行文件。独立复跑可直接看 `demo/out/wasmtime-results.json`、`demo/out/wite-results.json` 和同名 Markdown。下节保留 W24 数据采集流程，最后的回执步骤在 W25 还需要本节新增报告。不同机器和重新链接产生的 SHA-256 可能不同。
 
 ## W24
 
-[机器回执](verification-receipt.json)记录源码提交、工具版本、原始报告摘要、三档对照和实际观测。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。组件验证单独安装 jco 1.44.0，`npm ci --ignore-scripts` 按 [lockfile](../demo/jco/package-lock.json) 校验包完整性，工具、下载和临时转译文件都在被忽略的 `demo/out/`。
+[机器回执](https://github.com/Sam-Hui-dot/moon-wasm-opt/blob/34c5cba5a65783cf635e8e0eb8534884e1221b2e/docs/verification-receipt.json)记录源码提交、工具版本、原始报告摘要、三档对照和实际观测。核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async`。组件验证单独安装 jco 1.44.0，`npm ci --ignore-scripts` 按 [lockfile](../demo/jco/package-lock.json) 校验包完整性，工具、下载和临时转译文件都在被忽略的 `demo/out/`。
 
 ### 完整组件执行
 
@@ -71,7 +71,7 @@ python demo/generate_verification_receipt.py --check
 
 ### 回执复现
 
-PowerShell 7 示例。使用回执对应的已提交源码，PATH 中放 Node 24、npm、MoonBit、Python 3.12+、wasm-tools 1.227.1 和 Binaryen v133。先准备 W10 原件与 inputs.json、同级项目 CLI 测试数据和[八份外部原件](external-corpus.md)。令 `$base` 指向另行构建的 W22 `c4d256d` 原生 release CLI，`$spec` 指向 WebAssembly/spec 的 `4be0857b2e017869ed4c1e7e834a08bdada5caf8`，`$specTools` 为 wasm-tools 1.264.0 所在目录。固定语料的 JSON 报告要求新路径，重跑前先归档旧的 w24 报告。
+以下为 W24 的 PowerShell 7 示例。回执要求属性测试每组 1,250 个样本、解释器每组 180 个样本。历史命令中的 20 和 10 仅用于快速检查。使用回执对应的已提交源码，PATH 中放 Node 24、npm、MoonBit、Python 3.12+、wasm-tools 1.227.1 和 Binaryen v133。先准备 W10 原件与 inputs.json、同级项目 CLI 测试数据和[八份外部原件](external-corpus.md)。令 `$base` 指向另行构建的 W22 `c4d256d` 原生 release CLI，`$spec` 指向 WebAssembly/spec 的 `4be0857b2e017869ed4c1e7e834a08bdada5caf8`，`$specTools` 为 wasm-tools 1.264.0 所在目录。固定语料的 JSON 报告要求新路径，重跑前先归档旧的 w24 报告。
 
 ```powershell
 $env:MOON_WORK = "off"
@@ -91,7 +91,7 @@ $env:TMP = $env:TEMP = $d
   python demo/build_web.py; "web $LASTEXITCODE"
   python demo/verify_array_literals.py; "array $LASTEXITCODE"
   python demo/verify_oracle.py; "oracle $LASTEXITCODE"
-  python demo/verify_property.py --cases-per-profile 20 --jobs 4; "property $LASTEXITCODE"
+  python demo/verify_property.py --cases-per-profile 1250 --jobs 4; "property $LASTEXITCODE"
 } *> "$d/gates.log"
 $cli = (Resolve-Path _build/native/release/build/cmd/main/main.exe).Path
 python demo/verify_external.py --community --inputs demo/out/w17/inputs --wasm-tools-version 1.227.1 --baseline-cli $base --repeat 3 --out "$d/external.json"
@@ -111,10 +111,11 @@ $oldPath = $env:PATH
 $env:PATH = "$specTools;$oldPath"
 python demo/verify_spec.py --spec-dir $spec --jobs 12
 python demo/verify_wat.py --spec-dir $spec --jobs 8
-python demo/verify_interp.py --spec-dir $spec --cases-per-profile 10 --jobs 4
+python demo/verify_interp.py --spec-dir $spec --cases-per-profile 180 --jobs 4
 python demo/verify_component.py --out "$d/ci-component.json"
 $env:PATH = $oldPath
 python -m unittest discover -s demo
+# 以下两步仅适用于 W24 原始源码和完整证据。W25 另需上节报告，W26 见文首。
 python demo/generate_verification_receipt.py
 python demo/generate_verification_receipt.py --check
 ```

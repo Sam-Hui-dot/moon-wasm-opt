@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import dataclass
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from urllib.request import urlopen
 
 from benchmark_component import measure, module_ranges, split_optimize, validate
@@ -75,35 +77,41 @@ CASES = {
 VARIANTS = ["baseline", *(t + p for t in ("moon", "split") for p in PRESETS)]
 
 
+def cached_download(url, path, expected):
+    if path.is_file():
+        if digest(path) != expected:
+            raise ValueError(f"{path.name}: cached hash mismatch (SHA-256)")
+        return path
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=90) as response:
+                data = response.read()
+            break
+        except (OSError, HTTPException):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+    with tempfile.TemporaryDirectory(dir=path.parent) as staging:
+        tmp = Path(staging) / path.name
+        tmp.write_bytes(data)
+        if digest(tmp) != expected:
+            raise ValueError(f"{path.name}: download hash mismatch (SHA-256)")
+        tmp.replace(path)
+    return path
+
+
 def adapter():
     name = "wasi_snapshot_preview1.command.wasm"
-    path = OUT / name
-    if not path.is_file():
-        url = f"https://github.com/bytecodealliance/wasmtime/releases/download/v{VERSION}/{name}"
-        with urlopen(url, timeout=90) as response:
-            data = response.read()
-        if hashlib.sha256(data).hexdigest() != ADAPTER:
-            raise ValueError("adapter download hash mismatch")
-        path.write_bytes(data)
-    if digest(path) != ADAPTER:
-        raise ValueError("cached adapter hash mismatch")
-    return path
+    url = f"https://github.com/bytecodealliance/wasmtime/releases/download/v{VERSION}/{name}"
+    return cached_download(url, OUT / "wasmtime" / VERSION / name, ADAPTER)
 
 
 def fetch_guest(relative, expected):
-    directory = OUT / "wazero" / REV
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / Path(relative).name
-    if not path.exists():
-        url = f"https://raw.githubusercontent.com/wazero/wazero/{REV}/{relative}"
-        with urlopen(url, timeout=90) as response:
-            data = response.read()
-        if hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError(f"{relative}: download hash mismatch")
-        path.write_bytes(data)
-    if digest(path) != expected:
-        raise ValueError(f"{relative}: cached hash mismatch")
-    return path
+    url = f"https://raw.githubusercontent.com/wazero/wazero/{REV}/{relative}"
+    return cached_download(url, OUT / "wazero" / REV / Path(relative).name, expected)
 
 
 def commands(tool, work):
@@ -155,12 +163,19 @@ def execute(name, path):
         return run_cases(name, path, preopen)
 
 
+def wasmtime_env():
+    env = os.environ.copy()
+    for key in ("WASMTIME_LOG", "RUST_LOG", "RUST_BACKTRACE", "RUST_LIB_BACKTRACE", "WASMTIME_BACKTRACE_DETAILS"):
+        env.pop(key, None)
+    return env
+
+
 def run_cases(name, path, preopen):
     results = {}
     for case in CASES[name]:
         env = ["--env", case.env] if case.env else []
         proc = subprocess.run(["wasmtime", "run", *preopen, *env, path, *case.args], input=case.stdin,
-                              capture_output=True, timeout=60)
+                              env=wasmtime_env(), capture_output=True, timeout=60)
         results[case.name] = (proc.returncode, proc.stdout, proc.stderr)
     return results
 
@@ -180,7 +195,7 @@ def trap(path):
     # Diagnostics include varying instruction offsets. This historical shell
     # has no WASI run interface and is never counted as a command success.
     result = subprocess.run(["wasmtime", "run", "--invoke", "run()", path], input=b"",
-                            capture_output=True, timeout=60)
+                            env=wasmtime_env(), capture_output=True, timeout=60)
     if (result.returncode != TRAP_EXIT or result.stdout or
             b"wasm trap: wasm `unreachable` instruction executed" not in result.stderr):
         raise ValueError(f"unexpected shim outcome: {result.returncode} {result.stderr[:200]!r}")

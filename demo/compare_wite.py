@@ -141,11 +141,23 @@ def compare(group, name, src, work, cli, tool, wite, flags, project=None, fixtur
     return {"group": group, "bytes": src.stat().st_size, "sha256": original, "outputs": rows}
 
 
+def redact_paths(message):
+    # Include paths with spaces, stopping at quotes or a diagnostic separator.
+    return re.sub(r"""(?:file://(?:/?[A-Za-z]:)?|[A-Za-z]:[\\/]|~[\\/]|\\\\|(?<!\w)/|\.\.[\\/])[^"'<>|\x60:\r\n]*""",
+                  "<file>", message)
+
+
 def public_report(measurement):
     """Keep diagnostics and exit statuses without local paths or JS stacks."""
     result = copy.deepcopy(measurement)
+    tools = result.get("tools", {})
+    if "moon" in tools:
+        tools["moon"] = [redact_paths(line) for line in tools["moon"]]
     for item in result["inputs"].values():
         for row in item["outputs"].values():
+            for stage in ("build", "validation"):
+                if "error" in row.get(stage, {}):
+                    row[stage]["error"] = redact_paths(row[stage]["error"])
             if "runtime_error" not in row:
                 continue
             message = row["runtime_error"]
@@ -157,9 +169,7 @@ def public_report(measurement):
             if failed:
                 message = prefix + ", failed to run main module"
             message = message.split(" at ")[0]
-            message = re.sub(r"file://\S+", "<file>", message)
-            message = re.sub(r"\b[A-Za-z]:[\\/][^`]+", "<file>", message)
-            row["runtime_error"] = message
+            row["runtime_error"] = redact_paths(message)
     return result
 
 
